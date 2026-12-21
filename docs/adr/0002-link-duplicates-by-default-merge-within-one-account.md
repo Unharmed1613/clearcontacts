@@ -1,0 +1,9 @@
+# Link duplicates by default, merge only within one account
+
+Duplicates are linked by default: the raw contacts stay in their accounts, Android shows them as one contact, and the link can be undone. A real merge, which deletes the surplus raw contacts, is offered only within one account. Every pair is previewed and confirmed on its own.
+
+## Consequences
+
+- Version 1 offers the merge although the trash comes later. Until then the safety copy taken before each merge is the only way back (Timo, 22.12.2026).
+- Restoring creates new raw contacts, so a restored contact has a new identity for Google and other apps.
+- Restoring shows the differences and lets the user choose. It never deletes contacts created since the safety copy.
