@@ -107,6 +107,7 @@ fun PermissionScreen(settings: Settings, onGranted: () -> Unit) {
 
 private fun Activity.showsContactsRationale() = shouldShowRequestPermissionRationale(Manifest.permission.READ_CONTACTS)
 
-private fun Activity.openAppSettings() {
+/** The app's page in Android's settings, where a refused permission can still be granted. */
+fun Activity.openAppSettings() {
     startActivity(Intent(AndroidSettings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
 }

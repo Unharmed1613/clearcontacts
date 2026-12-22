@@ -76,16 +76,20 @@ object TestContacts {
         val uri = RawContacts.CONTENT_URI.buildUpon()
             .appendQueryParameter(ContactsContract.CALLER_IS_SYNCADAPTER, "true")
             .build()
-        val ids = resolver.query(
-            RawContacts.CONTENT_URI,
-            arrayOf(RawContacts._ID),
-            "${RawContacts.ACCOUNT_NAME} IS NULL AND ${RawContacts.ACCOUNT_TYPE} IS NULL AND " +
-                "${RawContacts.DISPLAY_NAME_PRIMARY} LIKE ?",
-            arrayOf("$PREFIX%"),
-            null,
-        )!!.use { cursor -> buildList { while (cursor.moveToNext()) add(cursor.getLong(0)) } }
-        ids.forEach { resolver.delete(ContentUris.withAppendedId(uri, it), null, null) }
+        ids().forEach { resolver.delete(ContentUris.withAppendedId(uri, it), null, null) }
     }
+
+    /** How many Device contacts have a name that starts with "ZZ Test". */
+    fun count(): Int = ids().size
+
+    private fun ids(): List<Long> = resolver.query(
+        RawContacts.CONTENT_URI,
+        arrayOf(RawContacts._ID),
+        "${RawContacts.ACCOUNT_NAME} IS NULL AND ${RawContacts.ACCOUNT_TYPE} IS NULL AND " +
+            "${RawContacts.DISPLAY_NAME_PRIMARY} LIKE ?",
+        arrayOf("$PREFIX%"),
+        null,
+    )!!.use { cursor -> buildList { while (cursor.moveToNext()) add(cursor.getLong(0)) } }
 
     private fun insertData(values: ContentValues): ContentProviderOperation =
         ContentProviderOperation.newInsert(Data.CONTENT_URI)

@@ -2,6 +2,7 @@ package eu.clearcontacts.app.core
 
 import java.time.DateTimeException
 import java.time.LocalDate
+import java.util.Locale
 
 /** A birthday; [year] is null if it is not known. */
 data class Birthday(val month: Int, val day: Int, val year: Int?) {
@@ -10,6 +11,12 @@ data class Birthday(val month: Int, val day: Int, val year: Int?) {
         if (year == null) return null
         val thisYear = LocalDate.of(year, month, day).withYear(date.year)
         return (date.year - year - if (date < thisYear) 1 else 0).takeIf { it >= 0 }
+    }
+
+    /** As Android stores it: 1985-05-03 or --05-03. */
+    fun stored(): String {
+        val date = "%02d-%02d".format(Locale.ROOT, month, day)
+        return if (year == null) "--$date" else "%04d-%s".format(Locale.ROOT, year, date)
     }
 }
 

@@ -110,7 +110,7 @@ class ListFixture {
             DataRow(0, MimeTypes.EVENT, mapOf(1 to "1985-05-03", 2 to "3")),
             DataRow(0, MimeTypes.EVENT, mapOf(1 to "--02-29", 2 to "1")),
             DataRow(0, MimeTypes.RELATION, mapOf(1 to "ZZ Test Kind", 2 to "3")),
-            DataRow(0, MimeTypes.NOTE, mapOf(1 to "Erste Zeile\nZweite Zeile")),
+            DataRow(0, MimeTypes.NOTE, mapOf(1 to "Erste Zeile\nZweite Zeile\n\n[clearcontacts]\nKundennummer: 12345\nKennengelernt: Messe Bremen")),
             DataRow(0, MimeTypes.PHOTO, emptyMap(), blob = photo()),
         )
         TestContacts.create(

@@ -42,4 +42,9 @@ class BirthdaysTest {
         assertNull(Birthday(5, 3, null).ageOn(LocalDate.of(2026, 5, 3)))
         assertNull(Birthday(5, 3, 2027).ageOn(LocalDate.of(2026, 5, 3)))
     }
+
+    @Test
+    fun `is stored as it is read`() {
+        listOf("1985-05-03", "--02-29", "0987-12-31").forEach { assertEquals(it, parseBirthday(it)!!.stored()) }
+    }
 }

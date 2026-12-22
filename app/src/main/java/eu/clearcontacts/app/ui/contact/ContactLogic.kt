@@ -34,6 +34,11 @@ fun rowText(row: DataRow): String {
     return columns.mapNotNull { row.values[it] }.filter { it.isNotBlank() }.joinToString("\n")
 }
 
+/** What tells [raw] apart from other parts of the same Contact: its name and the first of its other data. */
+fun partSummary(raw: RawContact): String =
+    listOfNotNull(raw.rows.firstOrNull { it.mimeType == MimeTypes.NAME }?.values?.get(1), shownRows(raw).firstOrNull()?.let(::rowText))
+        .filter { it.isNotBlank() }.joinToString(" · ") { it.lineSequence().first { line -> line.isNotBlank() } }
+
 /** What the user knows [account] by, as [accounts] tell; [device] is the word for the Device account. */
 fun accountLabel(account: AccountRef, accounts: List<AccountInfo>, device: String): String {
     val info = accounts.firstOrNull { it.ref == account }

@@ -36,15 +36,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Message
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Directions
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Email
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -74,6 +74,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import eu.clearcontacts.app.R
+import eu.clearcontacts.app.core.Birthday
 import eu.clearcontacts.app.core.Contact
 import eu.clearcontacts.app.core.DataRow
 import eu.clearcontacts.app.core.MimeTypes
@@ -83,22 +84,26 @@ import eu.clearcontacts.app.core.title
 import eu.clearcontacts.app.data.AccountInfo
 import eu.clearcontacts.app.ui.Avatar
 import eu.clearcontacts.app.ui.BackButton
+import eu.clearcontacts.app.ui.ChoiceDialog
+import eu.clearcontacts.app.ui.ChoiceRow
 import eu.clearcontacts.app.ui.ClearTopBar
+import eu.clearcontacts.app.ui.accounts.writableParts
 import eu.clearcontacts.app.ui.theme.clearColors
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.launch
 
-/** One Contact with its Quick actions. */
+/** One Contact with its Quick actions. Editing concerns one of its Raw contacts, whose id [onEdit] gets. */
 @Composable
-fun ContactScreen(contactId: Long, lookupKey: String, onBack: () -> Unit) {
+fun ContactScreen(contactId: Long, lookupKey: String, snackbar: SnackbarHostState, onBack: () -> Unit, onEdit: (Long) -> Unit) {
     val context = LocalContext.current
     val app = context.applicationContext as Application
     val viewModel: ContactViewModel = viewModel(key = "contact-$contactId") { ContactViewModel(app, contactId, lookupKey) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val shown = state as? ContactScreenState.Shown
-    val snackbar = remember { SnackbarHostState() }
+    val editable = shown?.let { writableParts(it.contact.raws, it.accounts) }.orEmpty()
+    var choosingPart by rememberSaveable { mutableStateOf(false) }
     val c = clearColors
 
     LaunchedEffect(state) {
@@ -118,9 +123,31 @@ fun ContactScreen(contactId: Long, lookupKey: String, onBack: () -> Unit) {
         containerColor = c.page,
         contentWindowInsets = WindowInsets.safeDrawing,
         snackbarHost = { SnackbarHost(snackbar) },
-        topBar = { ClearTopBar(navigationIcon = { BackButton(onBack) }) },
+        topBar = {
+            ClearTopBar(
+                navigationIcon = { BackButton(onBack) },
+                actions = {
+                    if (editable.isNotEmpty()) {
+                        IconButton(onClick = { if (editable.size == 1) onEdit(editable.single().id) else choosingPart = true }) {
+                            Icon(Icons.Filled.Edit, contentDescription = stringResource(R.string.edit))
+                        }
+                    }
+                },
+            )
+        },
     ) { padding ->
         if (shown != null) ContactContent(shown, padding, snackbar)
+    }
+
+    if (choosingPart && shown != null) {
+        PartDialog(
+            shown.contact.raws, editable, shown.accounts,
+            onDismiss = { choosingPart = false },
+            onChoose = {
+                choosingPart = false
+                onEdit(it.id)
+            },
+        )
     }
 }
 
@@ -241,38 +268,44 @@ private fun TargetDialog(
     onDismiss: () -> Unit,
     onChoose: (String) -> Unit,
 ) {
-    val c = clearColors
     val resources = LocalResources.current
     val (title, rows) = when (action) {
         QuickAction.CALL, QuickAction.MESSAGE -> R.string.choose_number to contact.phones
         QuickAction.EMAIL -> R.string.choose_email to contact.emails
         QuickAction.ROUTE -> R.string.choose_address to contact.addresses
     }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(title)) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                targets.forEach { target ->
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable(role = Role.Button) { onChoose(target) }
-                            .heightIn(min = 56.dp)
-                            .padding(8.dp),
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        rows.firstOrNull { it.values[1] == target }?.let {
-                            Text(rowLabel(resources, it), style = MaterialTheme.typography.bodySmall, color = c.body)
-                        }
-                        Text(target, style = MaterialTheme.typography.bodyLarge, color = c.heading)
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
-    )
+    ChoiceDialog(stringResource(title), onDismiss) {
+        targets.forEach { target ->
+            val label = rows.firstOrNull { it.values[1] == target }?.let { rowLabel(resources, it) }
+            ChoiceRow(target, label.orEmpty(), onClick = { onChoose(target) })
+        }
+    }
+}
+
+/** Asks which part of a linked Contact is to be edited; those not in [editable] are only listed. */
+@Composable
+private fun PartDialog(
+    raws: List<RawContact>,
+    editable: List<RawContact>,
+    accounts: List<AccountInfo>,
+    onDismiss: () -> Unit,
+    onChoose: (RawContact) -> Unit,
+) {
+    val device = stringResource(R.string.account_device)
+    val readOnly = stringResource(R.string.account_read_only)
+    ChoiceDialog(stringResource(R.string.choose_part), onDismiss) {
+        raws.forEach { raw ->
+            val enabled = raw in editable
+            // Several parts can be in the same Account.
+            val details = partSummary(raw)
+            ChoiceRow(
+                accountLabel(raw.account, accounts, device),
+                if (enabled) details else listOf(details, readOnly).filter { it.isNotEmpty() }.joinToString("\n"),
+                enabled = enabled,
+                onClick = { onChoose(raw) },
+            )
+        }
+    }
 }
 
 /** What one Account holds about the Contact. [linkedTitle] is the Contact's title if it has several parts, else null. */
@@ -295,7 +328,7 @@ private fun Part(raw: RawContact, accounts: List<AccountInfo>, linkedTitle: Stri
             if (birthday == null) {
                 listed.forEach { Field(it.label ?: label, it.value, onCopy = onCopy) }
             } else {
-                val date = LocalDate.of(birthday.year ?: 2000, birthday.month, birthday.day).format(dateFormat(locale, birthday.year != null))
+                val date = dateText(birthday, locale)
                 val age = birthday.ageOn(LocalDate.now()).takeIf { row.values[2] == MimeTypes.EVENT_TYPE_BIRTHDAY }
                 Field(label, date, shown = age?.let { stringResource(R.string.date_with_age, date, it) } ?: date, onCopy = onCopy)
             }
@@ -346,15 +379,21 @@ private fun Modifier.copyOnLongPress(onCopy: () -> Unit): Modifier {
     }
 }
 
-/** What kind of value [row] is, for the common kinds in Android's own words ("Mobile"). */
+/** Android's own word for the [type] of a number, email address or postal address ("Mobile"), or the user's [custom] one. */
+fun typeLabel(resources: Resources, mimeType: String, type: Int?, custom: String?): String = when (mimeType) {
+    MimeTypes.PHONE -> Phone.getTypeLabel(resources, type ?: Phone.TYPE_OTHER, custom)
+    MimeTypes.EMAIL -> Email.getTypeLabel(resources, type ?: Email.TYPE_OTHER, custom)
+    MimeTypes.ADDRESS -> StructuredPostal.getTypeLabel(resources, type ?: StructuredPostal.TYPE_OTHER, custom)
+    else -> error("No types for $mimeType")
+}.toString()
+
+/** What kind of value [row] is. */
 @Suppress("DEPRECATION") // Messengers are no longer supported by Android, but still in people's contacts.
 private fun rowLabel(resources: Resources, row: DataRow): String {
     val type = row.values[2]?.toIntOrNull()
     val custom = row.values[3]
     return when (row.mimeType) {
-        MimeTypes.PHONE -> Phone.getTypeLabel(resources, type ?: Phone.TYPE_OTHER, custom).toString()
-        MimeTypes.EMAIL -> Email.getTypeLabel(resources, type ?: Email.TYPE_OTHER, custom).toString()
-        MimeTypes.ADDRESS -> StructuredPostal.getTypeLabel(resources, type ?: StructuredPostal.TYPE_OTHER, custom).toString()
+        MimeTypes.PHONE, MimeTypes.EMAIL, MimeTypes.ADDRESS -> typeLabel(resources, row.mimeType, type, custom)
         MimeTypes.EVENT -> Event.getTypeLabel(resources, type ?: Event.TYPE_OTHER, custom).toString()
         MimeTypes.RELATION -> Relation.getTypeLabel(resources, type ?: Relation.TYPE_CUSTOM, custom).toString()
         MimeTypes.MESSENGER ->
@@ -368,8 +407,10 @@ private fun rowLabel(resources: Resources, row: DataRow): String {
 }
 
 /** "3. Mai 1985" or "3. Mai", as [locale] writes it. */
-private fun dateFormat(locale: Locale, withYear: Boolean): DateTimeFormatter =
-    DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, if (withYear) "dMMMMy" else "dMMMM"), locale)
+fun dateText(date: Birthday, locale: Locale): String {
+    val pattern = DateFormat.getBestDateTimePattern(locale, if (date.year != null) "dMMMMy" else "dMMMM")
+    return LocalDate.of(date.year ?: 2000, date.month, date.day).format(DateTimeFormatter.ofPattern(pattern, locale))
+}
 
 /** False if Android refuses [value], as it does with very long texts. */
 private fun copyToClipboard(context: Context, label: String, value: String): Boolean = try {

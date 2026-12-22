@@ -106,6 +106,20 @@ class ContactReader(context: Context, scope: CoroutineScope) {
         }
     }
 
+    /** The Contact that the Raw contact [rawId] belongs to, including its blobs; null if it is gone or may not be read. */
+    suspend fun loadByRaw(rawId: Long): Contact? {
+        val contactId = withContext(Dispatchers.IO) {
+            try {
+                query(RawContacts.CONTENT_URI, arrayOf(RawContacts.CONTACT_ID), RawContacts._ID, rawId, "${RawContacts.DELETED}=0") {
+                    if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else null
+                }
+            } catch (_: SecurityException) {
+                null
+            }
+        }
+        return contactId?.let { load(it) }
+    }
+
     /**
      * The Contact that had [contactId] and [lookupKey] at some time, including its blobs. Its id may
      * be another one by now, for example after linking. Null if it is gone or may not be read.
@@ -217,17 +231,17 @@ class ContactReader(context: Context, scope: CoroutineScope) {
 
     private fun Cursor.string(column: String): String? = getString(getColumnIndexOrThrow(column))
 
-    /** Queries [uri], narrowed to [contactId] in [idColumn] if one is given. */
+    /** Queries [uri], narrowed to [id] in [idColumn] if one is given. */
     private fun <T> query(
         uri: Uri,
         columns: Array<String>,
         idColumn: String,
-        contactId: Long?,
+        id: Long?,
         selection: String? = null,
         sortOrder: String? = null,
         block: (Cursor) -> T,
     ): T {
-        val byId = contactId?.let { "$idColumn=$it" }
+        val byId = id?.let { "$idColumn=$it" }
         val where = listOfNotNull(selection, byId).joinToString(" AND ").ifEmpty { null }
         // Null only if the contacts provider is unavailable; there is nothing sensible to show then.
         return checkNotNull(resolver.query(uri, columns, where, null, sortOrder)).use(block)

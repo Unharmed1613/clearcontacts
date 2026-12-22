@@ -5,15 +5,21 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import eu.clearcontacts.app.ClearContactsApp
+import eu.clearcontacts.app.R
 import eu.clearcontacts.app.data.ContactsState
+import eu.clearcontacts.app.ui.accounts.AccountsScreen
 import eu.clearcontacts.app.ui.contact.ContactScreen
+import eu.clearcontacts.app.ui.edit.EditScreen
+import eu.clearcontacts.app.ui.edit.SaveOutcome
 import eu.clearcontacts.app.ui.list.ListScreen
+import eu.clearcontacts.app.ui.list.MenuEntry
 import eu.clearcontacts.app.ui.permission.PermissionScreen
 import kotlinx.serialization.Serializable
 
@@ -23,11 +29,22 @@ sealed interface Route {
 
     /** One Contact; the [lookupKey] finds it again if Android has changed its id. */
     @Serializable data class Contact(val contactId: Long, val lookupKey: String) : Route
+
+    /** The form for one Raw contact, or for a new one with [NEW]. */
+    @Serializable data class Edit(val rawId: Long = NEW) : Route
+
+    @Serializable data object Accounts : Route
+
+    companion object {
+        const val NEW = 0L
+    }
 }
 
 @Composable
 fun ClearContactsNavHost(navController: NavHostController = rememberNavController()) {
     val app = LocalContext.current.applicationContext as ClearContactsApp
+    // Outside of the screens, so it belongs to the activity.
+    val undoHost: UndoHost = viewModel()
     NavHost(navController = navController, startDestination = Route.Home) {
         composable<Route.Home> {
             val state by app.reader.state.collectAsStateWithLifecycle()
@@ -37,10 +54,13 @@ fun ClearContactsNavHost(navController: NavHostController = rememberNavControlle
                 // Access is there again, so a later refusal starts counting anew.
                 if (state is ContactsState.Ready) LaunchedEffect(Unit) { app.settings.setContactsDenied(false) }
                 ListScreen(
+                    menu = listOf(MenuEntry(R.string.accounts) { navController.navigate(Route.Accounts) { launchSingleTop = true } }),
+                    onAdd = { navController.navigate(Route.Edit()) { launchSingleTop = true } },
                     onOpenContact = {
                         // A second tap during the transition must not open a second screen.
                         navController.navigate(Route.Contact(it.id, it.lookupKey)) { launchSingleTop = true }
                     },
+                    snackbar = undoHost.snackbar,
                 )
             }
         }
@@ -49,9 +69,32 @@ fun ClearContactsNavHost(navController: NavHostController = rememberNavControlle
             ContactScreen(
                 contactId = route.contactId,
                 lookupKey = route.lookupKey,
+                snackbar = undoHost.snackbar,
                 // By name, so that leaving twice does not close the list as well.
                 onBack = { navController.popBackStack<Route.Contact>(inclusive = true) },
+                onEdit = { rawId -> navController.navigate(Route.Edit(rawId)) { launchSingleTop = true } },
             )
+        }
+        composable<Route.Edit> { entry ->
+            val rawId = entry.toRoute<Route.Edit>().rawId.takeIf { it != Route.NEW }
+            EditScreen(
+                rawId = rawId,
+                onBack = { navController.popBackStack<Route.Edit>(inclusive = true) },
+                onSaved = { outcome ->
+                    // Only once, even if the form is drawn again while it is on its way out.
+                    if (navController.popBackStack<Route.Edit>(inclusive = true)) when (outcome) {
+                        is SaveOutcome.Created -> outcome.contact?.let { navController.navigate(Route.Contact(it.id, it.lookupKey)) }
+                        SaveOutcome.Unchanged -> Unit
+                        is SaveOutcome.Changed -> {
+                            val undo = outcome.undo
+                            if (undo == null) undoHost.tell(R.string.saved) else undoHost.offer(R.string.saved) { undo.run(app.writer) }
+                        }
+                    }
+                },
+            )
+        }
+        composable<Route.Accounts> {
+            AccountsScreen(onBack = { navController.popBackStack<Route.Accounts>(inclusive = true) })
         }
     }
 }

@@ -1,19 +1,35 @@
 package eu.clearcontacts.app.ui
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SwitchColors
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -48,6 +64,52 @@ fun ClearTopBar(
             navigationIconContentColor = c.heading,
             actionIconContentColor = c.heading,
         ),
+    )
+}
+
+/** A dialog that offers several [ChoiceRow]s and is left by choosing one or by Cancel. */
+@Composable
+fun ChoiceDialog(title: String, onDismiss: () -> Unit, rows: @Composable ColumnScope.() -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { Column(Modifier.verticalScroll(rememberScrollState()), content = rows) },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+/** [details] may say why the row is not [enabled]. */
+@Composable
+fun ChoiceRow(text: String, details: String, enabled: Boolean = true, onClick: () -> Unit) {
+    val c = clearColors
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .heightIn(min = 56.dp)
+            .padding(8.dp),
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text(text, style = MaterialTheme.typography.bodyLarge, color = if (enabled) c.heading else c.body.copy(alpha = DISABLED_ALPHA))
+        // Not greyed: the reason has to be readable.
+        if (details.isNotEmpty()) Text(details, style = MaterialTheme.typography.bodySmall, color = c.body)
+    }
+}
+
+/** How strongly Material shows what cannot be used. */
+private const val DISABLED_ALPHA = 0.38f
+
+/** Switches in the app's colours. */
+@Composable
+fun clearSwitchColors(): SwitchColors {
+    val c = clearColors
+    return SwitchDefaults.colors(
+        checkedThumbColor = c.onAction,
+        checkedTrackColor = c.action,
+        uncheckedThumbColor = c.body,
+        uncheckedTrackColor = c.soft,
+        uncheckedBorderColor = c.body,
     )
 }
 

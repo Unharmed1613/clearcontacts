@@ -1,0 +1,28 @@
+package eu.clearcontacts.app.ui.accounts
+
+import eu.clearcontacts.app.core.AccountRef
+import eu.clearcontacts.app.core.RawContact
+import eu.clearcontacts.app.data.AccountInfo
+import eu.clearcontacts.app.data.AccountKind
+
+/** Why an Account takes no new Contacts. */
+enum class Refusal {
+    /** Android takes new Contacts only in its default Account right now. */
+    LOCKED,
+    READ_ONLY,
+}
+
+/** Where a new Contact goes: the [chosen] Account, else Android's [default] one; null if the user has to be asked. */
+fun accountForNew(chosen: AccountRef?, default: AccountRef?, accounts: List<AccountInfo>): AccountInfo? =
+    listOfNotNull(chosen, default).firstNotNullOfOrNull { ref -> accounts.firstOrNull { it.ref == ref && it.acceptsNew } }
+
+/** Why [account], one of [accounts], takes no new Contacts; null if it does. */
+fun refusal(account: AccountInfo, accounts: List<AccountInfo>): Refusal? = when {
+    account.acceptsNew -> null
+    account.kind != AccountKind.SYNCED && accounts.none { it.kind == AccountKind.DEVICE && it.acceptsNew } -> Refusal.LOCKED
+    else -> Refusal.READ_ONLY
+}
+
+/** The parts of a Contact that can be edited. */
+fun writableParts(raws: List<RawContact>, accounts: List<AccountInfo>): List<RawContact> =
+    raws.filter { raw -> accounts.any { it.ref == raw.account && it.writable } }

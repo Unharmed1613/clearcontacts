@@ -35,6 +35,15 @@ class SettingsTest {
     }
 
     @Test
+    fun `hides and shows single accounts`() = test { settings ->
+        settings.setHiddenAccounts(setOf("a"))
+        settings.setAccountHidden("b", true)
+        settings.setAccountHidden("a", false)
+
+        assertEquals(setOf("b"), settings.hiddenAccounts.first())
+    }
+
+    @Test
     fun `keeps what was set`() = test { settings ->
         settings.setSortOrder(NameOrder.LAST_FIRST)
         settings.setHiddenAccounts(setOf("a", "b"))

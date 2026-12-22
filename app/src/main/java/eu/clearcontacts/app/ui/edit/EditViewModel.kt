@@ -1,0 +1,236 @@
+package eu.clearcontacts.app.ui.edit
+
+import android.app.Application
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import eu.clearcontacts.app.ClearContactsApp
+import eu.clearcontacts.app.R
+import eu.clearcontacts.app.core.AccountRef
+import eu.clearcontacts.app.core.Contact
+import eu.clearcontacts.app.core.DataRow
+import eu.clearcontacts.app.core.EditForm
+import eu.clearcontacts.app.core.FormRow
+import eu.clearcontacts.app.core.Overlap
+import eu.clearcontacts.app.core.RawContact
+import eu.clearcontacts.app.core.RowChange
+import eu.clearcontacts.app.core.changes
+import eu.clearcontacts.app.core.inverse
+import eu.clearcontacts.app.core.isResultOf
+import eu.clearcontacts.app.core.rebase
+import eu.clearcontacts.app.core.toForm
+import eu.clearcontacts.app.data.AccountInfo
+import eu.clearcontacts.app.data.ContactWriter
+import eu.clearcontacts.app.data.WriteResult
+import eu.clearcontacts.app.ui.accounts.accountForNew
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+
+/** Why nothing was saved. */
+enum class SaveProblem { EMPTY, NO_ACCESS, DEVICE_LOCKED, REJECTED, GONE, FAILED }
+
+/** How the form was left behind by saving. */
+sealed interface SaveOutcome {
+    /** [contact] is null if it could not be read back. */
+    data class Created(val contact: Contact?) : SaveOutcome
+    data object Unchanged : SaveOutcome
+
+    /** [undo] is null if somebody else wrote at the same time, whose changes it would take back as well. */
+    data class Changed(val undo: EditUndo?) : SaveOutcome
+}
+
+/** Takes an edit back that turned [before] into [after]. */
+class EditUndo(private val before: RawContact, private val after: RawContact) {
+    /** Writes nothing if the contact was changed since. Returns the text resource that says how it went. */
+    suspend fun run(writer: ContactWriter): Int = when (writer.update(after, inverse(before, after))) {
+        is WriteResult.Done -> R.string.undone
+        WriteResult.Conflict -> R.string.undo_conflict
+        else -> R.string.undo_failed
+    }
+}
+
+data class EditState(
+    /** Null while loading. */
+    val form: EditForm? = null,
+    /** The form as it was filled in, to tell whether anything was typed. */
+    val initialForm: EditForm? = null,
+    val accounts: List<AccountInfo> = emptyList(),
+    /** Where the contact is or will be stored; null until the user has chosen. */
+    val account: AccountRef? = null,
+    val hiddenAccounts: Set<String> = emptySet(),
+    val pickingAccount: Boolean = false,
+    /** Stays true after saving until the screen is left, so that a second tap cannot write again. */
+    val saving: Boolean = false,
+    val problem: SaveProblem? = null,
+    /** The contact was changed elsewhere, and the user has to say how to go on. */
+    val conflict: Boolean = false,
+    /** What was changed elsewhere and would be replaced by saving. */
+    val overlaps: List<Overlap> = emptyList(),
+    /** The contact to edit no longer exists. */
+    val missing: Boolean = false,
+    val outcome: SaveOutcome? = null,
+) {
+    val isTouched: Boolean get() = outcome == null && form != initialForm
+}
+
+/**
+ * The form for the Raw contact [rawId], or for a new one if that is null. The input is only kept here:
+ * a long note would not fit into the saved instance state.
+ */
+class EditViewModel(application: Application, private val rawId: Long?) : AndroidViewModel(application) {
+    private val app = application as ClearContactsApp
+
+    var state by mutableStateOf(EditState())
+        private set
+
+    /** The Raw contact as the form knows it; an empty one for a new contact. */
+    private var base = RawContact(0, AccountRef(null, null), sourceId = null, version = 0, starred = false, rows = emptyList())
+
+    init {
+        viewModelScope.launch { if (rawId == null) startNew() else startEdit(rawId) }
+    }
+
+    private suspend fun startNew() {
+        val accounts = app.accounts.all()
+        val account = accountForNew(app.settings.newContactAccount.first(), app.accounts.defaultForNew(), accounts)
+        val form = EditForm(phones = listOf(FormRow(-1, "", 2, "")), emails = listOf(FormRow(-1, "", 1, "")))
+        state = EditState(
+            form = form,
+            initialForm = form,
+            accounts = accounts,
+            account = account?.ref,
+            hiddenAccounts = app.settings.hiddenAccounts.first(),
+            pickingAccount = account == null,
+        )
+    }
+
+    private suspend fun startEdit(rawId: Long) {
+        val raw = read(rawId)
+        if (raw == null) state = state.copy(missing = true) else show(raw, app.accounts.all())
+    }
+
+    private fun show(raw: RawContact, accounts: List<AccountInfo>) {
+        base = raw
+        val form = raw.toForm()
+        state = EditState(form = form, initialForm = form, accounts = accounts, account = raw.account)
+    }
+
+    private suspend fun read(rawId: Long): RawContact? = app.reader.loadByRaw(rawId)?.raws?.firstOrNull { it.id == rawId }
+
+    fun update(change: (EditForm) -> EditForm) {
+        // What is typed while saving would neither be saved nor asked about.
+        if (!state.saving) state = state.copy(form = state.form?.let(change))
+    }
+
+    /** Whether leaving would lose something, more precisely than [EditState.isTouched]. */
+    fun hasChanges(): Boolean = state.isTouched && state.form?.let { changes(base, it) }.orEmpty().isNotEmpty()
+
+    fun pickAccount() {
+        state = state.copy(pickingAccount = true)
+    }
+
+    fun dismissAccountPicker() {
+        state = state.copy(pickingAccount = false)
+    }
+
+    /** Stores the new contact in [account], and further ones too. */
+    fun chooseAccount(account: AccountRef) {
+        state = state.copy(account = account, pickingAccount = false)
+        viewModelScope.launch { app.settings.setNewContactAccount(account) }
+    }
+
+    fun report(problem: SaveProblem) {
+        state = state.copy(problem = problem)
+    }
+
+    fun problemShown() {
+        state = state.copy(problem = null)
+    }
+
+    fun save() {
+        val form = state.form ?: return
+        if (state.saving || state.conflict) return
+        if (rawId != null) return write { saveEdit(rawId, form) }
+        val rows = changes(base, form).filterIsInstance<RowChange.Insert>().map { it.row }
+        val account = state.account
+        when {
+            rows.isEmpty() -> report(SaveProblem.EMPTY)
+            account == null -> pickAccount()
+            else -> write { saveNew(account, rows) }
+        }
+    }
+
+    private fun write(block: suspend () -> Unit) {
+        state = state.copy(saving = true, problem = null)
+        viewModelScope.launch { block() }
+    }
+
+    private suspend fun saveNew(account: AccountRef, rows: List<DataRow>) {
+        when (val result = app.writer.create(account, rows)) {
+            is WriteResult.Done -> finish(SaveOutcome.Created(app.reader.loadByRaw(result.rawId)))
+            // Android's default account has changed since the form was opened.
+            WriteResult.DeviceLocked -> fail(SaveProblem.DEVICE_LOCKED, app.accounts.all())
+            WriteResult.Rejected -> fail(SaveProblem.REJECTED, app.accounts.all())
+            is WriteResult.Failed -> fail(result.problem())
+            WriteResult.Conflict -> fail(SaveProblem.FAILED)
+        }
+    }
+
+    private suspend fun saveEdit(rawId: Long, form: EditForm) {
+        val before = base
+        val changes = changes(before, form)
+        if (changes.isEmpty()) return finish(SaveOutcome.Unchanged)
+        when (val result = app.writer.update(before, changes)) {
+            is WriteResult.Done -> {
+                val after = read(rawId)?.takeIf { isResultOf(before, changes, it) }
+                finish(SaveOutcome.Changed(after?.let { EditUndo(before, it) }))
+            }
+            WriteResult.Conflict -> {
+                val now = read(rawId)
+                when {
+                    now == null -> fail(SaveProblem.GONE)
+                    // Something changed that the form does not show, such as the photo, and saving leaves it alone.
+                    now.toForm() == before.toForm() && now.version != before.version -> {
+                        base = now
+                        saveEdit(rawId, form)
+                    }
+                    else -> state = state.copy(saving = false, conflict = true)
+                }
+            }
+            is WriteResult.Failed -> fail(result.problem())
+            WriteResult.DeviceLocked, WriteResult.Rejected -> fail(SaveProblem.FAILED)
+        }
+    }
+
+    private fun WriteResult.Failed.problem() = if (cause is SecurityException) SaveProblem.NO_ACCESS else SaveProblem.FAILED
+
+    private fun fail(problem: SaveProblem, accounts: List<AccountInfo> = state.accounts) {
+        state = state.copy(saving = false, problem = problem, accounts = accounts)
+    }
+
+    private fun finish(outcome: SaveOutcome) {
+        state = state.copy(outcome = outcome)
+    }
+
+    /** After a conflict: drops the input and shows the contact as it is now. */
+    fun reload() = afterConflict { show(it, state.accounts) }
+
+    /**
+     * After a conflict: keeps the input and takes over the rest as it is now. What was changed in both
+     * places is named in [EditState.overlaps], so saving never replaces it unseen.
+     */
+    fun keepEditing() = afterConflict { now ->
+        val rebased = rebase(base, state.form ?: return@afterConflict, now)
+        base = now
+        state = state.copy(form = rebased.form, initialForm = now.toForm(), overlaps = (state.overlaps + rebased.overlaps).distinct(), saving = false)
+    }
+
+    private fun afterConflict(goOn: (RawContact) -> Unit) {
+        val rawId = rawId ?: return
+        if (!state.conflict) return
+        state = state.copy(conflict = false, saving = true)
+        viewModelScope.launch { read(rawId)?.let(goOn) ?: fail(SaveProblem.GONE) }
+    }
+}

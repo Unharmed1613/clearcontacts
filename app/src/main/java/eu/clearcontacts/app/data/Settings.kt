@@ -52,6 +52,14 @@ class Settings(private val store: DataStore<Preferences>) {
 
     suspend fun setHiddenAccounts(accounts: Set<String>) { store.edit { it[HIDDEN_ACCOUNTS] = accounts } }
 
+    /** Hides or shows one Account, by [AccountRef.key]. */
+    suspend fun setAccountHidden(account: String, hidden: Boolean) {
+        store.edit { prefs ->
+            val before = prefs[HIDDEN_ACCOUNTS].orEmpty()
+            prefs[HIDDEN_ACCOUNTS] = if (hidden) before + account else before - account
+        }
+    }
+
     suspend fun setNewContactAccount(account: AccountRef?) {
         store.edit { prefs ->
             if (account == null) {
