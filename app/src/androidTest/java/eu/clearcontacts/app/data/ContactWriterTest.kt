@@ -29,6 +29,7 @@ import eu.clearcontacts.app.core.MimeTypes
 import eu.clearcontacts.app.core.RawContact
 import eu.clearcontacts.app.core.RowChange
 import java.io.ByteArrayOutputStream
+import java.io.FileNotFoundException
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -443,6 +444,36 @@ class ContactWriterTest {
     }
 
     @Test
+    fun setPhotoReplacesALargePhotoByASmallOneCompletely() = runBlocking {
+        val raw = create("ZZ Test Klein")
+        done(writer.setPhoto(raw.id, jpeg(Color.RED)))
+
+        done(writer.setPhoto(raw.id, jpeg(Color.BLUE, size = 64)))
+        assertColor(Color.BLUE, raw.id)
+        // Android keeps no file for a photo this small.
+        assertNull(raw(raw.id).only(MimeTypes.PHOTO).values[14])
+
+        done(writer.setPhoto(raw.id, jpeg(Color.RED)))
+        assertColor(Color.RED, raw.id)
+        assertEquals(720, displayPhoto(raw.id)!!.width)
+
+        // As the first photo, too.
+        assertColor(Color.BLUE, done(writer.create(device, listOf(name("ZZ Test Klein Neu"), photo(jpeg(Color.BLUE, size = 64))))))
+    }
+
+    @Test
+    fun updateReplacesALargePhotoByASmallOneCompletely() = runBlocking {
+        val id = create("ZZ Test Klein Zeile").id
+        done(writer.setPhoto(id, jpeg(Color.RED)))
+        val raw = raw(id)
+
+        done(writer.update(raw, listOf(RowChange.Update(raw.only(MimeTypes.PHOTO).copy(blob = jpeg(Color.BLUE, size = 64))))))
+
+        assertColor(Color.BLUE, id)
+        assertNull(raw(id).only(MimeTypes.PHOTO).values[14])
+    }
+
+    @Test
     fun editAndDeleteOnDeviceWorkWhileDefaultIsCloud() {
         val raw = create("ZZ Test Cloud", phone("0421 1"), note("alt"))
         val other = create("ZZ Test Cloud Zwei")
@@ -505,6 +536,16 @@ class ContactWriterTest {
             assertTrue("$result", result is WriteResult.Failed && result.cause is SecurityException)
             assertThrows(CancellationException::class.java) { runBlocking { call(cancelled) } }
         }
+    }
+
+    @Test
+    fun aRefusalOnTheDeviceIsOnlyCalledLockedIfItIs() = runBlocking {
+        assumeTrue(Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
+        assertFalse(accounts.deviceLocked())
+
+        val result = ContactWriter(throwing { IllegalArgumentException("other reason") }, accounts).create(device, listOf(name("ZZ Test")))
+
+        assertTrue("$result", result is WriteResult.Failed && result.cause is IllegalArgumentException)
     }
 
     // --- Accounts ---
@@ -589,9 +630,14 @@ class ContactWriterTest {
             it.getBlob(0)
         }
 
+    /** The large photo, or the thumbnail if Android has no large one. */
     private fun displayPhoto(rawId: Long): Bitmap? {
         val uri = Uri.withAppendedPath(ContentUris.withAppendedId(RawContacts.CONTENT_URI, rawId), RawContacts.DisplayPhoto.CONTENT_DIRECTORY)
-        return resolver.openInputStream(uri)!!.use { BitmapFactory.decodeStream(it) }
+        return try {
+            resolver.openInputStream(uri)!!.use { BitmapFactory.decodeStream(it) }
+        } catch (_: FileNotFoundException) {
+            raw(rawId).only(MimeTypes.PHOTO).blob!!.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+        }
     }
 
     private fun assertColor(expected: Int, rawId: Long) {
@@ -600,8 +646,8 @@ class ContactWriterTest {
         assertTrue("Color ${Integer.toHexString(pixel)}", close)
     }
 
-    private fun jpeg(color: Int): ByteArray {
-        val bitmap = Bitmap.createBitmap(720, 720, Bitmap.Config.ARGB_8888).apply { eraseColor(color) }
+    private fun jpeg(color: Int, size: Int = 720): ByteArray {
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).apply { eraseColor(color) }
         return ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) }.toByteArray()
     }
 

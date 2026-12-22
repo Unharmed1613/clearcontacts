@@ -86,6 +86,9 @@ class Accounts(context: Context) {
         else -> null
     }
 
+    /** True if changes to Contacts in the synced Account [ref] are sent back to where it syncs from. */
+    internal fun sendsBack(ref: AccountRef): Boolean = contactSyncTypes()[ref.type] == true
+
     private fun deviceAccount(): AccountRef =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             AccountRef(RawContacts.getLocalAccountName(context), RawContacts.getLocalAccountType(context))

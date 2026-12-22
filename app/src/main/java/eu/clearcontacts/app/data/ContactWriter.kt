@@ -12,6 +12,7 @@ import android.provider.ContactsContract
 import android.provider.ContactsContract.AggregationExceptions
 import android.provider.ContactsContract.Contacts
 import android.provider.ContactsContract.Data
+import android.provider.ContactsContract.DisplayPhoto
 import android.provider.ContactsContract.RawContacts
 import eu.clearcontacts.app.core.AccountRef
 import eu.clearcontacts.app.core.DataRow
@@ -26,7 +27,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** How a write ended. Only [Done] changed anything. */
+/** How a write ended. Only [Done] changed anything, apart from the two exceptions named at [ContactWriter]. */
 sealed interface WriteResult {
     /** [rawId] is the Raw contact written to, the first one if there were several. */
     data class Done(val rawId: Long) : WriteResult
@@ -37,7 +38,7 @@ sealed interface WriteResult {
     /** Android takes no new Contacts on the device or SIM card while its default Account is another one. */
     data object DeviceLocked : WriteResult
 
-    /** The Account takes no new Contacts or does not exist on this phone. */
+    /** The Account takes no new Contacts, would not send them on, or does not exist on this phone. */
     data object Rejected : WriteResult
     data class Failed(val cause: Exception) : WriteResult
 }
@@ -49,7 +50,12 @@ private const val MAX_OPERATIONS = 499
 private const val PHOTO_TIMEOUT_MS = 10_000L
 private const val PHOTO_POLL_MS = 50L
 
-/** The only place that changes Android's contacts. Each call is written completely or not at all. */
+/**
+ * The only place that changes Android's contacts. Each call is written completely or not at all, with
+ * two exceptions, both reported as [WriteResult.Failed]: if a new contact's photo cannot be stored and
+ * removing the contact fails too, it stays without the photo. And a photo that Android did not store
+ * in time may still arrive later.
+ */
 class ContactWriter(private val resolver: ContentResolver, private val accounts: Accounts) {
 
     /**
@@ -59,6 +65,7 @@ class ContactWriter(private val resolver: ContentResolver, private val accounts:
     suspend fun create(account: AccountRef, rows: List<DataRow>, starred: Boolean = false): WriteResult = write {
         // Android would accept an unknown Account and drop its Contacts the next time it checks the Accounts.
         val kind = accounts.kindOf(account) ?: return@write WriteResult.Rejected
+        if (kind == AccountKind.SYNCED && !accounts.sendsBack(account)) return@write WriteResult.Rejected
         val (photos, others) = rows.partition { it.mimeType == MimeTypes.PHOTO }
         val photo = (photos.firstOrNull { it.isPrimary } ?: photos.firstOrNull())?.let(::picture)
         val operations = buildList {
@@ -77,8 +84,12 @@ class ContactWriter(private val resolver: ContentResolver, private val accounts:
         }
         val rawId = try {
             ContentUris.parseId(checkNotNull(apply(operations).first().uri))
-        } catch (_: IllegalArgumentException) {
-            return@write if (kind == AccountKind.SYNCED) WriteResult.Rejected else WriteResult.DeviceLocked
+        } catch (e: IllegalArgumentException) {
+            return@write when {
+                kind == AccountKind.SYNCED -> WriteResult.Rejected
+                accounts.deviceLocked() -> WriteResult.DeviceLocked
+                else -> WriteResult.Failed(e)
+            }
         }
         // From here on the contact exists, so a cancelled caller must not leave it without its photo.
         if (photo != null) withContext(NonCancellable) { storePhotoOrRemove(rawId, photo) }
@@ -105,7 +116,7 @@ class ContactWriter(private val resolver: ContentResolver, private val accounts:
         }
     }
 
-    /** Deletes the Raw contacts [rawIds] together. Those already gone do not matter. */
+    /** Deletes the Raw contacts [rawIds] together, at most 499 per call. Those already gone do not matter. */
     suspend fun delete(rawIds: List<Long>): WriteResult = write {
         require(rawIds.isNotEmpty()) { "Nothing to delete" }
         apply(rawIds.distinct().map { ContentProviderOperation.newDelete(rawUri(it)).build() })
@@ -262,10 +273,21 @@ class ContactWriter(private val resolver: ContentResolver, private val accounts:
 
     private fun picture(photo: DataRow): ByteArray = requireNotNull(photo.blob) { "Photo without its data" }.also(::requirePicture)
 
-    private fun requirePicture(data: ByteArray) {
+    private fun requirePicture(data: ByteArray) = require(longerSide(data) > 0) { "Not a picture" }
+
+    /** In pixels; not positive if [data] is no picture. */
+    private fun longerSide(data: ByteArray): Int {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(data, 0, data.size, bounds)
-        require(bounds.outWidth > 0 && bounds.outHeight > 0) { "Not a picture" }
+        return maxOf(bounds.outWidth, bounds.outHeight)
+    }
+
+    /** Up to this size Android keeps a photo only as the thumbnail in its row, without a file. */
+    private fun thumbnailSize(): Int = checkNotNull(
+        resolver.query(DisplayPhoto.CONTENT_MAX_DIMENSIONS_URI, arrayOf(DisplayPhoto.THUMBNAIL_MAX_DIM), null, null, null),
+    ).use {
+        check(it.moveToFirst())
+        it.getInt(0)
     }
 
     private suspend fun storePhotoOrRemove(rawId: Long, jpeg: ByteArray) {
@@ -284,6 +306,17 @@ class ContactWriter(private val resolver: ContentResolver, private val accounts:
     /** Hands [jpeg] to the provider and waits until it is stored; throws if that does not happen. */
     private suspend fun storePhoto(rawId: Long, jpeg: ByteArray) {
         val before = photoVersions(rawId)
+        val row = before.keys.firstOrNull()
+        if (row != null && longerSide(jpeg) <= thumbnailSize()) {
+            // Through the file below, Android would only replace the thumbnail and keep the old large photo.
+            val replacement = ContentProviderOperation.newUpdate(Data.CONTENT_URI)
+                .withSelection("${Data._ID}=? AND ${Data.RAW_CONTACT_ID}=?", arrayOf(row.toString(), rawId.toString()))
+                .withExpectedCount(1)
+                .withValue(Data.DATA15, jpeg)
+                .build()
+            apply(listOf(replacement))
+            return
+        }
         val uri = Uri.withAppendedPath(rawUri(rawId), RawContacts.DisplayPhoto.CONTENT_DIRECTORY)
         val file = checkNotNull(resolver.openAssetFileDescriptor(uri, "rw"))
         val problem = try {
@@ -298,14 +331,14 @@ class ContactWriter(private val resolver: ContentResolver, private val accounts:
         } ?: throw IOException("The photo was not stored", problem)
     }
 
-    /** The photo rows of a Raw contact with the version that changes on every write. */
+    /** The photo rows of a Raw contact, the shown one first, with the version that changes on every write. */
     private fun photoVersions(rawId: Long): Map<Long, Int> = checkNotNull(
         resolver.query(
             Data.CONTENT_URI,
             arrayOf(Data._ID, Data.DATA_VERSION),
             "${Data.RAW_CONTACT_ID}=? AND ${Data.MIMETYPE}=?",
             arrayOf(rawId.toString(), MimeTypes.PHOTO),
-            null,
+            "${Data.IS_PRIMARY} DESC",
         ),
     ).use { cursor -> buildMap { while (cursor.moveToNext()) put(cursor.getLong(0), cursor.getInt(1)) } }
 

@@ -4,6 +4,13 @@
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <uses-permission android:name="android.permission.WRITE_CONTACTS" />
 
+    <!-- Without this Android 12 and newer hide which other apps sync contacts and send changes back. -->
+    <queries>
+        <intent>
+            <action android:name="android.content.SyncAdapter" />
+        </intent>
+    </queries>
+
     <application
         android:name=".ClearContactsApp"
         android:allowBackup="true"
