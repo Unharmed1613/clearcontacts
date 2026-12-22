@@ -3,6 +3,7 @@ package eu.clearcontacts.app.ui.duplicates
 import android.os.TransactionTooLargeException
 import eu.clearcontacts.app.R
 import eu.clearcontacts.app.core.AccountRef
+import eu.clearcontacts.app.core.Contact
 import eu.clearcontacts.app.core.DataRow
 import eu.clearcontacts.app.core.MergeObstacle
 import eu.clearcontacts.app.core.MimeTypes
@@ -10,11 +11,14 @@ import eu.clearcontacts.app.core.RawContact
 import eu.clearcontacts.app.core.mergePlan
 import eu.clearcontacts.app.data.BulkChangeRunningException
 import eu.clearcontacts.app.data.NoSafetyCopyException
+import eu.clearcontacts.app.data.PairRead
 import eu.clearcontacts.app.data.UnreadablePairException
 import eu.clearcontacts.app.data.WriteResult
 import java.io.IOException
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DuplicatesLogicTest {
@@ -93,5 +97,32 @@ class DuplicatesLogicTest {
         assertEquals(R.string.save_no_access, failed(SecurityException()))
         assertEquals(R.string.merge_failed, failed(IOException()))
         assertEquals(MergeObstacle.entries.size, MergeObstacle.entries.map(::obstacleText).toSet().size)
+    }
+
+    @Test
+    fun `what linking costs is only said if both have a default of the same kind`() {
+        fun contact(vararg defaults: String) = raw(*defaults.map { row(it, 1 to "x").copy(isSuperPrimary = true) }.toTypedArray(), row(MimeTypes.PHONE, 1 to "0421 9"))
+            .let { Contact(it.id, "", null, null, null, listOf(raw(), it)) }
+        fun hint(a: Contact, b: Contact) = linkHint(PairRead.Found(a, b, null, null, emptyList()))
+
+        val usual = listOf(R.string.pair_link_hint)
+        assertEquals(usual, hint(contact(), contact()))
+        assertEquals(usual, hint(contact(MimeTypes.PHONE), contact()))
+        assertEquals(usual, hint(contact(MimeTypes.PHONE), contact(MimeTypes.EMAIL)))
+        assertEquals(listOf(R.string.pair_link_hint_short, R.string.pair_link_default_number), hint(contact(MimeTypes.PHONE), contact(MimeTypes.PHONE, MimeTypes.EMAIL)))
+        assertEquals(
+            listOf(R.string.pair_link_hint_short, R.string.pair_link_default_number, R.string.pair_link_default_email),
+            hint(contact(MimeTypes.PHONE, MimeTypes.EMAIL), contact(MimeTypes.PHONE, MimeTypes.EMAIL)),
+        )
+    }
+
+    @Test
+    fun `that all accounts are hidden is known`() {
+        val contacts = listOf(Contact(1, "", "Anna", null, null, listOf(keep)), Contact(2, "", "Anna", null, null, listOf(remove)))
+        val device = setOf(keep.account.key)
+
+        assertTrue(foundIn(contacts, device, "49").allHidden)
+        assertFalse(foundIn(contacts, emptySet(), "49").allHidden)
+        assertFalse("there are none", foundIn(emptyList(), device, "49").allHidden)
     }
 }

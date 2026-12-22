@@ -57,7 +57,7 @@ fun DuplicatesScreen(onBack: () -> Unit, onOpenPair: (DuplicatePair) -> Unit, vi
                 is DuplicatesState.Found -> {
                     val pairs = now.pairs
                     if (pairs.isEmpty()) {
-                        item(key = "none") { Notice(stringResource(R.string.duplicates_none)) }
+                        item(key = "none") { Notice(stringResource(if (now.allHidden) R.string.empty_hidden else R.string.duplicates_none)) }
                     } else {
                         item(key = "hint") { Hint(stringResource(R.string.duplicates_hint)) }
                         item(key = "count") {

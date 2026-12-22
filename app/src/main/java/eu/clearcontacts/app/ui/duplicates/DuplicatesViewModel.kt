@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import eu.clearcontacts.app.ClearContactsApp
+import eu.clearcontacts.app.core.Contact
 import eu.clearcontacts.app.core.DataRow
 import eu.clearcontacts.app.core.DuplicatePair
 import eu.clearcontacts.app.core.MergePlan
@@ -38,8 +39,18 @@ sealed interface DuplicatesState {
     data object Searching : DuplicatesState
     data object NoPermission : DuplicatesState
 
-    /** [common] are values that too many share, [dismissed] the keys of pairs that the user does not want to see. */
-    data class Found(val pairs: List<DuplicatePair>, val common: List<String>, val dismissed: Set<String>, val dismissedCount: Int, val displayOrder: NameOrder) : DuplicatesState
+    /**
+     * [common] are values that too many share, [dismissed] the keys of pairs that the user does not want to see. If
+     * [allHidden], there are Contacts, but only in hidden Accounts.
+     */
+    data class Found(
+        val pairs: List<DuplicatePair>,
+        val common: List<String>,
+        val dismissed: Set<String>,
+        val dismissedCount: Int,
+        val displayOrder: NameOrder,
+        val allHidden: Boolean = false,
+    ) : DuplicatesState
 }
 
 /** One visit of the Duplicates, with the view of a single pair. Its Safety copy lasts as long as this. */
@@ -113,6 +124,15 @@ class DuplicatesViewModel(
     }
 }
 
+/** The possible Duplicates among [all] Contacts, without those that are only in the [hidden] Accounts. Which pairs are dismissed is not considered yet. */
+internal fun foundIn(all: List<Contact>, hidden: Set<String>, countryCode: String): DuplicatesState.Found {
+    val contacts = all.withoutAccounts(hidden)
+    return DuplicatesState.Found(
+        findDuplicates(contacts, emptySet(), countryCode), commonValues(contacts, countryCode), emptySet(), 0, NameOrder.FIRST_LAST,
+        allHidden = contacts.isEmpty() && all.isNotEmpty(),
+    )
+}
+
 /** What to suggest, whenever something about it changes. */
 private fun duplicates(app: ClearContactsApp): Flow<DuplicatesState> {
     // Finding all of them takes longer than leaving some out, and only depends on the Contacts.
@@ -120,11 +140,7 @@ private fun duplicates(app: ClearContactsApp): Flow<DuplicatesState> {
         when (state) {
             ContactsState.Loading -> DuplicatesState.Searching
             ContactsState.NoPermission -> DuplicatesState.NoPermission
-            is ContactsState.Ready -> {
-                val contacts = state.contacts.withoutAccounts(hidden)
-                val countryCode = deviceCountryCode(app)
-                DuplicatesState.Found(findDuplicates(contacts, emptySet(), countryCode), commonValues(contacts, countryCode), emptySet(), 0, NameOrder.FIRST_LAST)
-            }
+            is ContactsState.Ready -> foundIn(state.contacts, hidden, deviceCountryCode(app))
         }
     }
     return combine(all, app.settings.dismissedPairs, app.settings.displayOrder.distinctUntilChanged()) { found, dismissed, displayOrder ->
