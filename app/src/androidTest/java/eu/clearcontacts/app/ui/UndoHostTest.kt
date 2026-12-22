@@ -222,6 +222,25 @@ class UndoHostTest {
         visible.cancel()
     }
 
+    @Test
+    fun whatHasEndedIsToldOneAfterTheOtherAndAfterADeletion() {
+        val contact = create("ZZ Test Andere")
+        onMain {
+            host.tellInTurn(R.string.import_over)
+            host.tellInTurn(R.string.export_over)
+        }
+        waitForMessage(R.string.import_over)
+        delete(contact)
+
+        onMain { host.snackbar.currentSnackbarData!!.performAction() }
+        for (message in listOf(R.string.contact_kept, R.string.import_over, R.string.export_over)) {
+            waitForMessage(message)
+            onMain { host.snackbar.currentSnackbarData!!.dismiss() }
+        }
+        waitUntil("no message") { message() == null }
+        assertNotNull(shown(contact.id))
+    }
+
     /** An edit as the form makes it. */
     private fun changeNumber(contact: Contact): EditUndo = runBlocking {
         val before = app.reader.load(contact.id).contact!!.raws.single()

@@ -37,23 +37,33 @@ fun undoText(result: WriteResult): Int = when (result) {
 fun undoText(unlinked: Unlinked): Int = if (unlinked.hasLostDefault) R.string.undone_without_default else undoText(unlinked.result)
 
 /** One message, with "Undo" if there is [undo]. */
-private class Message(
+internal class Message(
     @param:StringRes val text: Int,
     val duration: SnackbarDuration = SnackbarDuration.Short,
     val undo: (suspend () -> Unit)? = null,
 )
 
 /** What there is to say. Only [first] is shown; the others wait, and one that is pushed aside comes again. */
-private data class Messages(
+internal data class Messages(
     /** Offers to undo the pending deletion, for as long as that is possible. */
     val deletion: Message? = null,
     val failure: Message? = null,
     /** Of everything else the latest counts; an older one would only be in the way. */
     val latest: Message? = null,
+    /** That something has ended, which nothing else tells. Each of them has its turn once there is nothing else. */
+    val notices: List<Message> = emptyList(),
 ) {
-    val first: Message? get() = deletion ?: failure ?: latest
+    val first: Message? get() = deletion ?: failure ?: latest ?: notices.firstOrNull()
 
-    fun without(message: Message) = Messages(deletion.takeIf { it !== message }, failure.takeIf { it !== message }, latest.takeIf { it !== message })
+    /** A deletion has just been asked for. An older message may be about the very contact that goes now, but no notice is. */
+    fun deleting(offer: Message) = copy(deletion = offer, latest = null)
+
+    fun without(message: Message) = Messages(
+        deletion.takeIf { it !== message },
+        failure.takeIf { it !== message },
+        latest.takeIf { it !== message },
+        notices.filter { it !== message },
+    )
 }
 
 /**
@@ -87,6 +97,12 @@ class UndoHost(application: Application) : AndroidViewModel(application) {
     /** [isLong] is for more than a few words. */
     fun tell(@StringRes message: Int, isLong: Boolean = false) = say(Message(message, if (isLong) SnackbarDuration.Long else SnackbarDuration.Short))
 
+    /** For what the user can learn nowhere else: unlike with [tell], nothing takes the place of [message]. */
+    fun tellInTurn(@StringRes message: Int, isLong: Boolean = false) {
+        val notice = Message(message, if (isLong) SnackbarDuration.Long else SnackbarDuration.Short)
+        messages.update { it.copy(notices = it.notices + notice) }
+    }
+
     private fun say(message: Message) = messages.update { it.copy(latest = message) }
 
     /** Deletes the Raw contacts [rawIds] unless the user takes it back, which is offered for exactly as long as it is possible. */
@@ -96,8 +112,7 @@ class UndoHost(application: Application) : AndroidViewModel(application) {
             // Says nothing if the deletion was faster. What has waited so long is more important than this.
             if (pendingDelete.undo()) messages.update { it.copy(latest = it.latest ?: Message(R.string.contact_kept)) }
         }
-        // An older message may be about the very contact that goes now.
-        messages.update { it.copy(deletion = offer, latest = null) }
+        messages.update { it.deleting(offer) }
         viewModelScope.launch {
             pendingDelete.awaitDecision()
             messages.update { it.without(offer) }

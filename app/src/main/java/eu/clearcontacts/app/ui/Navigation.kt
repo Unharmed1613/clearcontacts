@@ -122,7 +122,7 @@ fun ClearContactsNavHost(
             // Whoever has left the screen meanwhile would not notice that something went wrong.
             // This starts anew with every return and rotation, so each run is remembered, also one whose result is on screen.
             fun tell(run: Any?, isShown: Boolean, @StringRes message: Int) {
-                if (run != null && app.toldRuns.isNew(run) && !isShown) undoHost.tell(message)
+                if (run != null && app.toldRuns.isNew(run) && !isShown) undoHost.tellInTurn(message)
             }
             launch { app.imports.state.collect { tell(it as? ImportState.Finished, navController.shows<Route.Import>(), R.string.import_over) } }
             launch { app.restores.state.collect { tell(it as? RestoreState.Finished, navController.shows<Route.Restore>(), R.string.restore_over) } }
@@ -130,7 +130,7 @@ fun ClearContactsNavHost(
             launch { app.exports.state.collect { tell(it.finishedRequest, navController.shows<Route.Export>(), R.string.export_over) } }
             launch {
                 app.imports.wasCutOff.first { it }
-                undoHost.tell(R.string.import_cut_off, isLong = true)
+                undoHost.tellInTurn(R.string.import_cut_off, isLong = true)
                 app.imports.onCutOffTold()
             }
         }
