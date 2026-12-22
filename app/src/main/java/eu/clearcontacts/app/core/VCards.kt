@@ -4,13 +4,22 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.util.Locale
 
-/** What a Safety copy knows about a Raw contact beyond its rows; [linkGroup] is the same for all parts of a Link. */
+/**
+ * What a Safety copy knows about a Raw contact beyond its rows; [linkGroup] is the same for all parts of a Link.
+ * Any file can carry such lines, so this is not to be trusted: use it only for the app's own Safety copies.
+ */
 data class CardMeta(val account: AccountRef?, val starred: Boolean, val linkGroup: String?, val rawId: Long?)
 
-/** One vCard as data rows, all with the id 0; [meta] is null unless the card comes from a Safety copy. */
-data class Card(val rows: List<DataRow>, val meta: CardMeta?)
+/**
+ * One vCard as data rows, all with the id 0. [meta] is what the file claims, whoever wrote it; see [CardMeta].
+ * [photoDropped] tells that the card holds a photo that is no picture clearcontacts knows; a mere link to one does not count.
+ */
+data class Card(val rows: List<DataRow>, val meta: CardMeta?, val photoDropped: Boolean = false)
 
-/** [broken] is the number of cards that were cut off, could not be read or hold nothing that clearcontacts can use. */
+/**
+ * [broken] is the number of cards that were cut off, are far too large, could not be read or hold nothing that
+ * clearcontacts can use.
+ */
 data class ParseResult(val cards: List<Card>, val broken: Int)
 
 /** Contacts as vCard files. Rows that a vCard has no place for, such as groups and those of other apps, are not written. */
@@ -18,8 +27,20 @@ object VCards {
     /**
      * Reads versions 2.1, 3.0 and 4.0, also mixed. Bad content never throws, only [input] itself can.
      * Unknown properties are skipped, and so are photos that are only linked to.
+     *
+     * All cards are in memory at once, with their photos; the other [read] avoids that.
      */
-    fun read(input: InputStream): ParseResult = readCards(input)
+    fun read(input: InputStream): ParseResult {
+        val cards = mutableListOf<Card>()
+        val broken = read(input) { cards += it }
+        return ParseResult(cards, broken)
+    }
+
+    /**
+     * Like the other [read], but hands each card to [onCard] as soon as it is read and returns the number of
+     * broken ones. What [onCard] throws ends the reading and reaches the caller.
+     */
+    fun read(input: InputStream, onCard: (Card) -> Unit): Int = readCards(input, onCard)
 
     /**
      * Writes one card of version 3.0 for each of [raws], one after the other, and leaves [out] open, so that

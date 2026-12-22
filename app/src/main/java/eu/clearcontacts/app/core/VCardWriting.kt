@@ -68,7 +68,7 @@ private class CardBuilder(rows: List<DataRow>) {
             MimeTypes.ORGANIZATION -> addCompany(row, severalCompanies)
             MimeTypes.PHOTO -> addPhoto(row)
             else -> if (text.isNotBlank()) when (row.mimeType) {
-                MimeTypes.PHONE -> addTyped(row, "TEL", escape(text))
+                MimeTypes.PHONE -> addPhone(row, text)
                 MimeTypes.EMAIL -> addTyped(row, "EMAIL", escape(text))
                 MimeTypes.WEBSITE -> addTyped(row, "URL", escape(text))
                 MimeTypes.NOTE -> addTyped(row, "NOTE", escape(text))
@@ -79,6 +79,12 @@ private class CardBuilder(rows: List<DataRow>) {
                 MimeTypes.SIP -> addTyped(row, "IMPP", if (SIP_SCHEME.containsMatchIn(text)) escape(text) else "sip:${uriPart(text)}")
             }
         }
+    }
+
+    private fun addPhone(row: DataRow, number: String) {
+        val phone = addTyped(row, "TEL", escape(number))
+        // Otherwise it would be read as a link that only contains the number.
+        if (CALL_SCHEME.containsMatchIn(number)) phone.dataType = VCardDataType.TEXT
     }
 
     private fun addAddress(row: DataRow) {
@@ -94,8 +100,8 @@ private class CardBuilder(rows: List<DataRow>) {
     /** One row becomes up to four lines. The group tells which of them belong together. */
     private fun addCompany(row: DataRow, grouped: Boolean) {
         val lines = buildList {
-            val names = listOf(row.values[1].orEmpty(), row.values[5].orEmpty())
-            if (names.any { it.isNotBlank() }) add("ORG" to VObjectPropertyValues.writeSemiStructured(names, true, false))
+            // Not with the library's function for it, which also cuts off a semicolon that belongs to the last name.
+            if (row.has(1) || row.has(5)) add("ORG" to structured(if (row.has(5)) listOf(row.values[1], row.values[5]) else listOf(row.values[1])))
             if (row.has(4)) add("TITLE" to escape(row.values.getValue(4)))
             if (row.has(6)) add("ROLE" to escape(row.values.getValue(6)))
             if (row.has(8)) add("X-PHONETIC-ORG" to escape(row.values.getValue(8)))
@@ -154,6 +160,7 @@ private class CardBuilder(rows: List<DataRow>) {
 }
 
 private val SIP_SCHEME = Regex("^sips?:", RegexOption.IGNORE_CASE)
+private val CALL_SCHEME = Regex("^(sip|tel):", RegexOption.IGNORE_CASE)
 
 private fun DataRow.has(column: Int) = !values[column].isNullOrBlank()
 
@@ -169,13 +176,18 @@ private fun uriPart(text: String): String = buildString {
     }
 }
 
-private fun imageType(image: ByteArray): String? {
+/** The brands of HEIF pictures, which stand behind "ftyp". */
+private val HEIF = setOf("heic", "heix", "heim", "heis", "hevc", "hevx", "mif1", "msf1")
+
+/** The format of [image] by its first bytes; null if it is no picture that clearcontacts knows. */
+internal fun imageType(image: ByteArray): String? {
     val start = String(image, 0, minOf(12, image.size), Charsets.ISO_8859_1)
     return when {
         start.startsWith("\u00FF\u00D8\u00FF") -> "JPEG"
         start.startsWith("\u0089PNG") -> "PNG"
         start.startsWith("GIF8") -> "GIF"
         start.startsWith("RIFF") && start.endsWith("WEBP") -> "WEBP"
+        start.startsWith("ftyp", 4) && start.drop(8) in HEIF -> "HEIF"
         else -> null
     }
 }

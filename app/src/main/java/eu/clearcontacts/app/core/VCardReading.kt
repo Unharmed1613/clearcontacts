@@ -23,65 +23,114 @@ import java.util.Locale
 import kotlinx.serialization.json.Json
 
 /**
+ * The most that one card may take, so that no file can use up the memory. Android scales a contact photo down to
+ * 720 x 720 pixels, unless the maker of the phone chose another size, and stores it as JPEG. Even if every value
+ * in it had the longest code JPEG has (about 208 bytes for 64 values, 3 colors), that is 5.1 MB: 6.8 MB as Base64
+ * and 10 MB with the costs of its lines. Real ones have less than 1 MB. 2 MB and more are left for the other rows.
+ */
+private const val MAX_CARD = 12 * 1024 * 1024
+
+/** What a line needs in memory in addition to its bytes, roughly; the start of a property needs more. */
+private const val LINE_COST = 32
+private const val PROPERTY_COST = 128
+
+/** The same for each part of a value, such as one of several nicknames. */
+private const val PART_COST = 100
+
+/** The number of separators in this line. Those in our own texts do not count, as they are escaped. */
+private fun ByteArray.countParts() = indices.count {
+    (this[it] == ','.code.toByte() || this[it] == ';'.code.toByte()) && (it == 0 || this[it - 1] != '\\'.code.toByte())
+}
+
+/** The lines of a card that is being read. Of one that is too large nothing is kept, only its end is looked for. */
+private class OpenCard {
+    val lines = mutableListOf<ByteArray>()
+    var isTooLarge = false
+        private set
+    private var cost = 0L
+    private var last = ByteArray(0)
+
+    /** Cards inside this one, which version 2.1 allows for the property AGENT. */
+    var inner = 0
+
+    val expectsInner get() = last.isShort(AGENT)
+
+    fun add(line: ByteArray) {
+        // One empty line says as much as many.
+        if (line.isEmpty() && lines.lastOrNull()?.isEmpty() == true) return
+        if (line.isNotEmpty()) last = if (line.size <= SHORT) line else ByteArray(0)
+        cost += line.size + (if (line.isFolded()) LINE_COST else PROPERTY_COST) + PART_COST.toLong() * line.countParts()
+        if (cost > MAX_CARD) {
+            isTooLarge = true
+            lines.clear()
+        } else {
+            lines += line
+        }
+    }
+}
+
+/**
  * Cuts the file into cards itself and hands them to ez-vcard one by one: so a broken card cannot
  * affect the others, only one is in memory as text, and each line can have its own encoding.
  */
-internal fun readCards(input: InputStream): ParseResult {
-    val cards = mutableListOf<Card>()
+internal fun readCards(input: InputStream, onCard: (Card) -> Unit): Int {
     var broken = 0
     val nextLine = linesOf(input)
-    var current: MutableList<ByteArray>? = null
-    // Cards inside the current one, which version 2.1 allows for the property AGENT.
-    var inner = 0
+    var open: OpenCard? = null
     while (true) {
         val line = nextLine() ?: break
-        val lines = current
+        val card = open
         when {
+            // Goes on with the line before, whatever it looks like.
+            card != null && line.isFolded() -> card.add(line)
             line.isShort(BEGIN) -> when {
-                lines == null -> current = mutableListOf()
-                lines.lastOrNull { it.isNotEmpty() }?.isShort(AGENT) == true -> {
-                    inner++
-                    lines += line
+                card == null -> open = OpenCard()
+                card.expectsInner -> {
+                    card.inner++
+                    card.add(line)
                 }
                 else -> {
                     broken++
-                    current = mutableListOf()
-                    inner = 0
+                    open = OpenCard()
                 }
             }
-            lines == null -> Unit
-            !line.isShort(END) -> lines += line
-            inner > 0 -> {
-                inner--
-                lines += line
+            card == null -> Unit
+            !line.isShort(END) -> card.add(line)
+            card.inner > 0 -> {
+                card.inner--
+                card.add(line)
             }
             else -> {
-                current = null
-                val card = try {
-                    readCard(lines)
+                open = null
+                val read = try {
+                    if (card.isTooLarge) null else readCard(card.lines)
                 } catch (_: Exception) {
                     null
                 }
-                if (card == null) broken++ else cards += card
+                if (read == null) broken++ else onCard(read)
             }
         }
     }
-    if (current != null) broken++
-    return ParseResult(cards, broken)
+    if (open != null) broken++
+    return broken
 }
 
 /** Joined files can have a byte order mark before any card. */
 private val BEGIN = Regex("""(?:\u00EF\u00BB\u00BF)?\s*BEGIN\s*:\s*VCARD\s*""", RegexOption.IGNORE_CASE)
 private val END = Regex("""END\s*:\s*VCARD\s*""", RegexOption.IGNORE_CASE)
 private val AGENT = Regex("""(?:[\w-]+\.)?AGENT[^:]*:\s*""", RegexOption.IGNORE_CASE)
+private const val SHORT = 80
 
 /** Whether [pattern] matches this line; only for patterns that match no long ones. */
-private fun ByteArray.isShort(pattern: Regex) = size <= 80 && pattern.matches(String(this, Charsets.ISO_8859_1))
+private fun ByteArray.isShort(pattern: Regex) = size <= SHORT && pattern.matches(String(this, Charsets.ISO_8859_1))
+
+private fun ByteArray.isFolded() = isNotEmpty() && (this[0] == ' '.code.toByte() || this[0] == '\t'.code.toByte())
 
 // --- Lines and encodings ---
 
 private const val LF = '\n'.code.toByte()
 private const val CR = '\r'.code.toByte()
+private const val CHUNK = 1 shl 16
 
 /** The lines of [input] without their ends, null after the last one; UTF-16 becomes UTF-8. */
 private fun linesOf(input: InputStream): () -> ByteArray? {
@@ -91,43 +140,53 @@ private fun linesOf(input: InputStream): () -> ByteArray? {
     buffered.reset()
     if (start == listOf(0xFE, 0xFF) || start == listOf(0xFF, 0xFE)) {
         val reader = buffered.bufferedReader(Charsets.UTF_16)
-        return { reader.readLine()?.toByteArray() }
+        val chars = CharArray(CHUNK)
+        return Lines {
+            var count = reader.read(chars, 0, CHUNK - 1)
+            // The two halves of a character have to stay together.
+            if (count > 0 && chars[count - 1].isHighSurrogate()) reader.read().let { if (it >= 0) chars[count++] = it.toChar() }
+            if (count < 0) null else String(chars, 0, count).toByteArray()
+        }::next
     }
-    return Lines(buffered)::next
+    val bytes = ByteArray(CHUNK)
+    return Lines { buffered.read(bytes).let { if (it < 0) null else bytes.copyOf(it) } }::next
 }
 
-private class Lines(private val input: InputStream) {
-    private val buffer = ByteArray(1 shl 16)
+/** Cuts what [nextChunk] gives into lines. Of a line that is too large for any card, only the start is kept. */
+private class Lines(private val nextChunk: () -> ByteArray?) {
+    private var chunk = ByteArray(0)
     private var position = 0
-    private var end = 0
     private var afterCr = false
 
     fun next(): ByteArray? {
         var line: ByteArrayOutputStream? = null
         while (true) {
-            if (position == end) {
+            if (position == chunk.size) {
                 position = 0
-                end = input.read(buffer).coerceAtLeast(0)
-                if (end == 0) return line?.toByteArray()
+                val next = nextChunk()
+                chunk = next ?: ByteArray(0)
+                if (next == null) return line?.toByteArray()
+                continue
             }
             if (afterCr) {
                 afterCr = false
-                if (buffer[position] == LF) {
+                if (chunk[position] == LF) {
                     position++
                     continue
                 }
             }
-            var stop = position
-            while (stop < end && buffer[stop] != LF && buffer[stop] != CR) stop++
             val from = position
-            if (stop == end) {
-                line = (line ?: ByteArrayOutputStream()).apply { write(buffer, from, stop - from) }
-                position = end
-                continue
+            var stop = from
+            while (stop < chunk.size && chunk[stop] != LF && chunk[stop] != CR) stop++
+            val isWhole = stop < chunk.size
+            position = if (isWhole) stop + 1 else stop
+            if (isWhole) {
+                afterCr = chunk[stop] == CR
+                if (line == null) return chunk.copyOfRange(from, stop)
             }
-            afterCr = buffer[stop] == CR
-            position = stop + 1
-            return line?.apply { write(buffer, from, stop - from) }?.toByteArray() ?: buffer.copyOfRange(from, stop)
+            line = line ?: ByteArrayOutputStream()
+            if (line.size() <= MAX_CARD) line.write(chunk, from, stop - from)
+            if (isWhole) return line.toByteArray()
         }
     }
 }
@@ -157,7 +216,7 @@ private fun cardText(lines: List<ByteArray>): String = buildString {
                 whole.write(piece, 0, piece.size)
                 // Some files have an empty line after each one.
                 val next = (index until lines.size).firstOrNull { lines[it].isNotEmpty() } ?: break
-                if (lines[next][0] != ' '.code.toByte() && lines[next][0] != '\t'.code.toByte()) break
+                if (!lines[next].isFolded()) break
                 piece = lines[next].copyOfRange(1, lines[next].size)
                 index = next + 1
             }
@@ -169,9 +228,9 @@ private fun cardText(lines: List<ByteArray>): String = buildString {
     append("END:VCARD\r\n")
 }
 
-/** Null for an unknown one, and for one that cannot be right as the line itself is readable. */
+/** Null for an unknown one, for one that only guesses, and for one that cannot be right as the line itself is readable. */
 private fun charset(name: String): Charset? = try {
-    Charset.forName(name).takeIf { "A".toByteArray(it).size == 1 }
+    Charset.forName(name).takeIf { it.canEncode() && "A".toByteArray(it).contentEquals("A".toByteArray()) }
 } catch (_: IllegalArgumentException) {
     null
 }
@@ -220,7 +279,9 @@ private class Property(raw: RawProperty, labels: Map<String?, String>) {
     val label: String? = if (group == null) null else labels[group]
     val value: String = raw.value.orEmpty()
     val text: String get() = plainText(value)
-    val isLink = raw.dataType?.name?.lowercase(Locale.ROOT).let { it == "uri" || it == "url" }
+    private val dataType = raw.dataType?.name?.lowercase(Locale.ROOT)
+    val isLink = dataType == "uri" || dataType == "url"
+    val isText = dataType == "text"
     val types: List<String> = parameters.get("TYPE").flatMap { it.split(',') }.map { it.trim() }.filter { it.isNotEmpty() }
     val isPreferred = types.any { it.equals("PREF", ignoreCase = true) }
 
@@ -261,6 +322,7 @@ private class CardRows(private val version: VCardVersion, raws: List<RawProperty
 
     private val properties: List<Property>
     private val entries = mutableListOf<Entry>()
+    private var photoDropped = false
 
     init {
         val labels = raws.filter { it.propertyName.equals("X-ABLabel", ignoreCase = true) && it.group != null }
@@ -276,19 +338,20 @@ private class CardRows(private val version: VCardVersion, raws: List<RawProperty
         val rows = rows()
         val meta = meta()
         // A Raw contact with nothing but rows that are not written still has its place in a Safety copy.
-        return if (rows.isEmpty() && meta == null) null else Card(rows, meta)
+        return if (rows.isEmpty() && (meta?.account == null || meta.rawId == null)) null else Card(rows, meta, photoDropped)
     }
 
     private fun rows(): List<DataRow> {
         val filled = entries.filter { it.blob != null || it.values.any { (column, value) -> value.isNotBlank() && it.mimeType.isContent(column) } }
+        val best = filled.groupBy({ it.mimeType }, { it.property }).mapValues { (_, same) ->
+            if (same.any { it.isPreferred }) null else same.filter { it.rank != null }.minByOrNull { it.rank!! }
+        }
         val others = filled.map { entry ->
-            val same = filled.filter { it.mimeType == entry.mimeType }.map { it.property }
-            val best = if (same.any { it.isPreferred }) null else same.filter { it.rank != null }.minByOrNull { it.rank!! }
             DataRow(
                 id = 0,
                 mimeType = entry.mimeType,
                 values = entry.values.toMap(),
-                isPrimary = entry.property.isPreferred || entry.property === best,
+                isPrimary = entry.property.isPreferred || entry.property === best[entry.mimeType],
                 blob = entry.blob,
                 isSuperPrimary = entry.property.isPreferred && entry.property.rank == 1,
             )
@@ -342,7 +405,7 @@ private class CardRows(private val version: VCardVersion, raws: List<RawProperty
             in RELATIONS -> entries += Entry(property, MimeTypes.RELATION, mutableMapOf(1 to text, 2 to RELATIONS.getValue(property.name)))
             "IMPP" -> readMessenger(property, text)
             "X-SIP" -> add(property, MimeTypes.SIP, text.removeScheme("sip"))
-            "PHOTO" -> photo(property)?.let { entries += Entry(property, MimeTypes.PHOTO, mutableMapOf(), it) }
+            "PHOTO" -> readPhoto(property)
             "X-ANDROID-CUSTOM" -> readAndroidCustom(property)
             else -> readMessengerLine(property, text)
         }
@@ -369,7 +432,13 @@ private class CardRows(private val version: VCardVersion, raws: List<RawProperty
 
     private fun date(property: Property) = eventDate(property.text, property.parameter("X-APPLE-OMIT-YEAR"))
 
+    private fun readPhoto(property: Property) {
+        val data = photoData(property) ?: return
+        if (imageType(data) == null) photoDropped = true else entries += Entry(property, MimeTypes.PHOTO, mutableMapOf(), data)
+    }
+
     private fun readPhone(property: Property, text: String) {
+        if (property.isText) return add(property, MimeTypes.PHONE, text)
         if (text.hasScheme("sip")) return add(property, MimeTypes.SIP, text.removeScheme("sip"))
         val number = if (!text.hasScheme("tel")) {
             text
@@ -483,18 +552,16 @@ private fun uriText(part: String): String {
     }
 }
 
-/** The picture in the file; null for a link to one. */
-private fun photo(property: Property): ByteArray? {
-    val data = when {
-        property.value.trimStart().hasScheme("data") -> try {
-            DataUri.parse(property.text.trim()).data
-        } catch (_: IllegalArgumentException) {
-            null
-        }
-        property.isLink || LINK.containsMatchIn(property.value) -> null
-        else -> Base64.decodeBase64(property.value)
-    }
-    return data?.takeIf { it.isNotEmpty() }
+/** What is in the file as a picture, empty if it cannot be decoded; null for a link to one and for nothing at all. */
+private fun photoData(property: Property): ByteArray? = when {
+    property.value.isBlank() -> null
+    property.value.trimStart().hasScheme("data") -> try {
+        DataUri.parse(property.text.trim()).data
+    } catch (_: IllegalArgumentException) {
+        null
+    } ?: ByteArray(0)
+    property.isLink || LINK.containsMatchIn(property.value) -> null
+    else -> Base64.decodeBase64(property.value) ?: ByteArray(0)
 }
 
 private val LINK = Regex("""^\s*[A-Za-z][A-Za-z0-9+.-]*\\?:""")

@@ -4,6 +4,8 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
+import java.io.SequenceInputStream
+import java.util.Collections
 import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -159,6 +161,44 @@ class VCardsTest {
         }
     }
 
+    @Test
+    fun `semicolon at the end of a company comes back`() {
+        assertRoundTrip(name("Anna"), row(MimeTypes.ORGANIZATION, 1 to "Foo;"))
+        assertRoundTrip(name("Anna"), row(MimeTypes.ORGANIZATION, 1 to "Foo", 5 to "D;"))
+        assertRoundTrip(name("Anna"), row(MimeTypes.ORGANIZATION, 5 to "D;;"))
+        // Without a name, the company stands in for it.
+        assertRoundTrip(row(MimeTypes.ORGANIZATION, 1 to "Foo;"))
+    }
+
+    @Test
+    fun `odd characters at the end come back in every kind of row`() = listOf(";", "\\", ",", ":", "=", "\\;", ";;").forEach { end ->
+        assertRoundTrip(
+            row(MimeTypes.NAME, 1 to "A$end", 2 to "B$end", 3 to "C$end", 4 to "D$end", 5 to "E$end", 6 to "F$end", 7 to "G$end", 9 to "H$end"),
+            *listOf(MimeTypes.PHONE, MimeTypes.EMAIL, MimeTypes.WEBSITE, MimeTypes.NICKNAME, MimeTypes.RELATION, MimeTypes.EVENT, MimeTypes.MESSENGER, MimeTypes.SIP, MimeTypes.NOTE)
+                .map { row(it, 1 to "x$end") }.toTypedArray(),
+            row(MimeTypes.PHONE, 1 to "1", 2 to "0", 3 to "Label$end"),
+            row(MimeTypes.ADDRESS, 1 to "Ganz$end", 4 to "Weg$end", 10 to "Land$end"),
+            row(MimeTypes.ORGANIZATION, 1 to "Foo$end", 4 to "T$end", 5 to "D$end", 6 to "R$end", 8 to "P$end"),
+        )
+    }
+
+    @Test
+    fun `text that reads like the start or end of a card comes back wherever the line is folded`() {
+        for (word in listOf("BEGIN:VCARD", "END:VCARD")) for (length in 0..230) {
+            val text = "x".repeat(length) + word
+            assertRoundTrip(
+                name("Anna"), row(MimeTypes.NOTE, 1 to text), row(MimeTypes.NICKNAME, 1 to text), row(MimeTypes.EMAIL, 1 to text), row(MimeTypes.WEBSITE, 1 to text),
+            )
+        }
+    }
+
+    @Test
+    fun `number that looks like an address of a call comes back`() = assertRoundTrip(
+        row(MimeTypes.PHONE, 1 to "sip:anna@example.org", 2 to "2", primary = true),
+        row(MimeTypes.PHONE, 1 to "tel:+49 30 23125 001;ext=5", 2 to "0", 3 to "Pforte"),
+        row(MimeTypes.PHONE, 1 to "TEL:030 23125 002"),
+    )
+
     // --- Writing ---
 
     @Test
@@ -226,6 +266,20 @@ class VCardsTest {
         val copy = read(written(empty, withMeta = true))
         assertEquals(0, copy.broken)
         assertEquals(Card(emptyList(), CardMeta(empty.account, false, null, 7)), copy.cards.single())
+    }
+
+    @Test
+    fun `card without rows needs its account and id not to be broken`() {
+        fun broken(vararg lines: String) = read((listOf("BEGIN:VCARD", "VERSION:3.0", "N:;;;;", "FN:") + lines + "END:VCARD").joinToString("\n")).broken
+        val account = "X-CLEARCONTACTS-ACCOUNT:[null\\,null\\,null]"
+        val id = "X-CLEARCONTACTS-RAWID:7"
+
+        assertEquals(0, broken(account, id))
+        assertEquals(1, broken("X-CLEARCONTACTS-ANYTHING:1"))
+        assertEquals(1, broken(account))
+        assertEquals(1, broken(id))
+        assertEquals(1, broken(account, "X-CLEARCONTACTS-RAWID:x"))
+        assertEquals(1, broken("X-CLEARCONTACTS-ACCOUNT:person", id))
     }
 
     @Test
@@ -435,6 +489,154 @@ class VCardsTest {
     fun `photo behind a link is not loaded`() {
         assertEquals(listOf(row(MimeTypes.NAME, 1 to "Anna")), rowsOf("FN:Anna", "PHOTO;VALUE=uri:https://example.com/a.jpg"))
         assertEquals(listOf(row(MimeTypes.NAME, 1 to "Anna")), rowsOf("FN:Anna", "PHOTO:https://example.com/a.jpg", version = "4.0"))
+    }
+
+    @Test
+    fun `addresses of calls in other files become numbers`() {
+        assertEquals(listOf(row(MimeTypes.PHONE, 1 to "+49-30-23125001,5")), rowsOf("TEL;VALUE=uri:tel:+49-30-23125001;ext=5", version = "4.0"))
+        assertEquals(listOf(row(MimeTypes.PHONE, 1 to "+49-30-23125001")), rowsOf("TEL:tel:+49-30-23125001"))
+        assertEquals(listOf(row(MimeTypes.SIP, 1 to "anna@example.org")), rowsOf("TEL:sip:anna@example.org"))
+    }
+
+    @Test
+    fun `encoding that cannot be used is ignored`() {
+        for (name in listOf("ISO-2022-CN", "x-JISAutoDetect", "nope", "?", "IBM037", "UTF-16")) {
+            assertEquals("ä", rowsOf("NOTE;CHARSET=$name:ä", version = "2.1").single().values[1])
+            assertEquals("ä", rowsOf("NOTE;CHARSET=$name;ENCODING=QUOTED-PRINTABLE:=C3=A4", version = "2.1").single().values[1])
+        }
+    }
+
+    @Test
+    fun `photo that is no picture is dropped and named`() {
+        fun card(line: String) = read("BEGIN:VCARD\nVERSION:3.0\nFN:Anna\n$line\nEND:VCARD").cards.single()
+        fun photo(bytes: ByteArray) = card("PHOTO;ENCODING=b:${java.util.Base64.getEncoder().encodeToString(bytes)}")
+        val anna = listOf(row(MimeTypes.NAME, 1 to "Anna"))
+
+        for (line in listOf("PHOTO;ENCODING=b:aGFsbG8gV2VsdCwgZGFzIGlzdCBrZWluIEJpbGQ=", "PHOTO;ENCODING=b:%%%", "PHOTO:data:image/jpeg", "PHOTO:data:image/jpeg;base64,aGFsbG8=")) {
+            assertEquals(Card(anna, null, photoDropped = true), card(line))
+        }
+        for (line in listOf("PHOTO:https://example.com/a.jpg", "PHOTO;ENCODING=b:", "NOTE: ")) assertFalse(card(line).photoDropped)
+
+        fun bytes(text: String) = text.toByteArray(Charsets.ISO_8859_1) + ByteArray(20)
+        val pictures = listOf(
+            jpeg, bytes("\u0089PNG\r\n\u001A\n"), bytes("GIF89a"), bytes("GIF87a"), bytes("RIFF1234WEBPVP8 "), bytes("\u0000\u0000\u0000\u0018ftypheic"),
+            bytes("\u0000\u0000\u0000\u0018ftypmif1"),
+        )
+        for (picture in pictures) assertEquals(Card(anna + DataRow(0, MimeTypes.PHOTO, emptyMap(), blob = picture), null), photo(picture))
+        for (other in listOf(bytes("RIFF1234WAVE"), bytes("\u0000\u0000\u0000\u0018ftypisom"), jpeg.copyOf(2))) assertTrue(photo(other).photoDropped)
+    }
+
+    // --- Card by card ---
+
+    @Test
+    fun `cards are handed over as they are read`() {
+        val text = written(raw(name("Anna")), raw(name("Ben")))
+        val seen = mutableListOf<String?>()
+        val failing = SequenceInputStream(text.toByteArray().inputStream(), object : InputStream() {
+            override fun read(): Int = throw IOException("gone")
+        })
+
+        assertThrows(IOException::class.java) { VCards.read(failing) { seen += it.rows.single().values[1] } }
+        assertEquals(listOf("Anna", "Ben"), seen)
+        assertEquals(1, VCards.read(("$text\nBEGIN:VCARD\n").toByteArray().inputStream()) {})
+    }
+
+    @Test
+    fun `what the caller throws is not a broken card`() {
+        var calls = 0
+        val text = written(raw(name("Anna")), raw(name("Ben")))
+
+        assertThrows(IllegalStateException::class.java) {
+            VCards.read(text.toByteArray().inputStream()) {
+                calls++
+                error("full")
+            }
+        }
+        assertEquals(1, calls)
+    }
+
+    // --- Very large files ---
+
+    /** [text] so often that it makes up [length] bytes, without having them in memory. */
+    private fun repeated(text: String, length: Long) = object : InputStream() {
+        private val bytes = text.toByteArray()
+        private var position = 0L
+        override fun read(): Int = if (position == length) -1 else bytes[(position++ % bytes.size).toInt()].toInt() and 255
+        override fun read(target: ByteArray, offset: Int, count: Int): Int {
+            val size = minOf(count.toLong(), length - position).toInt()
+            if (size == 0) return -1
+            for (index in 0 until size) target[offset + index] = bytes[((position + index) % bytes.size).toInt()]
+            position += size
+            return size
+        }
+    }
+
+    private fun joined(vararg parts: Any): InputStream =
+        SequenceInputStream(Collections.enumeration(parts.map { if (it is String) it.toByteArray().inputStream() else it as InputStream }))
+
+    @Test
+    fun `huge card is broken, the others are read`() {
+        val anna = "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Anna\r\nEND:VCARD\r\n"
+        val start = "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Riese\r\n"
+        val size = 100_000_000L
+        val contents = listOf(
+            // One endless line, many folded ones, many empty ones and many properties.
+            joined("NOTE:", repeated("x", size), "\r\n"),
+            joined("PHOTO;ENCODING=b:/9j/\r\n", repeated(" ${"A".repeat(74)}\r\n", 77 * 1_000_000L)),
+            joined(repeated("\n", 50_000_000L)),
+            joined(repeated("X-A:1\r\n", 7 * 10_000_000L)),
+        )
+        for ((index, content) in contents.withIndex()) {
+            val result = VCards.read(joined(anna, start, content, "END:VCARD\r\n", anna))
+            assertEquals("$index", listOf("Anna", "Anna"), result.cards.map { it.rows.single().values[1] }.filter { it != "Riese" })
+            // Empty lines hold nothing and need no room.
+            assertEquals("$index", if (index == 2) 0 else 1, result.broken)
+        }
+    }
+
+    @Test
+    fun `line of countless parts is a huge card too`() {
+        val anna = "BEGIN:VCARD\nVERSION:3.0\nFN:Anna\nEND:VCARD\n"
+        for (start in listOf("NICKNAME:", "ORG:", "TEL;TYPE=")) for (part in listOf("a,", "a;")) {
+            val result = VCards.read(joined("BEGIN:VCARD\nVERSION:3.0\nFN:Riese\n$start", repeated(part, 10_000_000L), "a:1\nEND:VCARD\n", anna))
+            assertEquals("$start $part", 1 to 1, result.broken to result.cards.size)
+        }
+        // In a text of our own they are no separators.
+        assertRoundTrip(name("Anna"), row(MimeTypes.NOTE, 1 to ",;".repeat(1_000_000)))
+    }
+
+    @Test
+    fun `huge card may hold another one or lack its end`() {
+        val anna = "BEGIN:VCARD\nVERSION:2.1\nFN:Anna\nEND:VCARD\n"
+        fun huge() = joined("BEGIN:VCARD\nVERSION:2.1\nNOTE:", repeated("x", 100_000_000L), "\n")
+
+        val inside = VCards.read(joined(huge(), "AGENT:\n", anna, "END:VCARD\n", anna))
+        assertEquals(1 to 1, inside.broken to inside.cards.size)
+        val noEnd = VCards.read(joined(huge(), anna))
+        assertEquals(1 to 1, noEnd.broken to noEnd.cards.size)
+        val cutOff = VCards.read(joined(anna, huge()))
+        assertEquals(1 to 1, cutOff.broken to cutOff.cards.size)
+    }
+
+    @Test
+    fun `endless line without a card is not collected`() {
+        assertEquals(ParseResult(emptyList(), 0), VCards.read(repeated("x", 600_000_000L)))
+        val anna = "\r\nBEGIN:VCARD\r\nVERSION:3.0\r\nFN:Änne 🎉\r\nEND:VCARD\r\n"
+        val wide = joined("\uFEFFx".toByteArray(Charsets.UTF_16LE).inputStream(), repeated("x\u0000", 600_000_000L), anna.toByteArray(Charsets.UTF_16LE).inputStream())
+        assertEquals("Änne 🎉", VCards.read(wide).cards.single().rows.single().values[1])
+    }
+
+    @Test
+    fun `largest photo and note that Android can hold are no huge card`() = assertRoundTrip(
+        row(MimeTypes.NAME, 1 to "Anna", 2 to "Anna"),
+        row(MimeTypes.NOTE, 1 to "ä,\n".repeat(400_000)),
+        DataRow(0, MimeTypes.PHOTO, emptyMap(), blob = jpeg + ByteArray(1024 * 1024 * 3) { (it * 31).toByte() }),
+    )
+
+    @Test(timeout = 5_000)
+    fun `many rows in one card take no long time`() {
+        val rows = List(20_000) { row(MimeTypes.PHONE, 1 to "$it") }
+        assertEquals(rows, read(written(raw(*rows.toTypedArray()))).cards.single().rows)
     }
 
     // --- Broken files ---
