@@ -89,9 +89,16 @@ private const val EXCERPT = 200
 fun needsTarget(chosen: List<Difference>, accounts: List<AccountInfo>): Boolean =
     chosen.any { it is Difference.Missing && placeFor(it.account, accounts) == Place.Locked }
 
-/** The places of those that "select all" stands for: not of those that could be somebody else, or that another Account has. */
-fun selectedByAll(differences: List<Difference>): Set<Int> = differences.filter {
-    when (it) {
+/** Whether [difference] can be restored at all: not if it is missing and its Account is as well. */
+fun canBeRestored(difference: Difference, accounts: List<AccountInfo>): Boolean =
+    difference !is Difference.Missing || placeFor(difference.account, accounts) != Place.Gone
+
+/**
+ * The places of those that "select all" stands for: not of those that could be somebody else, that another Account has, or
+ * that cannot be restored.
+ */
+fun selectedByAll(differences: List<Difference>, accounts: List<AccountInfo>): Set<Int> = differences.filter {
+    canBeRestored(it, accounts) && when (it) {
         is Difference.Missing -> it.existsIn.isEmpty()
         is Difference.Changed -> !it.isRenamed
     }

@@ -24,7 +24,7 @@ import kotlinx.coroutines.withContext
 
 /** A Safety copy next to what is on the phone. [broken] is the number of [cards] that are damaged. */
 class Comparison(val cards: List<SafetyCard>, val broken: Int, val diff: RestoreDiff, val accounts: List<AccountInfo>) {
-    /** What can be restored. That an Account is gone turns out only then, with its reason. */
+    /** What can be restored, and missing contacts whose Account is gone: they are only shown, with that reason. */
     val offered: List<Difference>
 
     /** The number of differences in Accounts that take no changes. */

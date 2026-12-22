@@ -210,6 +210,46 @@ class RestoreTest {
     }
 
     @Test
+    fun aRestoredContactIsLinkedAgainWithoutItsNamesake() = runBlocking { linksAgainWithoutNamesake(otherNumber = "0421 9") }
+
+    @Test
+    fun aRestoredContactIsLinkedAgainWithoutItsNamesakeWithTheSameNumber() = runBlocking { linksAgainWithoutNamesake(otherNumber = "0421 1") }
+
+    /** Android could link the new contact with somebody of the same name before the app links it with the right one. */
+    private suspend fun linksAgainWithoutNamesake(otherNumber: String) {
+        fun note(text: String) = DataRow(0, MimeTypes.NOTE, mapOf(1 to text))
+        fun named(note: String) = rawsNamed("ZZ Test Hans").single { raw -> raw.rows.any { it.mimeType == MimeTypes.NOTE && it.values[1] == note } }.id
+        suspend fun linkedWith(id: Long) = app.reader.loadByRaw(id).contact!!.raws.map { it.id }.toSet()
+        TestContacts.create("ZZ Test Hans", number("0421 1"), note("Vater"))
+        TestContacts.create("ZZ Test Hans", number(otherNumber), note("Sohn"))
+        val father = named("Vater")
+        val son = named("Sohn")
+        val work = create("ZZ Test Werkstatt", number("0421 2"))
+        assertTrue(app.writer.setLinked(listOf(father, son), linked = false) is WriteResult.Done)
+        assertTrue(app.writer.setLinked(listOf(father, work), linked = true) is WriteResult.Done)
+        assertEquals("before", setOf(son), linkedWith(son))
+        val copy = copy()
+        assertTrue(app.writer.delete(listOf(father)) is WriteResult.Done)
+
+        val result = bulk.restore(differences(copy), copy, null).getOrThrow()
+
+        val again = named("Vater")
+        assertEquals(setOf(again, work), linkedWith(again))
+        assertEquals("the namesake stays alone", setOf(son), linkedWith(son))
+        assertEquals(BulkResult(1, emptyList()), result)
+    }
+
+    /** If this fails, a new contact can also be linked with a namesake of its own Account, see `link` in [BulkActions]. */
+    @Test
+    fun androidDoesNotLinkNamesakesOfOneAccountByItself() {
+        repeat(2) { TestContacts.create("ZZ Test Hans", number("0421 1")) }
+
+        val contacts = rawsNamed("ZZ Test Hans").map { raw -> runBlocking { app.reader.loadByRaw(raw.id) }.contact!!.id }
+
+        assertEquals(2, contacts.distinct().size)
+    }
+
+    @Test
     fun aContactChangedAfterThePreviewIsNotOverwritten() = runBlocking {
         val id = create("ZZ Test Neuer", number("0421 1"))
         val copy = copy()

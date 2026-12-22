@@ -54,10 +54,8 @@ import eu.clearcontacts.app.data.BulkChangeRunningException
 import eu.clearcontacts.app.data.BulkEnd
 import eu.clearcontacts.app.data.Comparison
 import eu.clearcontacts.app.data.ComparisonFailedException
-import eu.clearcontacts.app.data.Place
 import eu.clearcontacts.app.data.RestoreState
 import eu.clearcontacts.app.data.account
-import eu.clearcontacts.app.data.placeFor
 import eu.clearcontacts.app.ui.BackButton
 import eu.clearcontacts.app.ui.ClearTopBar
 import eu.clearcontacts.app.ui.accounts.AccountCard
@@ -101,8 +99,9 @@ fun RestoreScreen(fileName: String, onBack: () -> Unit, viewModel: RestoreViewMo
     }
     val preview = state as? RestoreState.Preview
     val lists = remember(preview) { restoreLists(preview?.comparison?.offered.orEmpty()) }
-    val allPlaces = remember(preview) { selectedByAll(preview?.comparison?.offered.orEmpty()) }
+    val allPlaces = remember(preview) { selectedByAll(preview?.comparison?.offered.orEmpty(), preview?.comparison?.accounts.orEmpty()) }
     val accounts = preview?.comparison?.accounts.orEmpty()
+    val canChoose = remember(preview) { preview?.comparison?.offered.orEmpty().any { canBeRestored(it, accounts) } }
     val chosen = remember(preview, choice) { preview?.comparison?.offered.orEmpty().filter { it.index in choice.chosen } }
     val needsTarget = remember(chosen) { needsTarget(chosen, accounts) }
     val askToStart = rememberWriteAccess { granted ->
@@ -116,7 +115,7 @@ fun RestoreScreen(fileName: String, onBack: () -> Unit, viewModel: RestoreViewMo
         topBar = { ClearTopBar(stringResource(R.string.restore), navigationIcon = { BackButton(onBack) }) },
         bottomBar = {
             // Always in reach, however long the list is, which must not show through.
-            if (preview != null && preview.comparison.offered.isNotEmpty()) {
+            if (canChoose) {
                 Column(Modifier.background(clearColors.page).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))) {
                     val text = if (chosen.isEmpty()) stringResource(R.string.restore_start_none) else pluralStringResource(R.plurals.restore_start, chosen.size, chosen.size)
                     MainButton(text, enabled = chosen.isNotEmpty()) { if (needsTarget && choice.target == null) pickingAccount = true else askToStart() }
@@ -144,7 +143,7 @@ fun RestoreScreen(fileName: String, onBack: () -> Unit, viewModel: RestoreViewMo
                         item { SettingsButton(activity::openAppSettings) }
                     }
                     if (comparison.offered.isNotEmpty()) {
-                        item { Hint(stringResource(R.string.restore_hint)) }
+                        if (canChoose) item { Hint(stringResource(R.string.restore_hint)) }
                         if (needsTarget) {
                             item { Hint(stringResource(R.string.restore_locked)) }
                             item {
@@ -231,13 +230,17 @@ private fun LazyListScope.differences(
         )
     }
     itemsIndexed(all, key = { _, it -> it.index }, contentType = { _, _ -> "difference" }) { index, difference ->
-        CheckRow(difference.index in chosen, groupShape(index, all.size), onChange = { onChoose(difference, it) }) { DifferenceText(difference, accounts) }
+        CheckRow(
+            difference.index in chosen, groupShape(index, all.size),
+            isEnabled = canBeRestored(difference, accounts),
+            onChange = { onChoose(difference, it) },
+        ) { DifferenceText(difference, accounts) }
     }
 }
 
-/** A row that is chosen as a whole; TalkBack reads all of [content] and whether it is chosen. */
+/** A row that is chosen as a whole; TalkBack reads all of [content] and whether it is chosen, or that it cannot be if not [isEnabled]. */
 @Composable
-private fun CheckRow(isChosen: Boolean, shape: Shape, onChange: (Boolean) -> Unit, content: @Composable () -> Unit) {
+private fun CheckRow(isChosen: Boolean, shape: Shape, isEnabled: Boolean = true, onChange: (Boolean) -> Unit, content: @Composable () -> Unit) {
     val c = clearColors
     Row(
         Modifier
@@ -245,7 +248,7 @@ private fun CheckRow(isChosen: Boolean, shape: Shape, onChange: (Boolean) -> Uni
             .fillMaxWidth()
             .clip(shape)
             .background(c.raised)
-            .toggleable(isChosen, role = Role.Checkbox, onValueChange = onChange)
+            .toggleable(isChosen, enabled = isEnabled, role = Role.Checkbox, onValueChange = onChange)
             .heightIn(min = 56.dp)
             .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -253,6 +256,7 @@ private fun CheckRow(isChosen: Boolean, shape: Shape, onChange: (Boolean) -> Uni
         Checkbox(
             isChosen,
             onCheckedChange = null,
+            enabled = isEnabled,
             colors = CheckboxDefaults.colors(checkedColor = c.action, uncheckedColor = c.body, checkmarkColor = c.onAction),
             modifier = Modifier.padding(end = 16.dp),
         )
@@ -275,7 +279,7 @@ private fun DifferenceText(difference: Difference, accounts: List<AccountInfo>) 
     if (account != null) Detail(stringResource(R.string.account, accountLabel(account, accounts, stringResource(R.string.account_device))))
     when (difference) {
         is Difference.Missing -> {
-            if (placeFor(account, accounts) == Place.Gone) Detail(stringResource(R.string.restore_account_gone), isEmphasized = true)
+            if (!canBeRestored(difference, accounts)) Detail(stringResource(R.string.restore_account_gone), isEmphasized = true)
             val device = stringResource(R.string.account_device)
             if (difference.existsIn.isNotEmpty()) {
                 Detail(stringResource(R.string.restore_exists_in, difference.existsIn.joinToString { accountLabel(it, accounts, device) }), isEmphasized = true)

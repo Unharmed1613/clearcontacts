@@ -12,29 +12,28 @@ class CardMatches(
     val unclear: Set<Int>,
     /** Those of [raws] that have another name now, and only their id and a number tell that they are the same. */
     val renamed: Set<Int> = emptySet(),
-    /** For cards without a match: other Accounts that hold the same person. */
+    /** For cards without a match: other Accounts that hold the same person in a Raw contact that no card stands for. */
     val elsewhere: Map<Int, List<AccountRef>> = emptyMap(),
 )
 
 /**
  * Finds out who is who, always within one Account. Ids alone prove nothing, because after the phone's contacts were reset
  * they can belong to other people. The rules, the strongest first; a weaker one only gets what the stronger ones have
- * left over of all cards. A "number" is a number or an email address.
+ * left over of all cards. A "number" is a number or an email address, "all content" everything but photo and Favorite.
  *
  * | | What the card and the Raw contact share | |
  * |---|---|---|
- * | a | id, name and a number, and nobody shares more | the same |
- * | | id and all content | the same |
+ * | 0 | all content, so the name too, whatever the id; of several first the one with the id, then any without a difference | the same |
+ * | a | id, name and a number, and nobody shares more or has all content of one of the two | the same |
  * | b | name and a number; of several the one with the most of them | the same |
  * | | name and a number, but several fit equally well | unclear |
- * | | name and all content, and neither has a number | the same |
+ * | | name and all content, but of several with a photo or a Link nobody knows whose it is | unclear |
  * | c | id and name | the same |
  * | d | id and a number, and neither the names nor the numbers they share occur elsewhere | the same, but [CardMatches.renamed] |
  * | | id and a number, but one of those occurs elsewhere | unclear |
- * | | name, but not the content, and neither has a number | unclear |
- * | | nothing of these | missing; [CardMatches.elsewhere] if another Account has it by the rules of b |
+ * | | name, and at least one of the two has no number | unclear |
+ * | | nothing of these | missing; [CardMatches.elsewhere] if another Account has it by the rules of b, and more often than in the copy |
  *
- * Whoever holds exactly the same as others can stand for any of them, unless a photo or a Link makes a difference.
  * [countryCode] is the one that a leading 0 stands for.
  */
 fun matchCards(copy: List<SafetyCard>, current: List<RawContact>, countryCode: String): CardMatches =
@@ -67,11 +66,13 @@ private class Matching(copy: List<SafetyCard>, current: List<RawContact>, privat
     private inner class Known(val index: Int, val card: SafetyCard) {
         val identity = Identity(card.card.meta?.account, card.card.rows) { contentOf(card.card.rows) }
         val isStarred get() = card.card.meta?.starred == true
-        val hasPhotoOrLink get() = card.photo != null || card.card.meta?.linkGroup != null || card.card.meta?.photoIncomplete == true
+        val hasPhoto get() = card.photo != null || card.card.meta?.photoIncomplete == true
+        val hasLink get() = card.card.meta?.linkGroup != null
     }
 
     private inner class Present(val raw: RawContact) {
         val identity = Identity(raw.account, raw.rows) { contentOf(raw.asCardRows()) }
+        val hasPhoto get() = raw.photos.isNotEmpty()
     }
 
     private val cards = copy.mapIndexed(::Known)
@@ -91,6 +92,7 @@ private class Matching(copy: List<SafetyCard>, current: List<RawContact>, privat
     private val renamed = mutableSetOf<Int>()
 
     fun run(): CardMatches {
+        byContent()
         byIdAndMore()
         byTraits()
         byIdAndName()
@@ -119,18 +121,43 @@ private class Matching(copy: List<SafetyCard>, current: List<RawContact>, privat
     private fun candidates(raw: Present): Map<Known, Int> =
         raw.identity.traits.flatMap { cardsByTrait[raw.identity.account to it].orEmpty() }.filter { it in freeCards }.groupingBy { it }.eachCount()
 
+    /** Rule 0. */
+    private fun byContent() {
+        val rawsByContent = presents.groupBy { it.identity.account to it.identity.content }
+        for ((key, sameCards) in cards.groupBy { it.identity.account to it.identity.content }) {
+            val sameRaws = rawsByContent[key] ?: continue
+            for (card in sameCards) sameId(card)?.takeIf { it in freeRaws && it.identity.content == card.identity.content }?.let { match(card, it) }
+            // They hold nothing, or nothing but a photo.
+            if (key.second.isEmpty()) continue
+            // First those that also agree in the rest, so that as little as possible is different.
+            pairAlike(sameCards, sameRaws, { it.isStarred to it.hasPhoto }, { it.raw.starred to it.hasPhoto })
+            pairAlike(sameCards, sameRaws, { it.isStarred }, { it.raw.starred })
+            pairAlike(sameCards, sameRaws, { }, { })
+        }
+    }
+
+    /** Matches those of [cards] and [raws] with the same key that are still free, as long as it makes no difference which of them is which. */
+    private fun <K> pairAlike(cards: List<Known>, raws: List<Present>, keyOfCard: (Known) -> K, keyOfRaw: (Present) -> K) {
+        val rawsByKey = raws.filter { it in freeRaws }.groupBy(keyOfRaw)
+        for ((key, some) in cards.filter { it in freeCards }.groupBy(keyOfCard)) {
+            val others = rawsByKey[key] ?: continue
+            val isOnly = some.size == 1 && others.size == 1
+            val areAlike = some.none { it.hasPhoto || it.hasLink } && others.none { it.hasPhoto } && some.distinctBy { it.isStarred }.size < 2
+            if (isOnly || areAlike) some.zip(others).forEach { (card, raw) -> match(card, raw) }
+        }
+    }
+
     /** Rule a. */
     private fun byIdAndMore() {
-        for (card in cards) {
-            val raw = sameId(card)?.takeIf { it in freeRaws } ?: continue
-            if (card.identity.content == raw.identity.content) match(card, raw)
-        }
         // Found out for all before any is matched, or the order would decide.
         freeCards.mapNotNull { card ->
             val raw = sameId(card)?.takeIf { it in freeRaws } ?: return@mapNotNull null
             val rivals = candidates(card)
+            val others = candidates(raw)
             val shared = rivals[raw] ?: return@mapNotNull null
-            if (rivals.values.any { it > shared } || candidates(raw).values.any { it > shared }) null else card to raw
+            // Rule 0 has left over who is exactly like several: the id must not give one of those to somebody else.
+            val isTaken = rivals.keys.any { it.identity.content == card.identity.content } || others.keys.any { it.identity.content == raw.identity.content }
+            if (isTaken || rivals.values.any { it > shared } || others.values.any { it > shared }) null else card to raw
         }.forEach { (card, raw) -> if (raw in freeRaws) match(card, raw) }
     }
 
@@ -143,7 +170,6 @@ private class Matching(copy: List<SafetyCard>, current: List<RawContact>, privat
                 val raw = candidates(card).best() ?: continue
                 if (candidates(raw).best() === card) match(card, raw)
             }
-            if (freeCards.size == before) for (card in freeCards.toList()) if (card in freeCards) matchTwins(card)
         } while (freeCards.size < before)
         val left = freeCards.associateWith { candidates(it).keys }.filterValues { it.isNotEmpty() }
         left.keys.forEach(::giveUp)
@@ -158,20 +184,6 @@ private class Matching(copy: List<SafetyCard>, current: List<RawContact>, privat
     private fun <T> Map<T, Int>.best(): T? {
         val most = values.maxOrNull() ?: return null
         return entries.singleOrNull { it.value == most }?.key
-    }
-
-    /** Matches [card] and all others that hold the same, as long as it makes no difference which of them is which. */
-    private fun matchTwins(card: Known) {
-        val sameRaws = candidates(card).keys.filter { it.identity.content == card.identity.content }
-        val sameCards = sameRaws.firstOrNull()?.let(::candidates).orEmpty().keys.filter { it.identity.content == card.identity.content }
-        for (isStarred in listOf(true, false)) pairAlike(sameCards.filter { it.isStarred == isStarred }, sameRaws.filter { it.raw.starred == isStarred })
-        pairAlike(sameCards.filter { it in freeCards }, sameRaws.filter { it in freeRaws })
-    }
-
-    private fun pairAlike(cards: List<Known>, raws: List<Present>) {
-        val isOnly = cards.size == 1 && raws.size == 1
-        val areAlike = cards.none { it.hasPhotoOrLink } && raws.none { it.raw.photos.isNotEmpty() } && cards.distinctBy { it.isStarred }.size < 2
-        if (isOnly || areAlike) cards.zip(raws).forEach { (card, raw) -> match(card, raw) }
     }
 
     /** Rule c. */
@@ -208,21 +220,26 @@ private class Matching(copy: List<SafetyCard>, current: List<RawContact>, privat
         }
     }
 
-    /** Those of whom nothing but the name, or not even that, could tell who they are. */
+    /** Those whom a namesake on the phone could be, although there is no number to tell. */
     private fun namesakes() {
-        fun key(identity: Identity) = identity.account to identity.name
-        val left = (freeRaws + contested).filter { it.identity.reach.isEmpty() }
-        val names = left.filter { it.identity.name != null }.map { key(it.identity) }.toSet()
+        fun key(identity: Identity) = identity.name?.let { identity.account to it }
+        val left = freeRaws + contested
+        val names = left.mapNotNull { key(it.identity) }.toSet()
+        val namesWithoutNumber = left.filter { it.identity.reach.isEmpty() }.mapNotNull { key(it.identity) }.toSet()
         // They have nothing but a photo.
-        val nameless = left.filter { it.identity.content.isEmpty() && it.raw.photos.isNotEmpty() }.map { it.identity.account }.toSet()
+        val nameless = left.filter { it.identity.content.isEmpty() && it.hasPhoto }.map { it.identity.account }.toSet()
         for (card in freeCards.toList()) {
-            if (card.identity.reach.isNotEmpty()) continue
-            if (key(card.identity) in names || card.identity.content.isEmpty() && card.identity.account in nameless) giveUp(card)
+            val own = card.identity
+            val isNamesake = key(own) in if (own.reach.isEmpty()) names else namesWithoutNumber
+            if (isNamesake || own.content.isEmpty() && own.account in nameless) giveUp(card)
         }
     }
 
     private fun elsewhere(): Map<Int, List<AccountRef>> {
-        val accounts: Map<Any, List<AccountRef>> = presents.flatMap { raw -> raw.identity.traits.map { it to raw.raw.account } }.groupBy({ it.first }, { it.second })
+        // One that another card stands for was there already when the copy was made.
+        val matched = raws.values.map { it.id }.toSet()
+        val accounts: Map<Any, List<AccountRef>> = presents.filter { it.raw.id !in matched }
+            .flatMap { raw -> raw.identity.traits.map { it to raw.raw.account } }.groupBy({ it.first }, { it.second })
         return freeCards.associate { card -> card.index to card.identity.traits.flatMap { accounts[it].orEmpty() }.distinct().minus(setOfNotNull(card.identity.account)) }
             .filterValues { it.isNotEmpty() }
     }

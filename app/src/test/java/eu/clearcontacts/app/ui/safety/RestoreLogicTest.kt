@@ -98,16 +98,26 @@ class RestoreLogicTest {
         val plain = missing("A")
         val all = listOf(plain, missing("B").copy(index = 1, existsIn = listOf(cloud)), changed(listOf(phone)).copy(index = 2, isRenamed = true), changed(listOf(phone)).copy(index = 3))
 
-        assertEquals(setOf(0, 3), selectedByAll(all))
+        assertEquals(setOf(0, 3), selectedByAll(all, accounts(isLocked = false)))
+        assertEquals("another account can be chosen for it", setOf(0, 3), selectedByAll(all, accounts(isLocked = true)))
     }
 
     @Test
-    fun `asks for another account only for missing contacts of the locked device`() {
-        fun accounts(isLocked: Boolean) = listOf(
-            AccountInfo(device, AccountKind.DEVICE, "Device", writable = true, acceptsNew = !isLocked),
-            AccountInfo(cloud, AccountKind.SYNCED, "me", writable = true, acceptsNew = true),
-        )
+    fun `a missing contact whose account is gone cannot be chosen`() {
+        val gone = missing("C", AccountRef("old", "com.old"))
 
+        assertFalse(canBeRestored(gone, accounts(isLocked = false)))
+        assertEquals(setOf(1), selectedByAll(listOf(gone, missing("A").copy(index = 1)), accounts(isLocked = false)))
+        listOf(missing("A"), missing("B", cloud), changed(listOf(phone))).forEach { assertTrue(canBeRestored(it, accounts(isLocked = true))) }
+    }
+
+    private fun accounts(isLocked: Boolean) = listOf(
+        AccountInfo(device, AccountKind.DEVICE, "Device", writable = true, acceptsNew = !isLocked),
+        AccountInfo(cloud, AccountKind.SYNCED, "me", writable = true, acceptsNew = true),
+    )
+
+    @Test
+    fun `asks for another account only for missing contacts of the locked device`() {
         assertTrue(needsTarget(listOf(missing("A", cloud), missing("B")), accounts(isLocked = true)))
         assertFalse(needsTarget(listOf(missing("B")), accounts(isLocked = false)))
         assertFalse(needsTarget(listOf(missing("A", cloud), changed(listOf(phone))), accounts(isLocked = true)))

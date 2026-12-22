@@ -319,6 +319,21 @@ class RestoreBulkTest {
         assertEquals("on purpose it can be", 1, restore(preview().offered).getOrThrow().done)
     }
 
+    @Test
+    fun `one restored into another account is found there, also if the copy knew it from both`() = runTest {
+        val both = listOf(phone.device, phone.cloud).map { phone.add(phone.name("Anna"), phone.phone("0421 1"), account = it) }
+        val ben = phone.add(phone.name("Ben"), phone.phone("0421 2"))
+        phone.takeCopy()
+        phone.raws -= setOf(both[0], ben)
+        phone.isLocked = true
+        fun existsIn(all: List<Difference>) = all.map { (it as Difference.Missing).existsIn }
+        assertEquals("the part in the cloud is another one", listOf(emptyList<AccountRef>(), emptyList()), existsIn(preview().offered))
+
+        assertEquals(2, restore(preview().offered, target = phone.cloud).getOrThrow().done)
+
+        assertEquals(listOf(listOf(phone.cloud), listOf(phone.cloud)), existsIn(preview().offered))
+    }
+
     // --- An honest result ---
 
     @Test

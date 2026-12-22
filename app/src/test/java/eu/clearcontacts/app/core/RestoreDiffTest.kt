@@ -435,7 +435,122 @@ class RestoreDiffTest {
         assertEquals(mapOf(0 to 9L), diff(copy, person(9, "Anna", note("a"))).rawIds)
         assertEquals(setOf(0), diff(copy, person(9, "Anna", note("b"))).unclear)
         assertEquals("a Favorite is still the same", true, diff(copyOf(contact(raw(1, name("Anna"), starred = true))), person(9, "Anna")).changed().starred)
-        assertTrue("one has a number", diff(copy, person(9, "Anna", phone("1"))).differences.single() is Difference.Missing)
+    }
+
+    @Test
+    fun `a namesake is unclear as long as one of the two has no number`() {
+        val bare = copyOf(person(1, "Anna"))
+        val full = copyOf(person(1, "Anna", phone("0421 111")))
+
+        listOf(
+            diff(bare, person(9, "Anna", phone("0421 111"))),
+            diff(bare, person(9, "Anna", email("a@example.org"))),
+            diff(full, person(9, "Anna")),
+            diff(full, person(9, "Anna", note("x"))),
+        ).forEach {
+            assertEquals(setOf(0), it.unclear)
+            assertEquals(emptyList<Difference>(), it.differences)
+        }
+        assertTrue("another account", diff(bare, person(9, "Anna", phone("0421 111"), account = CLOUD)).differences.single() is Difference.Missing)
+        // The only namesake is the match of another card.
+        val both = copyOf(person(1, "Anna"), person(2, "Anna", phone("0421 111")))
+        assertEquals(listOf(0), diff(both, person(9, "Anna", phone("0421 111"))).differences.map { (it as Difference.Missing).index })
+    }
+
+    // Father, son and grandson, all of one name and with one landline.
+    private val hans = listOf("1950", "1980", "2010").map { arrayOf(phone("0421 111"), row(MimeTypes.EVENT, 1 to "$it-01-01", 2 to "3")) }
+
+    @Test
+    fun `namesakes with the same number whose ids have changed hands are told apart by the rest`() {
+        val two = diff(copyOf(person(1, "Hans", *hans[0]), person(2, "Hans", *hans[1])), person(1, "Hans", *hans[1]), person(2, "Hans", *hans[0]))
+        assertEquals(emptyList<Difference>(), two.differences)
+        assertEquals(mapOf(0 to 2L, 1 to 1L), two.rawIds)
+    }
+
+    @Test
+    fun `three namesakes with the same number whose ids have changed hands are told apart by the rest`() {
+        val copy = copyOf(*Array(3) { person(it + 1L, "Hans", *hans[it]) })
+        val three = diff(copy, person(1, "Hans", *hans[1]), person(2, "Hans", *hans[2]), person(3, "Hans", *hans[0]))
+        assertEquals(emptyList<Difference>(), three.differences)
+        assertEquals(mapOf(0 to 3L, 1 to 1L, 2 to 2L), three.rawIds)
+    }
+
+    @Test
+    fun `whoever has the id of a deleted namesake is not turned into them`() {
+        val two = diff(copyOf(person(1, "Hans", *hans[0]), person(2, "Hans", *hans[1])), person(1, "Hans", *hans[1]))
+        assertEquals(listOf(0), two.differences.map { (it as? Difference.Missing)?.index })
+        assertEquals(mapOf(1 to 1L), two.rawIds)
+    }
+
+    @Test
+    fun `whoever of three has the id of a deleted namesake is not turned into them`() {
+        val copy = copyOf(*Array(3) { person(it + 1L, "Hans", *hans[it]) })
+        val three = diff(copy, person(1, "Hans", *hans[1]), person(2, "Hans", *hans[2]))
+        assertEquals(listOf(0), three.differences.map { (it as? Difference.Missing)?.index })
+        assertEquals(mapOf(1 to 1L, 2 to 2L), three.rawIds)
+    }
+
+    @Test
+    fun `an edited namesake with the same number is found by its id, or because the others are`() {
+        val copy = copyOf(person(1, "Hans", *hans[0]), person(2, "Hans", *hans[1]))
+
+        assertEquals(mapOf(0 to 1L, 1 to 2L), diff(copy, person(1, "Hans", *hans[0], note("x")), person(2, "Hans", *hans[1], note("y"))).rawIds)
+        val swapped = diff(copy, person(1, "Hans", *hans[1]), person(2, "Hans", *hans[0], note("x")))
+        assertEquals(mapOf(0 to 2L, 1 to 1L), swapped.rawIds)
+        assertEquals(1, swapped.changed().changes.size)
+    }
+
+    @Test
+    fun `of those who hold exactly the same, the id decides, and then whatever makes no difference`() {
+        fun twin(id: Long, isStarred: Boolean = false, hasPhoto: Boolean = false) =
+            contact(raw(id, name("Hans"), phone("0421 111"), *(if (hasPhoto) arrayOf(photo()) else emptyArray()), starred = isStarred))
+
+        assertEquals(mapOf(0 to 1L, 1 to 2L), diff(copyOf(twin(1), twin(2)), twin(2), twin(1)).rawIds)
+        assertEquals(mapOf(1 to 2L), diff(copyOf(twin(1), twin(2)), twin(2)).rawIds)
+        assertEquals(emptyList<Difference>(), diff(copyOf(twin(1, isStarred = true), twin(2)), twin(8), twin(9, isStarred = true)).differences)
+        val photos = diff(copyOf(twin(1, hasPhoto = true), twin(2), photos = mapOf(1L to "a")), twin(8), twin(9, hasPhoto = true), photos = mapOf(9L to PhotoHash("a")))
+        assertEquals(mapOf(0 to 9L, 1 to 8L), photos.rawIds)
+        assertEquals(emptyList<Difference>(), photos.differences)
+    }
+
+    @Test
+    fun `an id does not lead to someone who is exactly like others in the copy`() {
+        fun twin(id: Long) = contact(raw(id, name("Hans"), phone("0421 111"), photo()))
+        val copy = copyOf(person(1, "Hans", phone("0421 111"), note("x")), twin(2), twin(3), photos = mapOf(2L to "a", 3L to "b"))
+
+        val result = diff(copy, twin(1), photos = mapOf(1L to PhotoHash("a")))
+
+        assertEquals(emptyMap<Int, Long>(), result.rawIds)
+        assertEquals(setOf(0, 1, 2), result.unclear)
+    }
+
+    @Test
+    fun `after random changes namesakes with the same number are never mixed up`() {
+        val random = kotlin.random.Random(17)
+        repeat(300) { round ->
+            val before = (1L..5L).map { id ->
+                val more = List(random.nextInt(3)) { if (random.nextBoolean()) email("a${random.nextInt(3)}@example.org") else row(MimeTypes.WEBSITE, 1 to "w${random.nextInt(3)}") }
+                raw(id, name(if (id < 5) "Hans" else "Eva"), phone("0421 111"), note("Notiz $id"), *more.toTypedArray(), starred = random.nextBoolean())
+            }
+            val copy = copyOf(*before.map { contact(it) }.toTypedArray())
+            // Everybody gets an id that may have been another one's; who somebody was is known by the place in the copy.
+            val ids = before.map { it.id }.shuffled(random)
+            val all = before.mapIndexed { index, raw -> index to raw.copy(id = ids[index]) }.toMap()
+
+            val left = all.filterKeys { random.nextInt(3) > 0 }
+            val deleted = diff(copy, *left.values.shuffled(random).map { contact(it) }.toTypedArray())
+            assertEquals("round $round", (all.keys - left.keys).toList(), deleted.differences.map { (it as? Difference.Missing)?.index })
+            assertEquals("round $round", left.mapValues { it.value.id }, deleted.rawIds)
+
+            val edited = random.nextInt(5)
+            val now = all.mapValues { (index, raw) ->
+                if (index != edited) raw else raw.copy(rows = raw.rows.map { if (it.mimeType == MimeTypes.NOTE) it.copy(values = mapOf(1 to "neu")) else it })
+            }
+            val change = diff(copy, *now.values.shuffled(random).map { contact(it) }.toTypedArray()).changed()
+            assertEquals("round $round", edited to ids[edited], change.index to change.current.id)
+            val restored = now + (edited to apply(change.current, change.changes))
+            assertEquals("round $round", emptyList<Difference>(), diff(copy, *restored.values.map { contact(it) }.toTypedArray()).differences)
+        }
     }
 
     @Test
@@ -466,6 +581,16 @@ class RestoreDiffTest {
         assertEquals("another number", emptyList<AccountRef>(), existsIn(anna, person(9, "Anna", phone("0421 222"), account = CLOUD)))
         assertEquals("another name", emptyList<AccountRef>(), existsIn(anna, person(9, "Ben", phone("0421 111"), account = CLOUD)))
         assertEquals("other content", emptyList<AccountRef>(), existsIn(person(1, "Anna", note("a")), person(9, "Anna", note("b"), account = CLOUD)))
+    }
+
+    @Test
+    fun `whoever was in two accounts already does not exist elsewhere because of the other part`() {
+        val copy = copyOf(person(1, "Anna", phone("0421 111")), person(2, "Anna", phone("0421 111"), account = CLOUD))
+        val cloud = person(2, "Anna", phone("0421 111"), account = CLOUD)
+        fun existsIn(vararg now: Contact) = (diff(copy, *now).differences.single() as Difference.Missing).existsIn
+
+        assertEquals(emptyList<AccountRef>(), existsIn(cloud))
+        assertEquals("one more than in the copy", listOf(CLOUD), existsIn(cloud, person(3, "Anna", phone("0421 111"), note("x"), account = CLOUD)))
     }
 
     @Test
