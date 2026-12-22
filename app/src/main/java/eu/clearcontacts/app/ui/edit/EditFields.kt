@@ -52,6 +52,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.clearcontacts.app.R
 import eu.clearcontacts.app.core.AddressParts
@@ -196,7 +197,8 @@ private fun TextInput(
     OutlinedTextField(
         value = value,
         onValueChange = onChange,
-        label = { Text(stringResource(label)) },
+        // With a large font a second line would lie over the text of the field.
+        label = { Text(stringResource(label), maxLines = 1, overflow = TextOverflow.Ellipsis) },
         singleLine = singleLine,
         keyboardOptions = keyboard,
         modifier = modifier.fillMaxWidth(),
