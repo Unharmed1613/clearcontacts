@@ -17,14 +17,14 @@ class RestoreBulkTest {
     private val phone = FakePhone()
     private var makeCopy: () -> Result<SafetyCopy> = { Result.success(phone.copy) }
     private val bulk = BulkActions(
-        makeCopy = { reason, keep ->
+        makeCopy = { reason, keep, _ ->
             phone.log += "copy for $reason, keeping ${keep?.file?.name}"
             makeCopy()
         },
         create = phone::create,
         takesNew = { true },
         phone = phone,
-        mergeInto = { _, _, _ -> error("not used") },
+        merging = NoMerging,
         onProblem = { _, _ -> },
     )
 

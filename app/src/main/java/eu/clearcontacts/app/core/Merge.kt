@@ -17,6 +17,9 @@ data class MergePlan(
     /** Both have a ringtone of their own, and only that of [keep] can stay. */
     val losesRingtone: Boolean get() = remove.calls.ringtone != null && keep.calls.ringtone != null && keep.calls.ringtone != remove.calls.ringtone
 
+    /** Whether calls go straight to voicemail stays as it is for [keep], but was different for [remove]. */
+    val losesVoicemail: Boolean get() = remove.calls.toVoicemail != keep.calls.toVoicemail
+
     /** All changes to [keep]; [chosen] has the row to take by the kind of the [Choice]. */
     fun changesWith(chosen: Map<String, DataRow>): List<RowChange> {
         chosen.forEach { (mimeType, row) -> require(choices.any { it.mimeType == mimeType && (row == it.a || row == it.b) }) { "Not one of the choices" } }
@@ -26,18 +29,49 @@ data class MergePlan(
     }
 
     /** The values of both that the merged Contact will not have. */
-    fun notTaken(chosen: Map<String, DataRow>): List<DataRow> = choices.map { if (chosen[it.mimeType] == it.b) it.a else it.b } + dropped
+    fun notTaken(chosen: Map<String, DataRow>): List<DataRow> = choices.flatMap {
+        when {
+            chosen[it.mimeType] != it.b -> listOf(it.b)
+            it.mimeType == MimeTypes.PHOTO && it.b.losesTo(it.a) -> listOf(it.a, it.b.withoutPicture())
+            else -> listOf(it.a)
+        }
+    } + dropped
 
     /** What the merged Contact will be. */
     fun merged(chosen: Map<String, DataRow>): RawContact = keep.with(changesWith(chosen)).copy(starred = mergedStar, calls = mergedCalls)
+
+    /**
+     * Whether [after], read after merging, is nothing but the result of it. False if in doubt, such as if somebody else has
+     * changed it as well; only a photo that was replaced is not looked at, because Android writes it anew.
+     */
+    fun isResult(chosen: Map<String, DataRow>, after: RawContact): Boolean {
+        val changes = changesWith(chosen)
+        if (after.id != keep.id || after.starred != mergedStar || !isResultOf(keep, changes, after)) return false
+        val known = keep.rows.map { it.id }.toSet()
+        val new = after.rows.filter { it.id !in known }.toMutableList()
+        return changes.all { change ->
+            when (change) {
+                is RowChange.Update -> after.rows.any { it.id == change.row.id && it.isWritten(change.row) }
+                is RowChange.Insert -> new.indexOfFirst { it.isWritten(change.row) }.also { if (it >= 0) new.removeAt(it) } >= 0
+                is RowChange.Delete -> true
+            }
+        }
+    }
 
     private val mergedStar get() = keep.starred || remove.starred
     private val mergedCalls get() = mergedCalls(keep, remove)
 }
 
-/** What applies to calls from [keep] after [remove] was merged into it. */
-fun mergedCalls(keep: RawContact, remove: RawContact) =
-    CallOptions(keep.calls.ringtone ?: remove.calls.ringtone, keep.calls.toVoicemail || remove.calls.toVoicemail)
+/** What applies to calls from [keep] after [remove] was merged into it: only a ringtone is taken over, if there is none yet. */
+fun mergedCalls(keep: RawContact, remove: RawContact) = keep.calls.copy(ringtone = keep.calls.ringtone ?: remove.calls.ringtone)
+
+/** Whether this is what Android makes of the [written] row, to which it only adds what it derives from that. */
+private fun DataRow.isWritten(written: DataRow): Boolean {
+    if (mimeType != written.mimeType) return false
+    if (mimeType == MimeTypes.PHOTO) return blob != null
+    val derived = DERIVED[mimeType].orEmpty()
+    return blob.contentEquals(written.blob) && (1..14).all { text(it) == written.text(it) || it in derived && !written.has(it) }
+}
 
 /** Why two Contacts can only be linked. */
 enum class MergeObstacle {
@@ -108,6 +142,14 @@ private val LABELLED = setOf(
 /** Columns beside the value that one row may have and an equal one may lack: display name, job title and the like. */
 private val EXTRAS = mapOf(MimeTypes.NAME to PHONETIC_NAME.toList(), MimeTypes.EMAIL to listOf(4), MimeTypes.ORGANIZATION to (4..9).toList())
 
+/** Columns that Android fills by itself from the others of a row. */
+private val DERIVED = mapOf(
+    MimeTypes.NAME to ((1..6) + 10 + 11).toSet(), MimeTypes.PHONE to setOf(4), MimeTypes.ADDRESS to ((4..10) + 1).toSet(), MimeTypes.ORGANIZATION to setOf(10),
+)
+
+/** Columns with parts of the text in column 1. */
+private val PARTS = mapOf(MimeTypes.NAME to WRITTEN_NAME, MimeTypes.ADDRESS to 4..10)
+
 private val BLANKS = Regex("\\s+")
 private val ADDRESS_BLANKS = Regex("[\\s,;]+")
 private val WEB_SCHEME = Regex("^https?://", RegexOption.IGNORE_CASE)
@@ -125,6 +167,35 @@ private val DataRow.hasContent: Boolean
         MimeTypes.EVENT, MimeTypes.NOTE, MimeTypes.RELATION, in LABELLED -> has(1)
         else -> blob != null || values.values.any { it.isNotBlank() }
     }
+
+/**
+ * The columns with something of the user's or of another app's: not the type of a value, what Android derives from it, or
+ * where it keeps the file of a photo.
+ */
+internal val DataRow.meaningfulColumns: List<Int>
+    get() = values.keys.filter { column ->
+        has(column) && when (mimeType) {
+            MimeTypes.PHONE -> column != 4 && !isType(column)
+            MimeTypes.NAME -> column != 10 && column != 11
+            MimeTypes.ORGANIZATION -> column != 10 && !isType(column)
+            MimeTypes.MESSENGER -> column != 5 && !isType(column)
+            MimeTypes.PHOTO -> column != 14
+            MimeTypes.EVENT, MimeTypes.RELATION, in LABELLED -> !isType(column)
+            else -> true
+        }
+    }.sorted()
+
+/** The type in column 2; column 3 only counts as the user's own word, which other types can have left over. */
+private fun DataRow.isType(column: Int) = column == 2 || column == 3 && values[2] != CUSTOM_TYPE.toString()
+
+/** What is left to be named of a photo if the picture itself stays. */
+private fun DataRow.withoutPicture() = copy(blob = null)
+
+/** Whether something would be gone if [other], a row that says the same, stood for this one. */
+private fun DataRow.losesTo(other: DataRow): Boolean = meaningfulColumns.any { column ->
+    column != 1 && text(column) != other.text(column) &&
+        !(PARTS[mimeType]?.contains(column) == true && other.text(1).contains(text(column), ignoreCase = true))
+}
 
 private val DataRow.isBirthday get() = mimeType == MimeTypes.EVENT && values[2] == MimeTypes.EVENT_TYPE_BIRTHDAY
 
@@ -159,6 +230,12 @@ private fun DataRow.filledFrom(other: DataRow): DataRow {
     return if (missing.isEmpty()) this else copy(values = values + missing.associateWith(other.values::getValue))
 }
 
+/** Whether this row, which has no value yet, can take those of [other] without losing what it has. */
+private fun DataRow.isFreeFor(other: DataRow) = !hasContent && meaningfulColumns.all { !other.has(it) || text(it) == other.text(it) }
+
+/** This row with the values of [other]; see [isFreeFor]. */
+private fun DataRow.filledWith(other: DataRow) = copy(values = values.filterKeys(::has) + other.values)
+
 private class Merger(private val keep: RawContact, private val remove: RawContact, private val countryCode: String) {
     /** What [keep] becomes; new rows have the id 0. */
     private val rows = keep.rows.toMutableList()
@@ -174,24 +251,31 @@ private class Merger(private val keep: RawContact, private val remove: RawContac
         val photo = photo(remove.photos.filter { it.hasContent })
         list(others.filter { it.mimeType != MimeTypes.NAME && it.mimeType != MimeTypes.PHOTO && it.mimeType != MimeTypes.NOTE })
         notes(byKind[MimeTypes.NOTE].orEmpty())
+        // Nothing that could be shown or joined, but perhaps something of another app.
+        dropped += remove.rows.filter { row ->
+            !row.hasContent && row.meaningfulColumns.isNotEmpty() && rows.none { it.mimeType == row.mimeType && !row.losesTo(it) }
+        }
 
         val before = keep.rows.associateBy { it.id }
         val updates = rows.filter { it.id != 0L && it != before[it.id] }.map { RowChange.Update(it) }
         return MergePlan(keep, remove, listOfNotNull(photo) + updates + rows.filter { it.id == 0L }.map { RowChange.Insert(it) }, choices, dropped)
     }
 
-    private fun DataRow.isIn(other: DataRow) = other.isSame(this, countryCode) && other.filledFrom(this) == other
+    private fun DataRow.isIn(other: DataRow) = other.isSame(this, countryCode) && other.filledFrom(this) == other && !losesTo(other)
 
     /** Of names and birthdays there is only one: of [theirs] the first counts. */
     private fun single(mimeType: String, theirs: List<DataRow>, isKind: (DataRow) -> Boolean) {
         val other = theirs.firstOrNull() ?: return
         val equal = rows.indexOfFirst { isKind(it) && it.hasContent && it.isSame(other, countryCode) }
         val own = rows.firstOrNull { isKind(it) && it.hasContent }
-        val empty = rows.indexOfFirst(isKind)
+        val empty = rows.indexOfFirst { isKind(it) && it.isFreeFor(other) }
         when {
-            equal >= 0 -> rows[equal] = rows[equal].filledFrom(other)
+            equal >= 0 -> {
+                rows[equal] = rows[equal].filledFrom(other)
+                if (other.losesTo(rows[equal])) dropped += other
+            }
             own != null -> choices += Choice(mimeType, own, other)
-            empty >= 0 -> rows[empty] = rows[empty].copy(values = other.values)
+            empty >= 0 -> rows[empty] = rows[empty].filledWith(other)
             else -> rows += other.copy(id = 0)
         }
         dropped += theirs.drop(1).filter { row -> !row.isIn(other) && rows.none { isKind(it) && row.isIn(it) } }
@@ -201,8 +285,10 @@ private class Merger(private val keep: RawContact, private val remove: RawContac
         val other = theirs.firstOrNull() ?: return null
         val own = keep.shownPhoto
         dropped += theirs.drop(1).filter { !it.isIn(other) && (own == null || !it.isIn(own)) }
+        if (own != null && !own.isSame(other, countryCode)) choices += Choice(MimeTypes.PHOTO, own, other)
+        // Only the picture is taken over.
+        else if (other.losesTo(own ?: keep.photos.firstOrNull() ?: other.copy(values = emptyMap()))) dropped += other.withoutPicture()
         if (own == null) return keep.photoWrite(checkNotNull(other.blob))
-        if (!own.isSame(other, countryCode)) choices += Choice(MimeTypes.PHOTO, own, other)
         return null
     }
 
@@ -214,7 +300,7 @@ private class Merger(private val keep: RawContact, private val remove: RawContac
                 rows += row.copy(id = 0, isPrimary = false, isSuperPrimary = false)
             } else {
                 rows[equal] = rows[equal].filledFrom(row)
-                if (row.ownLabel != null && row.ownLabel != rows[equal].ownLabel) dropped += row
+                if (row.losesTo(rows[equal])) dropped += row
             }
             row to if (equal < 0) rows.lastIndex else equal
         }
@@ -226,16 +312,16 @@ private class Merger(private val keep: RawContact, private val remove: RawContac
         }
     }
 
-    private val DataRow.ownLabel get() = if (mimeType in LABELLED && values[2] == CUSTOM_TYPE.toString() && has(3)) text(3) else null
-
     private fun notes(theirs: List<DataRow>) {
         if (theirs.isEmpty()) return
         val place = rows.indexOfFirst { it.mimeType == MimeTypes.NOTE && it.hasContent }
         if (place < 0) {
             // Unchanged, if that is all.
-            rows += theirs.first().copy(id = 0)
+            val empty = rows.indexOfFirst { it.mimeType == MimeTypes.NOTE && it.isFreeFor(theirs.first()) }
+            if (empty >= 0) rows[empty] = rows[empty].filledWith(theirs.first()) else rows += theirs.first().copy(id = 0)
             return notes(theirs.drop(1))
         }
+        dropped += theirs.filter { note -> rows.none { it.mimeType == MimeTypes.NOTE && !note.losesTo(it) } }
         val known = rows.filter { it.mimeType == MimeTypes.NOTE }.map { NoteBlock.parse(it.values[1].orEmpty()) }
         val texts = known.map { it.text }.toMutableList()
         val fields = known.flatMap { it.fields }.toMutableSet()

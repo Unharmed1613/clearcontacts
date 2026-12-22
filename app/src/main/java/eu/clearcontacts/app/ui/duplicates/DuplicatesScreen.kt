@@ -28,7 +28,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import eu.clearcontacts.app.R
 import eu.clearcontacts.app.core.DuplicatePair
 import eu.clearcontacts.app.core.NameOrder
@@ -44,7 +43,7 @@ import eu.clearcontacts.app.ui.transfer.Progress
 
 /** All possible Duplicates; [onOpenPair] gets the one that the user wants to look at. */
 @Composable
-fun DuplicatesScreen(onBack: () -> Unit, onOpenPair: (DuplicatePair) -> Unit, viewModel: DuplicatesViewModel = viewModel()) {
+fun DuplicatesScreen(onBack: () -> Unit, onOpenPair: (DuplicatePair) -> Unit, viewModel: DuplicatesViewModel) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     Scaffold(
         containerColor = clearColors.page,
@@ -70,7 +69,10 @@ fun DuplicatesScreen(onBack: () -> Unit, onOpenPair: (DuplicatePair) -> Unit, vi
                             )
                         }
                         itemsIndexed(pairs, key = { _, it -> "${it.a.id}-${it.b.id}" }, contentType = { _, _ -> "pair" }) { index, pair ->
-                            PairRow(pair, now.displayOrder, index, pairs.size, onClick = { onOpenPair(pair) })
+                            PairRow(pair, now.displayOrder, index, pairs.size, onClick = {
+                                viewModel.onOpen()
+                                onOpenPair(pair)
+                            })
                         }
                     }
                     if (now.common.isNotEmpty()) {

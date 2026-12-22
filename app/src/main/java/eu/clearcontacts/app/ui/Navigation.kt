@@ -5,7 +5,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -30,6 +29,7 @@ import eu.clearcontacts.app.ui.accounts.AccountsScreen
 import eu.clearcontacts.app.ui.contact.ContactScreen
 import eu.clearcontacts.app.ui.duplicates.DuplicatesScreen
 import eu.clearcontacts.app.ui.duplicates.PairScreen
+import eu.clearcontacts.app.ui.duplicates.duplicatesViewModel
 import eu.clearcontacts.app.ui.edit.EditScreen
 import eu.clearcontacts.app.ui.edit.SaveOutcome
 import eu.clearcontacts.app.ui.list.ListScreen
@@ -80,7 +80,6 @@ fun ClearContactsNavHost(received: Uri?, onReceived: () -> Unit, navController: 
     val app = LocalContext.current.applicationContext as ClearContactsApp
     // Outside of the screens, so it belongs to the activity.
     val undoHost: UndoHost = viewModel()
-    val scope = rememberCoroutineScope()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(undoHost, lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { undoHost.tellFailures() } }
     LaunchedEffect(undoHost, lifecycle) {
@@ -185,6 +184,7 @@ fun ClearContactsNavHost(received: Uri?, onReceived: () -> Unit, navController: 
             }
             composable<Route.Duplicates> { entry ->
                 DuplicatesScreen(
+                    viewModel = duplicatesViewModel(entry),
                     onBack = { navController.popBackStack<Route.Duplicates>(inclusive = true) },
                     onOpenPair = { pair ->
                         if (navController.shows(entry)) navController.navigate(Route.Pair(pair.a.raws.first().id, pair.b.raws.first().id)) { launchSingleTop = true }
@@ -199,7 +199,7 @@ fun ClearContactsNavHost(received: Uri?, onReceived: () -> Unit, navController: 
                 PairScreen(
                     rawA = route.rawA,
                     rawB = route.rawB,
-                    duplicates = viewModel(visit),
+                    duplicates = duplicatesViewModel(visit),
                     onBack = { leave() },
                     onGone = { isOwnDoing -> if (leave() && !isOwnDoing) undoHost.tell(R.string.pair_gone) },
                     onLinked = { a, b ->
@@ -210,9 +210,10 @@ fun ClearContactsNavHost(received: Uri?, onReceived: () -> Unit, navController: 
                         leave()
                         undoHost.tell(R.string.merged, isLong = true)
                     },
+                    onProblem = { undoHost.tell(it, isLong = true) },
                     onDismiss = { keys ->
                         if (leave()) {
-                            scope.launch { app.settings.dismissPairs(keys) }
+                            app.scope.launch { app.settings.dismissPairs(keys) }
                             undoHost.offer(R.string.pair_dismissed) {
                                 app.settings.restorePairs(keys)
                                 R.string.pair_back

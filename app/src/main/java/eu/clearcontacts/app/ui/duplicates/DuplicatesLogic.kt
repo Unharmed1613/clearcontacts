@@ -11,16 +11,42 @@ import eu.clearcontacts.app.core.MergePlan
 import eu.clearcontacts.app.core.MimeTypes
 import eu.clearcontacts.app.core.RawContact
 import eu.clearcontacts.app.core.RowChange
+import eu.clearcontacts.app.core.meaningfulColumns
 import eu.clearcontacts.app.core.titleOf
 import eu.clearcontacts.app.data.BulkChangeRunningException
 import eu.clearcontacts.app.data.NoSafetyCopyException
+import eu.clearcontacts.app.data.UnreadablePairException
 import eu.clearcontacts.app.data.WriteResult
-import eu.clearcontacts.app.ui.contact.Entry
 import eu.clearcontacts.app.ui.contact.entries
+import eu.clearcontacts.app.ui.contact.rowText
 import eu.clearcontacts.app.ui.contact.shownRows
 
-/** One value in the preview; [isNew] if the Contact that stays does not have it yet. The [row] tells what it is called without a [label]. */
-data class PreviewLine(val row: DataRow, val label: String?, val value: String, val isNew: Boolean)
+/**
+ * One value in the preview; [isNew] if the Contact that stays does not have it yet. It is called [label], or else
+ * [labelText], or else what the [row] is.
+ */
+data class PreviewLine(val row: DataRow, val label: String?, val value: String, val isNew: Boolean, @param:StringRes val labelText: Int? = null)
+
+/** Details of a company that the contact screen does not show. */
+private val COMPANY_DETAILS = mapOf(6 to R.string.company_task, 7 to R.string.company_symbol, 8 to R.string.company_phonetic, 9 to R.string.company_office)
+
+/** All that [raw] has to show, also what the contact screen leaves out; [before] are the lines that are not new. */
+fun previewLines(raw: RawContact, before: List<PreviewLine>? = null): List<PreviewLine> {
+    val shown = shownRows(raw).flatMap { row -> entries(row).map { PreviewLine(row, it.label, it.value, isNew = false) } }
+    val details = raw.rows.filter { it.mimeType == MimeTypes.ORGANIZATION }.flatMap { row ->
+        COMPANY_DETAILS.mapNotNull { (column, text) -> row.values[column]?.takeIf { it.isNotBlank() }?.let { PreviewLine(row, null, it, isNew = false, text) } }
+    }
+    fun PreviewLine.content() = listOf(row.mimeType, label, labelText, value)
+    val known = before?.map { it.content() }?.toSet()
+    return (shown + details).map { it.copy(isNew = known != null && it.content() !in known) }
+}
+
+/** What [row] holds beside the text that it is shown with, such as something of another app. */
+fun otherTexts(row: DataRow): List<String> {
+    val shown = if (row.mimeType == MimeTypes.NAME) nameText(row) else rowText(row)
+    return row.meaningfulColumns.filter { it != 3 || row.mimeType == MimeTypes.NAME || ownLabel(row) == null }
+        .map { row.values.getValue(it).trim() }.filter { !shown.contains(it, ignoreCase = true) }.distinct()
+}
 
 /** What the preview shows of the merged Contact, apart from name and photo. */
 data class MergePreview(
@@ -35,14 +61,13 @@ data class MergePreview(
 
 fun mergePreview(plan: MergePlan, chosen: Map<String, DataRow>): MergePreview {
     val merged = plan.merged(chosen)
-    val before = shownRows(plan.keep).flatMap { row -> entries(row).map { row.mimeType to it } }.toSet()
-    val shown = shownRows(merged)
+    val lines = previewLines(merged, before = previewLines(plan.keep))
     val hidden = plan.changes.mapNotNull { (it as? RowChange.Insert)?.row }.filter { row ->
-        row.mimeType != MimeTypes.NAME && row.mimeType != MimeTypes.PHOTO && row !in shown
+        row.mimeType != MimeTypes.NAME && row.mimeType != MimeTypes.PHOTO && lines.none { it.row.mimeType == row.mimeType && it.row.values == row.values }
     }
     return MergePreview(
         merged,
-        lines = shown.flatMap { row -> entries(row).map { PreviewLine(row, it.label, it.value, isNew = row.mimeType to it !in before) } },
+        lines,
         newGroups = hidden.count { it.mimeType == MimeTypes.GROUP },
         newOther = hidden.count { it.mimeType != MimeTypes.GROUP },
         notTaken = plan.notTaken(chosen),
@@ -57,9 +82,6 @@ fun nameText(row: DataRow): String {
     val phonetic = listOf(9, 8, 7).mapNotNull { row.values[it] }.filter { it.isNotBlank() }.joinToString(" ")
     return listOf(titleOf(listOf(row)).orEmpty(), phonetic).filter { it.isNotEmpty() }.joinToString("\n")
 }
-
-/** What [raw] holds, for comparing two at a glance. */
-fun pairEntries(raw: RawContact): List<Pair<DataRow, Entry>> = shownRows(raw).flatMap { row -> entries(row).map { row to it } }
 
 @StringRes
 fun reasonText(reason: MatchReason): Int = when (reason) {
@@ -82,6 +104,7 @@ fun obstacleText(obstacle: MergeObstacle): Int = when (obstacle) {
 @StringRes
 fun mergeProblem(result: WriteResult): Int = when ((result as? WriteResult.Failed)?.cause) {
     is NoSafetyCopyException -> R.string.merge_no_copy
+    is UnreadablePairException -> R.string.pair_unreadable
     is BulkChangeRunningException -> R.string.merge_other_running
     is TransactionTooLargeException -> R.string.merge_too_large
     is SecurityException -> R.string.save_no_access

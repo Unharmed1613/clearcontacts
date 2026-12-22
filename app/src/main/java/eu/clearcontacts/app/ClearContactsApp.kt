@@ -10,6 +10,7 @@ import eu.clearcontacts.app.data.ContactsState
 import eu.clearcontacts.app.data.Exports
 import eu.clearcontacts.app.data.Imports
 import eu.clearcontacts.app.data.Pairs
+import eu.clearcontacts.app.data.Merging
 import eu.clearcontacts.app.data.PendingDelete
 import eu.clearcontacts.app.data.PhotoOrigins
 import eu.clearcontacts.app.data.Restores
@@ -25,6 +26,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** Holds what lives as long as the process. */
@@ -52,8 +54,11 @@ class ClearContactsApp : Application() {
     /** Reads the contacts itself, because [contacts] leaves some out. The folder is not backed up; see res/xml/backup_rules.xml. */
     val safetyCopies by lazy { SafetyCopies(File(filesDir, "safety"), reader) }
     private val restoring by lazy { Restoring(safetyCopies, reader, writer, accounts, PhotoOrigins(File(filesDir, "photo-origins"))) { deviceCountryCode(this) } }
-    val bulkActions by lazy { BulkActions(safetyCopies, writer, accounts, restoring) }
-    val pairs by lazy { Pairs(reader::loadByRaw, reader::forMerging, accounts::all, { pendingDelete.hidden.value }, { deviceCountryCode(this) }) }
+    val bulkActions by lazy { BulkActions(safetyCopies, writer, accounts, restoring, merging) }
+    val pairs by lazy {
+        Pairs(reader::loadByRaw, reader::forMerging, accounts::all, { pendingDelete.hidden.value }, { deviceCountryCode(this) }, { settings.hiddenAccounts.first() })
+    }
+    val merging by lazy { Merging(pairs, writer, pendingDelete) }
     val restores by lazy { Restores(scope, restoring, bulkActions, settle = pendingDelete::settle) }
     val imports by lazy { Imports(scope, File(cacheDir, "import"), bulkActions) }
     val exports by lazy {

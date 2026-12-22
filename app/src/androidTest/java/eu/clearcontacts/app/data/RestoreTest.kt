@@ -49,7 +49,7 @@ class RestoreTest {
     private val dir = File(app.cacheDir, "restore-test")
     private val copies = SafetyCopies(File(dir, "safety"), app.reader)
     private val phone = Restoring(copies, app.reader, app.writer, app.accounts, PhotoOrigins(File(dir, "origins"))) { "49" }
-    private val bulk = BulkActions(copies, app.writer, app.accounts, phone)
+    private val bulk = BulkActions(copies, app.writer, app.accounts, phone, app.merging)
     private val device = AccountRef(null, null)
 
     @Before

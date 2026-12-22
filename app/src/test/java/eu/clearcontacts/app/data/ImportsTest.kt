@@ -43,7 +43,7 @@ class ImportsTest {
             scope,
             folder,
             BulkActions(
-                makeCopy = { reason, _ ->
+                makeCopy = { reason, _, _ ->
                     beforeCopy()
                     Result.success(SafetyCopy(File("copy"), Instant.EPOCH, reason, 1))
                 },
@@ -54,7 +54,7 @@ class ImportsTest {
                 },
                 takesNew = { true },
                 phone = FakePhone(),
-                mergeInto = { _, _, _ -> error("not used") },
+                merging = NoMerging,
                 onProblem = { _, _ -> },
             ),
             freeSpace = { freeSpace },

@@ -1,6 +1,5 @@
 package eu.clearcontacts.app.ui.duplicates
 
-import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.activity.compose.BackHandler
@@ -44,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import eu.clearcontacts.app.ClearContactsApp
 import eu.clearcontacts.app.R
 import eu.clearcontacts.app.core.Choice
 import eu.clearcontacts.app.core.Contact
@@ -78,7 +78,9 @@ import eu.clearcontacts.app.ui.transfer.SideButton
 
 /**
  * The two Contacts with the Raw contacts [rawA] and [rawB], and what can be done about them. [duplicates] does the work, so
- * that it goes on if this screen is left. [onGone] is for when they are no longer two. [onLinked] gets the Raw contacts of each, [onDismiss] what to remember of the pair.
+ * that it goes on if this screen is left. [onGone] is for when they are no longer two. [onLinked] gets
+ * the Raw contacts of each, [onProblem] why it has not worked if that cannot be shown here any more, [onDismiss] what to
+ * remember of the pair.
  */
 @Composable
 fun PairScreen(
@@ -89,9 +91,10 @@ fun PairScreen(
     onGone: (isOwnDoing: Boolean) -> Unit,
     onLinked: (List<Long>, List<Long>) -> Unit,
     onMerged: () -> Unit,
+    onProblem: (Int) -> Unit,
     onDismiss: (Set<String>) -> Unit,
 ) {
-    val app = LocalContext.current.applicationContext as Application
+    val app = LocalContext.current.applicationContext as ClearContactsApp
     val viewModel: PairViewModel = viewModel { PairViewModel(app, rawA, rawB) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val isBusy by duplicates.isBusy.collectAsStateWithLifecycle()
@@ -102,17 +105,16 @@ fun PairScreen(
     }
     // If the screen was turned meanwhile, only this tells that the two are done with.
     LaunchedEffect(isBusy) { if (!isBusy) viewModel.refresh() }
-    LaunchedEffect(state.pair) { if (state.pair == PairRead.Gone) onGone(duplicates.hasSettled(rawA)) }
+    LaunchedEffect(state.pair) { if (state.pair == PairRead.Gone) onGone(duplicates.hasSettled(rawA, rawB)) }
     val pair = state.found
     val plan = pair?.plan
     var isMerging by rememberSaveable { mutableStateOf(false) }
     val showsMerge = isMerging && plan != null
     BackHandler(enabled = showsMerge) { isMerging = false }
 
-    fun onResult(result: WriteResult, problem: Int, onDone: () -> Unit) = when (result) {
-        is WriteResult.Done -> onDone()
-        WriteResult.Conflict -> viewModel.onConflict()
-        else -> viewModel.tell(problem)
+    fun onResult(result: WriteResult, failure: Int, onDone: () -> Unit) {
+        viewModel.onResult(result, failure)?.let(onProblem)
+        if (result is WriteResult.Done) onDone()
     }
     val link = rememberWriteAccess { granted ->
         viewModel.tell(if (granted) null else R.string.save_no_access)
@@ -183,7 +185,7 @@ private fun ContactCard(contact: Contact, displayOrder: NameOrder, accounts: Lis
         }
         contact.raws.forEach { raw ->
             Text(stringResource(R.string.account, accountLabel(raw.account, accounts, device)), style = MaterialTheme.typography.bodySmall, color = c.body)
-            pairEntries(raw).forEach { (row, entry) -> Line(entry.label ?: labelOf(row), valueOf(row, entry.value)) }
+            previewLines(raw).forEach { Line(labelOf(it), valueOf(it.row, it.value)) }
         }
     }
 }
@@ -201,7 +203,7 @@ private fun LazyListScope.merging(plan: MergePlan, state: PairState, accounts: L
     item(key = "result") {
         val preview = remember(plan, state.chosen) { mergePreview(plan, state.chosen) }
         MergedCard(plan, preview)
-        if (preview.notTaken.isNotEmpty() || plan.losesRingtone) NotTakenCard(preview.notTaken, plan.losesRingtone)
+        if (preview.notTaken.isNotEmpty() || plan.losesRingtone || plan.losesVoicemail) NotTakenCard(preview.notTaken, plan)
     }
 }
 
@@ -253,7 +255,7 @@ private fun MergedCard(plan: MergePlan, preview: MergePreview) {
         }
         if (merged.starred) Text(stringResource(R.string.merge_favorite), style = MaterialTheme.typography.bodyMedium, color = c.body)
         preview.lines.forEach { line ->
-            val label = line.label ?: labelOf(line.row)
+            val label = labelOf(line)
             // In words as well, not only by its colour.
             Line(if (line.isNew) "$label · $new" else label, valueOf(line.row, line.value), isEmphasized = line.isNew)
         }
@@ -265,20 +267,28 @@ private fun MergedCard(plan: MergePlan, preview: MergePreview) {
 
 /** The values that are gone afterwards. */
 @Composable
-private fun NotTakenCard(rows: List<DataRow>, losesRingtone: Boolean) {
+private fun NotTakenCard(rows: List<DataRow>, plan: MergePlan) {
     FormCard {
         Text(stringResource(R.string.merge_not_taken), style = MaterialTheme.typography.titleMedium, color = clearColors.error, modifier = Modifier.semantics { heading() })
         rows.forEach { row ->
-            if (row.mimeType == MimeTypes.PHOTO) {
+            val others = otherTexts(row).map { stringResource(R.string.merge_other_text, it) }
+            if (row.mimeType == MimeTypes.PHOTO && row.blob != null) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     ContactPhoto(rememberPicture(row), null, size = 56.dp)
-                    Text(labelOf(row), style = MaterialTheme.typography.bodyLarge, color = clearColors.heading)
+                    Text((listOf(labelOf(row)) + others).joinToString("\n"), style = MaterialTheme.typography.bodyLarge, color = clearColors.heading)
                 }
             } else {
-                Line(ownLabel(row) ?: labelOf(row), valueOf(row, rowText(row)))
+                val value = if (row.mimeType == MimeTypes.PHOTO) "" else valueOf(row, rowText(row))
+                Line(ownLabel(row) ?: labelOf(row), (listOf(value) + others).filter { it.isNotBlank() }.joinToString("\n"))
             }
         }
-        if (losesRingtone) Line(stringResource(R.string.merge_ringtone), stringResource(R.string.merge_ringtone_lost))
+        if (plan.losesRingtone) Line(stringResource(R.string.merge_ringtone), stringResource(R.string.merge_ringtone_lost))
+        if (plan.losesVoicemail) {
+            Line(stringResource(R.string.merge_voicemail), stringResource(if (plan.remove.calls.toVoicemail) R.string.merge_voicemail_on else R.string.merge_voicemail_off))
+        }
+        if (plan.losesRingtone || plan.losesVoicemail) {
+            Text(stringResource(R.string.merge_calls_not_in_copy), style = MaterialTheme.typography.bodyMedium, color = clearColors.error)
+        }
     }
 }
 
@@ -291,6 +301,9 @@ private fun Line(label: String, value: String, isEmphasized: Boolean = false) {
         Text(value, style = MaterialTheme.typography.bodyLarge, color = c.heading)
     }
 }
+
+@Composable
+private fun labelOf(line: PreviewLine): String = line.label ?: line.labelText?.let { stringResource(it) } ?: labelOf(line.row)
 
 @Composable
 private fun labelOf(row: DataRow): String =

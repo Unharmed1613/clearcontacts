@@ -84,18 +84,21 @@ class SafetyCopies(
     /**
      * Copies all Contacts and deletes the oldest copies, but never [keep] or the last one that is not empty. The copy has been read back and is
      * complete when this returns; if it fails or is cancelled, the older ones are as they were.
+     *
+     * [onRead] gets the Contacts before any of them is written, and once more if they have to be read again: what it got
+     * last is in the copy, as it was then or newer.
      */
-    suspend fun create(reason: Reason, keep: SafetyCopy? = null): Result<SafetyCopy> = withContext(Dispatchers.IO) {
+    suspend fun create(reason: Reason, keep: SafetyCopy? = null, onRead: (List<Contact>) -> Unit = {}): Result<SafetyCopy> = withContext(Dispatchers.IO) {
         turn.withLock {
             try {
                 deleteUnfinished()
                 dir.mkdirs()
                 val unfinished = File(dir, "safety$UNFINISHED")
                 val copy = try {
-                    copyTo(unfinished, reason)
+                    copyTo(unfinished, reason, onRead)
                 } catch (_: ContactsChangedException) {
                     // A sync, perhaps, which is over by now.
-                    copyTo(unfinished, reason)
+                    copyTo(unfinished, reason, onRead)
                 }
                 currentCoroutineContext().ensureActive()
                 // Unlike File.renameTo, this tells if it fails.
@@ -115,9 +118,9 @@ class SafetyCopies(
     }
 
     /** Writes all Contacts to [unfinished] and checks it. The result names the file that it is to become. */
-    private suspend fun copyTo(unfinished: File, reason: Reason): SafetyCopy {
+    private suspend fun copyTo(unfinished: File, reason: Reason, onRead: (List<Contact>) -> Unit): SafetyCopy {
         val createdAt = now().toEpochMilli()
-        val contacts = load()
+        val contacts = load().also(onRead)
         verify(unfinished, write(contacts, unfinished))
         val number = (numbered().firstOrNull()?.first ?: 0) + 1
         return SafetyCopy(File(dir, "$number-$createdAt-$reason-${contacts.size}.vcf"), Instant.ofEpochMilli(createdAt), reason, contacts.size)

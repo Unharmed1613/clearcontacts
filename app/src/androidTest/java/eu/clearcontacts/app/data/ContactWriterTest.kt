@@ -592,6 +592,7 @@ class ContactWriterTest {
             { it.setStarred(1, true) },
             { it.setLinked(listOf(1, 2), true) },
             { it.separate(listOf(1), listOf(2)) },
+            { it.link(listOf(1), listOf(2)) },
             { it.merge(raw, listOf(RowChange.Delete(0)), raw.copy(id = 2)) },
             { it.update(raw, listOf(raw.photoWrite(jpeg))) },
         )

@@ -1,13 +1,14 @@
 package eu.clearcontacts.app.ui.duplicates
 
-import android.app.Application
 import androidx.annotation.StringRes
-import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import eu.clearcontacts.app.ClearContactsApp
+import eu.clearcontacts.app.R
 import eu.clearcontacts.app.core.DataRow
 import eu.clearcontacts.app.core.NameOrder
 import eu.clearcontacts.app.data.PairRead
+import eu.clearcontacts.app.data.WriteResult
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -33,35 +34,53 @@ data class PairState(
     val chosen: Map<String, DataRow> get() = found?.plan?.choices.orEmpty().filter { it.mimeType in takenFromOther }.associate { it.mimeType to it.b }
 }
 
-/** Reads the pair of the Contacts with the Raw contacts [rawA] and [rawB]. */
-class PairViewModel(application: Application, private val rawA: Long, private val rawB: Long) : AndroidViewModel(application) {
-    private val app = application as ClearContactsApp
+/** Shows the pair that [read] gives. */
+class PairViewModel(private val read: suspend () -> PairRead, private val displayOrder: suspend () -> NameOrder) : ViewModel() {
+    constructor(app: ClearContactsApp, rawA: Long, rawB: Long) : this({ app.pairs.read(rawA, rawB) }, { app.settings.displayOrder.first() })
+
     private val mutableState = MutableStateFlow(PairState())
     val state: StateFlow<PairState> = mutableState.asStateFlow()
     private var reading: Job? = null
 
     /** Something was refused because of a change, which the user has not been told yet. */
     private var isRefused = false
+    private var isLeft = false
 
-    /** Nothing was written because one of the two has changed. */
-    fun onConflict() {
-        isRefused = true
-        refresh()
+    /**
+     * Shows why linking or merging has not worked, for which [failure] is the text unless something has changed. The text
+     * is returned if this is not shown any more, so that it has to be told elsewhere.
+     */
+    fun onResult(result: WriteResult, @StringRes failure: Int): Int? {
+        when {
+            result is WriteResult.Done -> Unit
+            isLeft -> return if (result == WriteResult.Conflict) R.string.pair_conflict else failure
+            result == WriteResult.Conflict -> {
+                isRefused = true
+                refresh()
+            }
+            else -> tell(failure)
+        }
+        return null
+    }
+
+    override fun onCleared() {
+        isLeft = true
     }
 
     /** Reads both again. What was chosen only stays if nothing has changed. */
     fun refresh() {
         reading?.cancel()
         reading = viewModelScope.launch {
-            val displayOrder = app.settings.displayOrder.first()
-            val pair = app.pairs.read(rawA, rawB)
+            val displayOrder = displayOrder()
+            val pair = read()
+            // What was read before is still worth showing, but nobody knows whether it has changed.
+            if (pair == PairRead.Failed && state.value.found != null) return@launch tell(R.string.pair_unreadable)
             val wasRefused = isRefused
             isRefused = false
-            mutableState.update { before ->
+            mutableState.update { known ->
+                val before = if (known.problem == R.string.pair_unreadable) known.copy(problem = null) else known
                 when {
                     before.pair == pair -> before.copy(hasChanged = before.hasChanged || wasRefused)
-                    // Still worth showing.
-                    pair == PairRead.Failed && before.found != null -> before.copy(hasChanged = before.hasChanged || wasRefused)
                     else -> PairState(pair, displayOrder, hasChanged = before.found != null)
                 }
             }

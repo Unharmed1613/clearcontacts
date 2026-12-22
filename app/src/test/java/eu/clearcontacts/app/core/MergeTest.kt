@@ -26,7 +26,7 @@ class MergeTest {
         RawContact(nextId++, account, "source", 3, starred, rows.toList(), calls)
 
     /** One that has more than any other in these tests. */
-    private fun full(vararg rows: DataRow) = raw(*rows, *Array(9) { row("vnd.example/filler", 1 to "filler $it") })
+    private fun full(vararg rows: DataRow, calls: CallOptions = CallOptions()) = raw(*rows, *Array(9) { row("vnd.example/filler", 1 to "filler $it") }, calls = calls)
 
     private fun plan(a: RawContact, b: RawContact) = mergePlan(a, b, "49")
     private fun MergePlan.texts(mimeType: String, chosen: Map<String, DataRow> = emptyMap()) = merged(chosen).rows.filter { it.mimeType == mimeType }.map { it.values[1] }
@@ -254,12 +254,57 @@ class MergeTest {
     fun `an own ringtone is kept, or named if there are two`() {
         val plain = full(name("A"))
         val ringing = raw(name("A"), calls = CallOptions("content://ring/1", toVoicemail = true))
-        assertEquals(ringing.calls, plan(plain, ringing).merged(emptyMap()).calls)
+        assertEquals("content://ring/1", plan(plain, ringing).merged(emptyMap()).calls.ringtone)
         assertFalse(plan(plain, ringing).losesRingtone)
 
         val other = plan(plain.copy(calls = CallOptions("content://ring/2")), ringing)
-        assertEquals(CallOptions("content://ring/2", toVoicemail = true), other.merged(emptyMap()).calls)
+        assertEquals(CallOptions("content://ring/2"), other.merged(emptyMap()).calls)
         assertTrue(other.losesRingtone)
+    }
+
+    @Test
+    fun `whether calls go to voicemail stays as it is, and a difference is named`() {
+        for (mine in listOf(true, false)) for (theirs in listOf(true, false)) {
+            val plan = plan(full(name("A"), calls = CallOptions(toVoicemail = mine)), raw(name("A"), calls = CallOptions(toVoicemail = theirs)))
+            assertEquals(mine, plan.merged(emptyMap()).calls.toVoicemail)
+            assertEquals(mine != theirs, plan.losesVoicemail)
+        }
+    }
+
+    @Test
+    fun `what an equal row has in columns nobody knows is named`() {
+        fun lost(keep: DataRow, remove: DataRow) = plan(full(keep), raw(remove)).notTaken(emptyMap()).isNotEmpty()
+        val number = phone("0421 1")
+        fun DataRow.with(column: Int, value: String) = copy(id = nextId++, values = values + (column to value))
+
+        assertTrue(lost(number, number.with(9, "x")))
+        assertTrue("another value", lost(number.with(9, "y"), number.with(9, "x")))
+        assertFalse(lost(number.with(9, "x"), number.with(9, "x")))
+        assertFalse("blank", lost(number, number.with(9, " ")))
+        assertFalse("Android makes that itself", lost(number, number.with(4, "+494211")))
+        assertTrue(lost(name("Anna"), name("Anna").with(13, "x")))
+        assertTrue("a title that the full name lacks", lost(name("Anna").with(2, "Anna"), name("Anna").with(4, "Dr.")))
+        assertTrue(lost(birthday("1985-05-03"), birthday("1985-05-03").with(9, "x")))
+        assertTrue(lost(note("Eins"), note("Eins").with(5, "x")))
+        assertTrue(lost(row(MimeTypes.ADDRESS, 1 to "Weg 1"), row(MimeTypes.ADDRESS, 1 to "Weg 1", 10 to "Deutschland")))
+        assertFalse(lost(row(MimeTypes.ADDRESS, 1 to "Weg 1"), row(MimeTypes.ADDRESS, 1 to "Weg 1", 4 to "Weg 1")))
+        assertFalse("a new row has all of it", lost(phone("0421 2"), number.with(9, "x")))
+    }
+
+    @Test
+    fun `rows without their main value are named, too`() {
+        val odd = listOf(row(MimeTypes.PHONE, 2 to "1", 9 to "x"), row(MimeTypes.EMAIL, 4 to "Anna"), row(MimeTypes.NOTE, 1 to " ", 3 to "x"), row(MimeTypes.NAME, 13 to "x"))
+        assertEquals(odd, plan(full(), raw(*odd.toTypedArray())).notTaken(emptyMap()))
+        assertEquals("the other one has them", emptyList<DataRow>(), plan(full(*odd.map { it.copy(id = nextId++) }.toTypedArray()), raw(*odd.toTypedArray())).notTaken(emptyMap()))
+        val empty = arrayOf(row(MimeTypes.PHONE, 2 to "1"), row(MimeTypes.NAME, 10 to "1", 11 to "0"), row(MimeTypes.NOTE, 1 to ""))
+        assertEquals("nothing in them", emptyList<DataRow>(), plan(full(), raw(*empty)).notTaken(emptyMap()))
+    }
+
+    @Test
+    fun `an empty note is filled instead of having a second one`() {
+        val empty = row(MimeTypes.NOTE, 1 to " ", 5 to "x")
+        val merged = plan(full(empty), raw(note("Eins"), note("Zwei"))).merged(emptyMap()).rows.filter { it.mimeType == MimeTypes.NOTE }
+        assertEquals(listOf(empty.id to mapOf(1 to "Eins\n\nZwei", 5 to "x")), merged.map { it.id to it.values })
     }
 
     @Test
@@ -299,9 +344,12 @@ class MergeTest {
 
     /** Everything a user could miss in [rows], in a form that does not depend on how it is written. */
     private fun values(rows: List<DataRow>): Set<String> = rows.flatMap { row ->
+        // Column 12 has no meaning in any of the kinds.
+        val extra = listOfNotNull(row.values[12]?.takeIf { row.mimeType != "vnd.example/x" }?.let { "${row.mimeType} extra $it" })
         val text = row.values[1].orEmpty().trim()
         val label = if (row.values[2] == "0") listOfNotNull(row.values[3]?.let { "label $it" }) else emptyList()
-        when (row.mimeType) {
+        extra + if (text.isEmpty() && row.mimeType in listOf(MimeTypes.PHONE, MimeTypes.EMAIL, MimeTypes.WEBSITE, MimeTypes.EVENT)) label
+        else when (row.mimeType) {
             MimeTypes.PHONE -> listOf("phone ${phoneKey(text, "49")}") + label
             MimeTypes.EMAIL -> listOf("email ${text.lowercase()}")
             MimeTypes.WEBSITE -> listOf("web ${text.removePrefix("https://")}")
@@ -309,9 +357,9 @@ class MergeTest {
                 note.fields.map { "field $it" } + note.text.split("\n\n").map { it.trim() }.filter { it.isNotEmpty() }.map { "text $it" }
             }
             MimeTypes.EVENT -> listOf("birthday ${parseBirthday(text)}")
-            MimeTypes.PHOTO -> listOf("photo ${row.blob!!.toList()}")
-            MimeTypes.NAME -> listOf("name ${text.replace("  ", " ")}") + listOfNotNull(row.values[7]?.let { "phonetic $it" })
-            MimeTypes.ORGANIZATION -> listOf("company $text", "job ${row.values[4]}").filter { !it.endsWith(" null") }
+            MimeTypes.PHOTO -> listOfNotNull(row.blob?.let { "photo ${it.toList()}" })
+            MimeTypes.NAME -> listOf("name ${text.replace("  ", " ")}").filter { text.isNotEmpty() } + listOfNotNull(row.values[7]?.let { "phonetic $it" })
+            MimeTypes.ORGANIZATION -> listOf("company $text", "job ${row.values[4]}").filter { !it.endsWith(" null") && it != "company " }
             else -> listOf("${row.mimeType} ${row.values} ${row.blob?.toList()}")
         }
     }.toSet()
@@ -342,7 +390,15 @@ class MergeTest {
             *some(2) { row("vnd.example/x", 1 to pick("1", "2"), blob = ByteArray(1) { random.nextInt(3).toByte() }) }.toTypedArray(),
             *some(3) { row(MimeTypes.GROUP, 1 to pick("4", "7", "9")) }.toTypedArray(),
             starred = random.nextBoolean(),
-        )
+        ).let { raw ->
+            raw.copy(rows = raw.rows.map { row ->
+                when (random.nextInt(8)) {
+                    0 -> row.copy(values = row.values + (12 to pick("x", "y")))
+                    1 -> if (row.mimeType == MimeTypes.PHOTO) row else row.copy(values = row.values - 1 + (12 to pick("x", "y")))
+                    else -> row
+                }
+            })
+        }
 
         repeat(3_000) { round ->
             val (a, b) = contact() to contact()
@@ -357,7 +413,8 @@ class MergeTest {
             assertEquals("round $round", a.starred || b.starred, merged.starred)
             val marked = merged.rows.filter { it.isSuperPrimary }
             assertEquals("round $round: one default", marked.distinctBy { it.mimeType }.size, marked.size)
-            assertEquals("round $round: a default survives", (a.rows + b.rows).filter { it.isSuperPrimary }.map { it.mimeType }.toSet(), marked.map { it.mimeType }.toSet())
+            // The mark of a row without a value goes with that.
+            assertEquals("round $round: a default survives", (plan.keep.rows + plan.remove.rows.filter { 1 in it.values }).filter { it.isSuperPrimary }.map { it.mimeType }.toSet(), marked.map { it.mimeType }.toSet())
             // Merging the result again with the removed one adds nothing.
             val again = mergePlan(merged.copy(rows = merged.rows.mapIndexed { index, row -> row.copy(id = 100_000L + index) }), plan.remove.copy(id = 99_999), "49")
             if (again.keep.id == merged.id) assertEquals("round $round: twice", emptyList<RowChange>(), again.changes.filter { it is RowChange.Insert && it.row.mimeType != MimeTypes.NOTE })

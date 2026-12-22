@@ -54,16 +54,38 @@ class PendingDelete(
      */
     val failures: SharedFlow<WriteResult> = mutableFailures.asSharedFlow()
 
-    /** Hides [rawIds] and deletes them after [delayMs]. An earlier request is carried out now. */
-    fun request(rawIds: List<Long>, delayMs: Long = this.delayMs) {
+    /** Raw contacts that are being changed in a way after which they are not what the user wanted to delete. */
+    private val protected = MutableStateFlow<Set<Long>>(emptySet())
+
+    /**
+     * Hides [rawIds] and deletes them after [delayMs]. An earlier request is carried out now. False if nothing of this
+     * happens, because one of them is protected; see [protect].
+     */
+    fun request(rawIds: List<Long>, delayMs: Long = this.delayMs): Boolean {
         // A second tap must not carry out the first one early.
         val request = Request(rawIds.toSet() - hidden.value)
-        if (request.rawIds.isEmpty()) return
+        if (request.rawIds.isEmpty()) return true
         mutableHidden.update { it + request.rawIds }
+        // Only now: whoever protects them looks at the hidden ones after that, so one of the two always sees the other.
+        if (protected.value.any { it in request.rawIds }) {
+            mutableHidden.update { it - request.rawIds }
+            return false
+        }
         pending.getAndUpdate { request }?.let(::carryOut)
         scope.launch {
             withTimeoutOrNull(delayMs) { pending.first { it !== request } }
             if (pending.compareAndSet(request, null)) carryOut(request)
+        }
+        return true
+    }
+
+    /** Runs [block], during which nobody can ask for deleting one of [rawIds]. Those already asked for are [hidden]. */
+    suspend fun <T> protect(rawIds: Set<Long>, block: suspend () -> T): T {
+        protected.update { it + rawIds }
+        try {
+            return block()
+        } finally {
+            protected.update { it - rawIds }
         }
     }
 

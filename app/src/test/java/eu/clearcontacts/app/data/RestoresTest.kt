@@ -22,11 +22,11 @@ class RestoresTest {
     private var beforeCopy: suspend () -> Unit = {}
     private var settle: suspend () -> Unit = {}
     private val bulk = BulkActions(
-        makeCopy = { _, _ ->
+        makeCopy = { _, _, _ ->
             beforeCopy()
             Result.success(phone.copy)
         },
-        create = phone::create, takesNew = { true }, phone = phone, mergeInto = { _, _, _ -> error("not used") }, onProblem = { _, _ -> },
+        create = phone::create, takesNew = { true }, phone = phone, merging = NoMerging, onProblem = { _, _ -> },
     )
     private val restores = Restores(scope, phone, bulk, settle = { settle() }, onProblem = { _, _ -> })
 

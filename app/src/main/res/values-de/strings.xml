@@ -361,7 +361,7 @@
     <string name="pair_dismiss">Kein Duplikat</string>
     <string name="pair_dismissed">Das Paar wird nicht mehr vorgeschlagen</string>
     <string name="pair_back">Das Paar wird wieder vorgeschlagen</string>
-    <string name="pair_gone">Das sind nicht mehr zwei Kontakte.</string>
+    <string name="pair_gone">Einer der beiden Kontakte wurde gelöscht oder ausgeblendet, oder sie sind schon verknüpft.</string>
     <string name="pair_changed">Einer der Kontakte wurde inzwischen geändert. Es wurde nichts geschrieben. So sind sie jetzt.</string>
     <string name="linked">Kontakte verknüpft</string>
     <string name="link_failed">Die Kontakte ließen sich nicht verknüpfen.</string>
@@ -397,4 +397,16 @@
     <string name="merge_other_running">Es läuft noch eine andere Änderung an vielen Kontakten. Es wurde nichts zusammengeführt.</string>
     <string name="merge_too_large">Zusammen haben die beiden zu viele Daten. Es wurde nichts geändert, du kannst sie aber verknüpfen.</string>
     <string name="merge_failed">Zusammenführen hat nicht geklappt. Es wurde nichts geändert.</string>
+    <string name="pair_conflict">Es wurde nichts geändert: Einer der Kontakte wurde inzwischen woanders geändert.</string>
+    <string name="pair_unreadable">Die Kontakte lassen sich gerade nicht lesen. Es wurde nichts geschrieben. Bitte versuche es später noch einmal.</string>
+    <string name="delete_merging">Nicht gelöscht: Dieser Kontakt wird gerade zusammengeführt.</string>
+    <string name="company_task">Stellenbeschreibung</string>
+    <string name="company_symbol">Firmenkürzel</string>
+    <string name="company_phonetic">Firma, Aussprache</string>
+    <string name="company_office">Büro</string>
+    <string name="merge_other_text">Weitere Angabe: %1$s</string>
+    <string name="merge_voicemail">Anrufe direkt an die Mailbox</string>
+    <string name="merge_voicemail_on">an bei dem Kontakt, der gelöscht wird</string>
+    <string name="merge_voicemail_off">aus bei dem Kontakt, der gelöscht wird</string>
+    <string name="merge_calls_not_in_copy">Diese Einstellungen für Anrufe stehen auch nicht in der Sicherung.</string>
 </resources>

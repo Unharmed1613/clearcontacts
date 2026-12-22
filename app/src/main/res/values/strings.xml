@@ -362,7 +362,7 @@
     <string name="pair_dismiss">Not a duplicate</string>
     <string name="pair_dismissed">The pair is no longer suggested</string>
     <string name="pair_back">The pair is suggested again</string>
-    <string name="pair_gone">These are no longer two contacts.</string>
+    <string name="pair_gone">One of the two contacts was deleted or hidden, or they are already linked.</string>
     <string name="pair_changed">One of the contacts has been changed in the meantime. Nothing was written. This is how they are now.</string>
     <string name="linked">Contacts linked</string>
     <string name="link_failed">The contacts could not be linked.</string>
@@ -398,4 +398,16 @@
     <string name="merge_other_running">Another change of many contacts is still running. Nothing was merged.</string>
     <string name="merge_too_large">Together the two hold too much data. Nothing was changed, but you can link them.</string>
     <string name="merge_failed">Merging did not work. Nothing was changed.</string>
+    <string name="pair_conflict">Nothing was changed: one of the contacts has been changed in the meantime.</string>
+    <string name="pair_unreadable">The contacts cannot be read right now. Nothing was written. Please try again later.</string>
+    <string name="delete_merging">Not deleted: this contact is being merged right now.</string>
+    <string name="company_task">Job description</string>
+    <string name="company_symbol">Company symbol</string>
+    <string name="company_phonetic">Company, pronunciation</string>
+    <string name="company_office">Office</string>
+    <string name="merge_other_text">Another detail: %1$s</string>
+    <string name="merge_voicemail">Calls straight to voicemail</string>
+    <string name="merge_voicemail_on">on for the contact that is deleted</string>
+    <string name="merge_voicemail_off">off for the contact that is deleted</string>
+    <string name="merge_calls_not_in_copy">These settings for calls are not in the safety copy either.</string>
 </resources>

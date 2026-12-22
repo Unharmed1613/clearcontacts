@@ -10,6 +10,7 @@ import eu.clearcontacts.app.core.RawContact
 import eu.clearcontacts.app.core.mergePlan
 import eu.clearcontacts.app.data.BulkChangeRunningException
 import eu.clearcontacts.app.data.NoSafetyCopyException
+import eu.clearcontacts.app.data.UnreadablePairException
 import eu.clearcontacts.app.data.WriteResult
 import java.io.IOException
 import org.junit.Assert.assertEquals
@@ -53,6 +54,29 @@ class DuplicatesLogicTest {
     }
 
     @Test
+    fun `details of a company are shown as what they are`() {
+        val company = row(MimeTypes.ORGANIZATION, 1 to "Firma", 4 to "Chefin")
+        val more = row(MimeTypes.ORGANIZATION, 1 to "Firma", 6 to "Leitet alles", 9 to "Raum 7")
+        val office = row(MimeTypes.ORGANIZATION, 7 to "FRM", 8 to "Fürma")
+        val filled = mergePreview(mergePlan(raw(company, row(MimeTypes.PHONE, 1 to "1"), row(MimeTypes.PHONE, 1 to "2")), raw(more, office), "49"), emptyMap())
+
+        fun texts(isNew: Boolean) = filled.lines.filter { it.isNew == isNew && it.row.mimeType == MimeTypes.ORGANIZATION }.map { it.labelText to it.value }
+        assertEquals(listOf(null to "Firma\nChefin"), texts(isNew = false))
+        assertEquals(
+            listOf(R.string.company_task to "Leitet alles", R.string.company_office to "Raum 7", R.string.company_symbol to "FRM", R.string.company_phonetic to "Fürma"),
+            texts(isNew = true),
+        )
+        assertEquals("not an entry of another app", 0, filled.newOther)
+    }
+
+    @Test
+    fun `what a lost row holds beside its text is shown`() {
+        assertEquals(listOf("x"), otherTexts(row(MimeTypes.PHONE, 1 to "0421 1", 2 to "2", 4 to "+494211", 9 to "x")))
+        assertEquals(listOf("Dr."), otherTexts(row(MimeTypes.NAME, 1 to "Anna Muster", 2 to "Anna", 3 to "Muster", 4 to "Dr.", 10 to "1")))
+        assertEquals(emptyList<String>(), otherTexts(row(MimeTypes.ORGANIZATION, 1 to "Firma", 4 to "Chefin")))
+    }
+
+    @Test
     fun `a name shows its phonetic parts and a label only if it is the user's own`() {
         assertEquals("Anna Muster\nÄnna", nameText(row(MimeTypes.NAME, 1 to "Anna Muster", 7 to "Änna")))
         assertEquals("Boot", ownLabel(row(MimeTypes.PHONE, 1 to "1", 2 to "0", 3 to "Boot")))
@@ -64,6 +88,7 @@ class DuplicatesLogicTest {
         fun failed(cause: Exception) = mergeProblem(WriteResult.Failed(cause))
         assertEquals(R.string.merge_no_copy, failed(NoSafetyCopyException(IOException())))
         assertEquals(R.string.merge_other_running, failed(BulkChangeRunningException()))
+        assertEquals(R.string.pair_unreadable, failed(UnreadablePairException()))
         assertEquals(R.string.merge_too_large, failed(TransactionTooLargeException()))
         assertEquals(R.string.save_no_access, failed(SecurityException()))
         assertEquals(R.string.merge_failed, failed(IOException()))

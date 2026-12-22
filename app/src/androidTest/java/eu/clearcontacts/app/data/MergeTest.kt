@@ -6,6 +6,7 @@ import android.content.ContentValues
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.os.TransactionTooLargeException
+import android.provider.ContactsContract.AggregationExceptions
 import android.provider.ContactsContract.Data
 import android.provider.ContactsContract.RawContacts
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -48,8 +49,9 @@ class MergeTest {
     private val dir = File(app.cacheDir, "merge-test")
     private val copies = SafetyCopies(dir, app.reader)
     private val phone = Restoring(copies, app.reader, app.writer, app.accounts, PhotoOrigins(File(dir, "origins"))) { "49" }
-    private val bulk = BulkActions(copies, app.writer, app.accounts, phone)
-    private val pairs = Pairs(app.reader::loadByRaw, app.reader::forMerging, app.accounts::all, { emptySet() }, { "49" })
+    private val pairs = Pairs(app.reader::loadByRaw, app.reader::forMerging, app.accounts::all, { app.pendingDelete.hidden.value }, { "49" })
+    private val merging = Merging(pairs, app.writer, app.pendingDelete)
+    private val bulk = BulkActions(copies, app.writer, app.accounts, phone, merging)
 
     @Before
     fun clean() {
@@ -115,6 +117,7 @@ class MergeTest {
             val before = listOf(raw(ids.first), raw(ids.second))
 
             assertEquals(WriteResult.Conflict, bulk.merge(plan, emptyMap(), CleanupSession()))
+            assertEquals("also at the very last moment", WriteResult.Conflict, app.writer.merge(plan.keep, plan.changes, plan.remove))
 
             assertEquals(before, listOf(raw(ids.first), raw(ids.second)))
         }
@@ -145,12 +148,52 @@ class MergeTest {
     }
 
     @Test
+    fun whoIsNewerThanTheCopyGetsIntoANewOne() = runBlocking {
+        val session = CleanupSession()
+        val (first, second) = createPair(number("0421 100009"), note("Zwei"), photo(Color.RED), DataRow(0, MimeTypes.EMAIL, mapOf(1 to "zz@example.org", 2 to "1")))
+        assertTrue(bulk.merge(read(first to second).plan!!, emptyMap(), session) is WriteResult.Done)
+        val third = TestContacts.createRaw("ZZ Test Clara", number("0421 100001"))
+        assertTrue(app.writer.separate(listOf(first), listOf(third)) is WriteResult.Done)
+
+        // The third is newer than the copy.
+        assertTrue(bulk.merge(read(first to third).plan!!, emptyMap(), session) is WriteResult.Done)
+        assertEquals(2, copies.list().size)
+    }
+
+    @Test
+    fun anOwnMergeIsCoveredByTheCopyBefore() = runBlocking {
+        val session = CleanupSession()
+        val ids = createPair(number("0421 100009"), note("Zwei"), DataRow(0, MimeTypes.EMAIL, mapOf(1 to "zz@example.org", 2 to "1")))
+        val third = TestContacts.createRaw("ZZ Test Clara", number("0421 100001"))
+        assertTrue(app.writer.separate(ids.toList(), listOf(third)) is WriteResult.Done)
+
+        assertTrue(bulk.merge(read(ids).plan!!, emptyMap(), session) is WriteResult.Done)
+        assertTrue(bulk.merge(read(ids.first to third).plan!!, emptyMap(), session) is WriteResult.Done)
+
+        assertEquals("Android has only added what isResult expects", 1, copies.list().size)
+    }
+
+    @Test
+    fun linkingLeavesTheLinksOfEachContactLoose() = runBlocking {
+        val ids = listOf("Eins", "Eins", "Zwei").mapIndexed { index, name -> TestContacts.createRaw("ZZ Test Lose $name", number("0421 50000$index")) }
+        assertEquals("linked by Android", ids.take(2).toSet(), contactOf(ids[0]))
+
+        assertTrue(app.writer.link(ids.take(2), ids.drop(2)) is WriteResult.Done)
+
+        assertEquals(ids.toSet(), contactOf(ids[0]))
+        val marks = app.contentResolver.query(
+            AggregationExceptions.CONTENT_URI, arrayOf(AggregationExceptions.RAW_CONTACT_ID1, AggregationExceptions.RAW_CONTACT_ID2), null, null, null,
+        )!!.use { cursor -> generateSequence { if (cursor.moveToNext()) setOf(cursor.getLong(0), cursor.getLong(1)) else null }.toList() }
+        assertTrue("no mark between the first two", ids.take(2).toSet() !in marks)
+    }
+
+    @Test
     fun noMergeWithoutSafetyCopy() = runBlocking {
         val ids = createPair(number("0421 100009"))
         val plan = read(ids).plan!!
         val failing = SafetyCopies(dir, load = { throw IOException("cannot be read") }, withThumbnails = { it }, fullPhoto = { null })
 
-        val result = BulkActions(failing, app.writer, app.accounts, phone).merge(plan, emptyMap(), CleanupSession())
+        val result = BulkActions(failing, app.writer, app.accounts, phone, merging).merge(plan, emptyMap(), CleanupSession())
 
         assertTrue("$result", result is WriteResult.Failed && result.cause is NoSafetyCopyException)
         assertEquals(listOf(plan.keep.version, plan.remove.version), listOf(raw(ids.first).version, raw(ids.second).version))
@@ -206,7 +249,7 @@ class MergeTest {
         assertTrue(bulk.merge(read(ids).plan!!, emptyMap(), CleanupSession()) is WriteResult.Done)
 
         val calls = app.reader.forMerging(raw(ids.first))!!.calls
-        assertEquals("content://settings/system/ringtone" to true, calls.ringtone to calls.toVoicemail)
+        assertEquals("the setting for voicemail stays", "content://settings/system/ringtone" to false, calls.ringtone to calls.toVoicemail)
     }
 
     @Test

@@ -86,7 +86,7 @@ class UndoHost(application: Application) : AndroidViewModel(application) {
 
     /** Deletes the Raw contacts [rawIds] unless the user takes it back, which is offered for exactly as long as it is possible. */
     fun delete(rawIds: List<Long>) {
-        pendingDelete.request(rawIds, timeToReact(pendingDelete.delayMs))
+        if (!pendingDelete.request(rawIds, timeToReact(pendingDelete.delayMs))) return tell(R.string.delete_merging, isLong = true)
         val offer = Message(R.string.deleting, SnackbarDuration.Indefinite) {
             // Says nothing if the deletion was faster. What has waited so long is more important than this.
             if (pendingDelete.undo()) messages.update { it.copy(latest = it.latest ?: Message(R.string.contact_kept)) }

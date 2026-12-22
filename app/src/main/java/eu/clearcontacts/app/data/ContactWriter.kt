@@ -117,7 +117,7 @@ class ContactWriter(private val resolver: ContentResolver, private val accounts:
 
     /**
      * Applies [changes] to [keep] and deletes [remove], a Raw contact of the same Account, if both still are as they were
-     * read. [keep] also becomes a Favorite if [remove] is one, and takes over what applies to its calls. For the rest see [update].
+     * read. [keep] also becomes a Favorite if [remove] is one, and takes over its ringtone if it has none; see [mergedCalls]. For the rest see [update].
      */
     suspend fun merge(keep: RawContact, changes: List<RowChange>, remove: RawContact): WriteResult = write {
         require(keep.id != remove.id && keep.account == remove.account) { "Only two contacts of one account can be merged" }
@@ -125,7 +125,6 @@ class ContactWriter(private val resolver: ContentResolver, private val accounts:
         val options = ContentValues().apply {
             if (remove.starred && !keep.starred) put(RawContacts.STARRED, 1)
             if (calls.ringtone != keep.calls.ringtone) put(RawContacts.CUSTOM_RINGTONE, calls.ringtone)
-            if (calls.toVoicemail != keep.calls.toVoicemail) put(RawContacts.SEND_TO_VOICEMAIL, 1)
         }
         try {
             applyChanges(keep, changes, options, remove)
@@ -176,10 +175,15 @@ class ContactWriter(private val resolver: ContentResolver, private val accounts:
         applyIfExisting(ids.map(::assertExists) + pairs, ids.first())
     }
 
+    /** Links each of the Raw contacts [rawIds] to each of [others]. What Android has linked by itself among [rawIds] or [others] stays as loose as it is. */
+    suspend fun link(rawIds: List<Long>, others: List<Long>): WriteResult = markAcross(AggregationExceptions.TYPE_KEEP_TOGETHER, rawIds, others)
+
     /** Separates each of the Raw contacts [rawIds] from each of [others] for good. The Links among [rawIds] and among [others] stay. */
-    suspend fun separate(rawIds: List<Long>, others: List<Long>): WriteResult = write {
-        require(rawIds.isNotEmpty() && others.isNotEmpty() && rawIds.none { it in others }) { "Nothing to separate" }
-        val pairs = rawIds.flatMap { first -> others.map { second -> mark(AggregationExceptions.TYPE_KEEP_SEPARATE, first, second) } }
+    suspend fun separate(rawIds: List<Long>, others: List<Long>): WriteResult = markAcross(AggregationExceptions.TYPE_KEEP_SEPARATE, rawIds, others)
+
+    private suspend fun markAcross(type: Int, rawIds: List<Long>, others: List<Long>): WriteResult = write {
+        require(rawIds.isNotEmpty() && others.isNotEmpty() && rawIds.none { it in others }) { "Two contacts are needed" }
+        val pairs = rawIds.flatMap { first -> others.map { second -> mark(type, first, second) } }
         applyIfExisting((rawIds + others).map(::assertExists) + pairs, rawIds.first())
     }
 

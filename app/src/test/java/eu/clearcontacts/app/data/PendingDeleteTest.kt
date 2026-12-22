@@ -38,6 +38,21 @@ class PendingDeleteTest {
     }
 
     @Test
+    fun `who is protected cannot be deleted, not even later`() = runTest {
+        val pending = pendingDelete()
+
+        pending.protect(setOf(1)) {
+            assertFalse(pending.request(listOf(1, 2)))
+            assertTrue("the others can", pending.request(listOf(3)))
+        }
+        advanceTimeBy(60_000)
+
+        assertEquals(listOf(listOf(3L)), deleted)
+        assertEquals(emptySet<Long>(), pending.hidden.value)
+        assertTrue(pending.request(listOf(1)))
+    }
+
+    @Test
     fun `undo deletes nothing`() = runTest {
         val pending = pendingDelete()
         pending.request(listOf(1))

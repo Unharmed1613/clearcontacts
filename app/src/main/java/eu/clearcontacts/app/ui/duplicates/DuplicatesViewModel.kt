@@ -1,11 +1,15 @@
 package eu.clearcontacts.app.ui.duplicates
 
-import android.app.Application
-import androidx.lifecycle.AndroidViewModel
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
 import eu.clearcontacts.app.ClearContactsApp
 import eu.clearcontacts.app.core.DataRow
 import eu.clearcontacts.app.core.DuplicatePair
+import eu.clearcontacts.app.core.MergePlan
 import eu.clearcontacts.app.core.NameOrder
 import eu.clearcontacts.app.core.commonValues
 import eu.clearcontacts.app.core.dismissalKeys
@@ -16,7 +20,10 @@ import eu.clearcontacts.app.data.ContactsState
 import eu.clearcontacts.app.data.PairRead
 import eu.clearcontacts.app.data.WriteResult
 import eu.clearcontacts.app.data.deviceCountryCode
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -36,12 +43,78 @@ sealed interface DuplicatesState {
 }
 
 /** One visit of the Duplicates, with the view of a single pair. Its Safety copy lasts as long as this. */
-class DuplicatesViewModel(application: Application) : AndroidViewModel(application) {
-    private val app = application as ClearContactsApp
+class DuplicatesViewModel(
+    found: Flow<DuplicatesState>,
+    /** Outlives the visit: how it went has to be told even if that is over by then. */
+    private val scope: CoroutineScope,
+    private val doLink: suspend (PairRead.Found) -> WriteResult,
+    private val doMerge: suspend (MergePlan, chosen: Map<String, DataRow>, CleanupSession) -> WriteResult,
+    private val restorePairs: suspend (Set<String>) -> Unit,
+) : ViewModel() {
+    constructor(app: ClearContactsApp) : this(
+        found = duplicates(app),
+        scope = app.scope,
+        doLink = { pair -> app.writer.link(pair.a.raws.map { it.id }, pair.b.raws.map { it.id }) },
+        doMerge = app.bulkActions::merge,
+        restorePairs = app.settings::restorePairs,
+    )
+
     private val session = CleanupSession()
 
+    val state: StateFlow<DuplicatesState> = found.stateIn(viewModelScope, SharingStarted.Lazily, DuplicatesState.Searching)
+
+    private val mutableIsBusy = MutableStateFlow(false)
+
+    /** Two Contacts are being linked or merged. */
+    val isBusy: StateFlow<Boolean> = mutableIsBusy.asStateFlow()
+
+    /** Links [pair]; [onDone] gets the result. */
+    fun link(pair: PairRead.Found, onDone: (WriteResult) -> Unit) = work(pair, onDone) { doLink(pair) }
+
+    /** Merges [pair] as its plan says, with what was [chosen]. If it is not as the user has seen it any more, that is a conflict. */
+    fun merge(pair: PairRead.Found, chosen: Map<String, DataRow>, onDone: (WriteResult) -> Unit) = work(pair, onDone) {
+        pair.plan?.let { doMerge(it, chosen, session) } ?: WriteResult.Conflict
+    }
+
+    /** Suggests all pairs again that the user has dismissed. */
+    fun bringBack(keys: Set<String>) {
+        scope.launch { restorePairs(keys) }
+    }
+
+    /** The Raw contacts of the pair that was linked or merged last, until the user opens one again. */
+    private var settled = emptySet<Long>()
+
+    /** The user looks at another pair, or at the same one again. */
+    fun onOpen() {
+        settled = emptySet()
+    }
+
+    /** Whether the user has just linked or merged this very pair, and has been told. */
+    fun hasSettled(rawA: Long, rawB: Long): Boolean = rawA in settled && rawB in settled
+
+    private fun work(pair: PairRead.Found, onDone: (WriteResult) -> Unit, change: suspend () -> WriteResult) {
+        // A second tap must not write again.
+        if (!mutableIsBusy.compareAndSet(expect = false, update = true)) return
+        scope.launch(Dispatchers.Main.immediate) {
+            val result = try {
+                change()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                WriteResult.Failed(e)
+            } finally {
+                mutableIsBusy.value = false
+            }
+            if (result is WriteResult.Done) settled = (pair.a.raws + pair.b.raws).map { it.id }.toSet()
+            onDone(result)
+        }
+    }
+}
+
+/** What to suggest, whenever something about it changes. */
+private fun duplicates(app: ClearContactsApp): Flow<DuplicatesState> {
     // Finding all of them takes longer than leaving some out, and only depends on the Contacts.
-    private val all = combine(app.contacts.distinctUntilChanged(), app.settings.hiddenAccounts.distinctUntilChanged()) { state, hidden ->
+    val all = combine(app.contacts.distinctUntilChanged(), app.settings.hiddenAccounts.distinctUntilChanged()) { state, hidden ->
         when (state) {
             ContactsState.Loading -> DuplicatesState.Searching
             ContactsState.NoPermission -> DuplicatesState.NoPermission
@@ -52,62 +125,21 @@ class DuplicatesViewModel(application: Application) : AndroidViewModel(applicati
             }
         }
     }
-
-    val state: StateFlow<DuplicatesState> =
-        combine(all, app.settings.dismissedPairs, app.settings.displayOrder.distinctUntilChanged()) { found, dismissed, displayOrder ->
-            if (found !is DuplicatesState.Found) return@combine found
-            val (hidden, pairs) = found.pairs.partition { pair -> dismissalKeys(pair.a, pair.b).any { it in dismissed } }
-            found.copy(
-                pairs = pairs,
-                dismissed = hidden.flatMap { dismissalKeys(it.a, it.b) }.toSet(),
-                dismissedCount = hidden.size,
-                displayOrder = displayOrder,
-            )
-        }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Lazily, DuplicatesState.Searching)
-
-    private val mutableIsBusy = MutableStateFlow(false)
-
-    /** Two Contacts are being linked or merged. */
-    val isBusy: StateFlow<Boolean> = mutableIsBusy.asStateFlow()
-
-    /** Links all parts of [pair]; [onDone] gets the result. */
-    fun link(pair: PairRead.Found, onDone: (WriteResult) -> Unit) = work(pair, onDone) {
-        app.writer.setLinked((pair.a.raws + pair.b.raws).map { it.id }, linked = true)
-    }
-
-    /** Merges [pair] as its plan says, with what was [chosen]. If it is not as the user has seen it any more, that is a conflict. */
-    fun merge(pair: PairRead.Found, chosen: Map<String, DataRow>, onDone: (WriteResult) -> Unit) = work(pair, onDone) {
-        val plan = pair.plan ?: return@work WriteResult.Conflict
-        // The versions tell of every change to the two themselves, but not of a Link with a third.
-        if (app.pairs.read(plan.keep.id, plan.remove.id).isLike(pair)) app.bulkActions.merge(plan, chosen, session) else WriteResult.Conflict
-    }
-
-    /** Suggests all pairs again that the user has dismissed. */
-    fun bringBack(keys: Set<String>) {
-        viewModelScope.launch { app.settings.restorePairs(keys) }
-    }
-
-    /** The Raw contacts of what was linked or merged during this visit. */
-    private val settled = mutableSetOf<Long>()
-
-    /** Whether the Contact with the Raw contact [rawId] is not what it was because of what the user did here. */
-    fun hasSettled(rawId: Long): Boolean = rawId in settled
-
-    private fun work(pair: PairRead.Found, onDone: (WriteResult) -> Unit, change: suspend () -> WriteResult) {
-        // A second tap must not write again.
-        if (!mutableIsBusy.compareAndSet(expect = false, update = true)) return
-        // Not in the scope of the visit: how it went has to be told even if that is over by then.
-        app.scope.launch(Dispatchers.Main.immediate) {
-            val result = try {
-                change()
-            } finally {
-                mutableIsBusy.value = false
-            }
-            if (result is WriteResult.Done) settled += (pair.a.raws + pair.b.raws).map { it.id }
-            onDone(result)
-        }
-    }
+    return combine(all, app.settings.dismissedPairs, app.settings.displayOrder.distinctUntilChanged()) { found, dismissed, displayOrder ->
+        if (found !is DuplicatesState.Found) return@combine found
+        val (hidden, pairs) = found.pairs.partition { pair -> dismissalKeys(pair.a, pair.b).any { it in dismissed } }
+        found.copy(
+            pairs = pairs,
+            dismissed = hidden.flatMap { dismissalKeys(it.a, it.b) }.toSet(),
+            dismissedCount = hidden.size,
+            displayOrder = displayOrder,
+        )
+    }.flowOn(Dispatchers.Default)
 }
 
-/** Whether both would be merged in the same way; the order in which they were read does not count. */
-private fun PairRead.isLike(other: PairRead.Found) = this is PairRead.Found && plan == other.plan
+/** The visit that belongs to [owner], the entry of the list in the back stack. */
+@Composable
+fun duplicatesViewModel(owner: ViewModelStoreOwner): DuplicatesViewModel {
+    val app = LocalContext.current.applicationContext as ClearContactsApp
+    return viewModel(owner) { DuplicatesViewModel(app) }
+}

@@ -3,7 +3,9 @@ package eu.clearcontacts.app.data
 import android.content.OperationApplicationException
 import android.os.TransactionTooLargeException
 import eu.clearcontacts.app.core.AccountRef
+import eu.clearcontacts.app.core.CallOptions
 import eu.clearcontacts.app.core.Card
+import eu.clearcontacts.app.core.Contact
 import eu.clearcontacts.app.core.DataRow
 import eu.clearcontacts.app.core.Difference
 import eu.clearcontacts.app.core.MergePlan
@@ -77,9 +79,40 @@ class ComparisonFailedException(cause: Exception) : IOException("The safety copy
 /** Nothing was merged, because the Safety copy could not be made. */
 class NoSafetyCopyException(cause: Throwable) : IOException("The safety copy cannot be made", cause)
 
-/** One round of merging, from opening the screen with the Duplicates until it is left. It has one Safety copy, made before the first merge. */
+/**
+ * One round of merging, from opening the screen with the Duplicates until it is left. It has one Safety copy, made before
+ * the first merge, and further ones only if somebody else changes the contacts in the meantime.
+ */
 class CleanupSession {
-    internal var copy: SafetyCopy? = null
+    /** The first one, with the state from the beginning. */
+    private var first: SafetyCopy? = null
+    private var latest: SafetyCopy? = null
+
+    /** What the latest copy holds, and what became of that by merging. */
+    private val covered = mutableMapOf<Long, RawContact>()
+
+    /** What must not be deleted for a new copy. */
+    internal val keep: SafetyCopy? get() = first?.takeIf { it.file.exists() }
+
+    /** Whether each of [raws], as it was read, could be brought back from the copy. */
+    internal fun covers(vararg raws: RawContact) = latest?.file?.exists() == true && raws.all { covered[it.id] == it.asCopied() }
+
+    /** [copy] was made of [contacts], which were read before it was written. */
+    internal fun onCopied(copy: SafetyCopy, contacts: List<Contact>) {
+        if (keep == null) first = copy
+        latest = copy
+        covered.clear()
+        contacts.flatMap { it.raws }.associateByTo(covered, { it.id }) { it.asCopied() }
+    }
+
+    /** [plan] was carried out. [after], read later, only counts as covered if nobody else can have changed it by then. */
+    internal fun onMerged(plan: MergePlan, chosen: Map<String, DataRow>, after: RawContact?) {
+        covered -= setOf(plan.keep.id, plan.remove.id)
+        if (after != null && plan.isResult(chosen, after)) covered[after.id] = after.asCopied()
+    }
+
+    /** What can be compared: blobs are not read for all, and a change of theirs raises the version. The copy has no options for calls. */
+    private fun RawContact.asCopied() = copy(sourceId = null, rows = rows.map { it.copy(blob = null) }, calls = CallOptions())
 }
 
 /** The reason of a [Failure]: the Account that a Contact belongs in is not on this phone any more. */
@@ -96,19 +129,19 @@ private const val MAX_TITLE = 200
  * [makeCopy] keeps the copy that is given to it, [takesNew] tells whether an Account accepts new Contacts right now.
  */
 class BulkActions(
-    private val makeCopy: suspend (Reason, keep: SafetyCopy?) -> Result<SafetyCopy>,
+    private val makeCopy: suspend (Reason, keep: SafetyCopy?, onRead: (List<Contact>) -> Unit) -> Result<SafetyCopy>,
     private val create: suspend (AccountRef, List<DataRow>, starred: Boolean) -> WriteResult,
     private val takesNew: suspend (AccountRef) -> Boolean,
     private val phone: RestoreAccess,
-    private val mergeInto: suspend (keep: RawContact, List<RowChange>, remove: RawContact) -> WriteResult,
+    private val merging: MergeAccess,
     private val onProblem: (String, Exception) -> Unit = ::logProblem,
 ) {
-    constructor(copies: SafetyCopies, writer: ContactWriter, accounts: Accounts, phone: RestoreAccess) : this(
+    constructor(copies: SafetyCopies, writer: ContactWriter, accounts: Accounts, phone: RestoreAccess, merging: MergeAccess) : this(
         makeCopy = copies::create,
         create = writer::create,
         takesNew = { account -> accounts.all().any { it.ref == account && it.acceptsNew } },
         phone = phone,
-        mergeInto = writer::merge,
+        merging = merging,
     )
 
     private val turn = Mutex()
@@ -176,20 +209,30 @@ class BulkActions(
     }
 
     /**
-     * Merges two Contacts as [plan] tells, with the values that were [chosen]; see [MergePlan.changesWith]. The Safety copy
-     * of [session] is made first if there is none yet, or if it was deleted in the meantime.
+     * Merges two Contacts as [plan] tells, with the values that were [chosen]; see [MergePlan.changesWith]. A Safety copy is
+     * made first unless one of [session] holds both as they are now.
      *
-     * Either all of it is done or nothing. Without the copy it fails with a [NoSafetyCopyException].
+     * Either all of it is done or nothing. Without the copy it fails with a [NoSafetyCopyException]. If the two would not be
+     * merged in the same way any more, before or after the copy was made, it is a [WriteResult.Conflict].
      */
     suspend fun merge(plan: MergePlan, chosen: Map<String, DataRow>, session: CleanupSession): WriteResult {
         if (!turn.tryLock()) return WriteResult.Failed(BulkChangeRunningException())
         try {
             return attempt {
                 val changes = plan.changesWith(chosen)
-                if (session.copy?.file?.exists() != true) {
-                    session.copy = makeCopy(Reason.MERGE, null).getOrElse { return@attempt WriteResult.Failed(NoSafetyCopyException(it)) }
+                merging.check(plan)?.let { return@attempt it }
+                if (!session.covers(plan.keep, plan.remove)) {
+                    var read = emptyList<Contact>()
+                    val copy = makeCopy(Reason.MERGE, session.keep) { read = it }.getOrElse { return@attempt WriteResult.Failed(NoSafetyCopyException(it)) }
+                    session.onCopied(copy, read)
                 }
-                mergeInto(plan.keep, changes, plan.remove)
+                merging.protect(setOf(plan.keep.id, plan.remove.id)) {
+                    // Making the copy takes a while.
+                    val problem = merging.check(plan) ?: WriteResult.Conflict.takeUnless { session.covers(plan.keep, plan.remove) }
+                    problem ?: merging.merge(plan.keep, changes, plan.remove).also {
+                        if (it is WriteResult.Done) session.onMerged(plan, chosen, merging.read(plan.keep.id))
+                    }
+                }
             }.also { if (it is WriteResult.Failed) onProblem("Merging two contacts failed", it.cause) }
         } finally {
             turn.unlock()
@@ -387,7 +430,7 @@ class BulkActions(
     ): Result<BulkResult> {
         if (!turn.tryLock()) return Result.failure(BulkChangeRunningException())
         try {
-            val copy = copyUnlessStopped(stop) { makeCopy(reason, keep) } ?: return Result.success(BulkResult(0, emptyList(), end = BulkEnd.Stopped))
+            val copy = copyUnlessStopped(stop) { makeCopy(reason, keep) {} } ?: return Result.success(BulkResult(0, emptyList(), end = BulkEnd.Stopped))
             copy.onFailure { return Result.failure(it) }
             onCopied()
             return change()
