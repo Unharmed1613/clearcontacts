@@ -1,0 +1,376 @@
+package eu.clearcontacts.app.ui.contact
+
+import android.app.Application
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.res.Resources
+import android.os.Build
+import android.provider.ContactsContract.CommonDataKinds.Email
+import android.provider.ContactsContract.CommonDataKinds.Event
+import android.provider.ContactsContract.CommonDataKinds.Im
+import android.provider.ContactsContract.CommonDataKinds.Phone
+import android.provider.ContactsContract.CommonDataKinds.Relation
+import android.provider.ContactsContract.CommonDataKinds.StructuredPostal
+import android.text.format.DateFormat
+import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Message
+import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.Directions
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import eu.clearcontacts.app.R
+import eu.clearcontacts.app.core.Contact
+import eu.clearcontacts.app.core.DataRow
+import eu.clearcontacts.app.core.MimeTypes
+import eu.clearcontacts.app.core.RawContact
+import eu.clearcontacts.app.core.parseBirthday
+import eu.clearcontacts.app.core.title
+import eu.clearcontacts.app.ui.Avatar
+import eu.clearcontacts.app.ui.BackButton
+import eu.clearcontacts.app.ui.ClearTopBar
+import eu.clearcontacts.app.ui.theme.clearColors
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlinx.coroutines.launch
+
+/** One Contact with its Quick actions. */
+@Composable
+fun ContactScreen(contactId: Long, lookupKey: String, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val app = context.applicationContext as Application
+    val viewModel: ContactViewModel = viewModel(key = "contact-$contactId") { ContactViewModel(app, contactId, lookupKey) }
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val shown = state as? ContactScreenState.Shown
+    val snackbar = remember { SnackbarHostState() }
+    val c = clearColors
+
+    LaunchedEffect(state) {
+        when (state) {
+            ContactScreenState.Gone -> {
+                // A toast, because it has to outlive this screen.
+                Toast.makeText(context, R.string.contact_gone, Toast.LENGTH_LONG).show()
+                onBack()
+            }
+            // The list asks for access again.
+            ContactScreenState.NoPermission -> onBack()
+            else -> Unit
+        }
+    }
+
+    Scaffold(
+        containerColor = c.page,
+        contentWindowInsets = WindowInsets.safeDrawing,
+        snackbarHost = { SnackbarHost(snackbar) },
+        topBar = { ClearTopBar(navigationIcon = { BackButton(onBack) }) },
+    ) { padding ->
+        if (shown != null) ContactContent(shown, padding, snackbar)
+    }
+}
+
+@Composable
+private fun ContactContent(shown: ContactScreenState.Shown, padding: PaddingValues, snackbar: SnackbarHostState) {
+    val contact = shown.contact
+    val title = contact.title(shown.displayOrder) ?: stringResource(R.string.no_name)
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val noApp = stringResource(R.string.no_app)
+    val copied = stringResource(R.string.copied)
+    val copyFailed = stringResource(R.string.copy_failed)
+    val open: (QuickAction, String) -> Unit = { action, target ->
+        if (!openQuickAction(context, action, target)) scope.launch { snackbar.showSnackbar(noApp) }
+    }
+    val copy: (String, String) -> Unit = { label, value ->
+        when {
+            !copyToClipboard(context, label, value) -> scope.launch { snackbar.showSnackbar(copyFailed) }
+            // From Android 13 on the system shows its own confirmation.
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU -> scope.launch { snackbar.showSnackbar(copied) }
+        }
+    }
+    var choosing by rememberSaveable { mutableStateOf<QuickAction?>(null) }
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(padding)
+            .padding(horizontal = 16.dp)
+            .padding(bottom = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Avatar(contact, contact.title(shown.displayOrder), size = 112.dp)
+        val nameLabel = stringResource(R.string.field_name)
+        Text(
+            title,
+            style = MaterialTheme.typography.headlineSmall,
+            color = clearColors.heading,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.copyOnLongPress { copy(nameLabel, title) }.semantics { heading() },
+        )
+        if (shown.targets.isNotEmpty()) {
+            QuickActionBar(shown.targets.keys) { action ->
+                val targets = shown.targets.getValue(action)
+                if (targets.size == 1) open(action, targets.single()) else choosing = action
+            }
+        }
+        contact.raws.forEach { raw -> Part(raw, title.takeIf { contact.raws.size > 1 }, copy) }
+    }
+
+    // The targets may have changed or gone since the dialog opened.
+    choosing?.let { action ->
+        shown.targets[action]?.let { targets ->
+            TargetDialog(
+                action, targets, contact,
+                onDismiss = { choosing = null },
+                onChoose = {
+                    choosing = null
+                    open(action, it)
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun QuickActionBar(actions: Set<QuickAction>, onAction: (QuickAction) -> Unit) {
+    val c = clearColors
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        actions.forEach { action ->
+            Column(
+                Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(c.tint)
+                    .clickable(role = Role.Button) { onAction(action) }
+                    .heightIn(min = 64.dp)
+                    .padding(horizontal = 4.dp, vertical = 10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                // The text below says what it is.
+                Icon(actionIcon(action), contentDescription = null, tint = c.heading)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    stringResource(actionLabel(action)),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = c.heading,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+private fun actionIcon(action: QuickAction): ImageVector = when (action) {
+    QuickAction.CALL -> Icons.Filled.Call
+    QuickAction.MESSAGE -> Icons.AutoMirrored.Filled.Message
+    QuickAction.EMAIL -> Icons.Filled.Email
+    QuickAction.ROUTE -> Icons.Filled.Directions
+}
+
+private fun actionLabel(action: QuickAction): Int = when (action) {
+    QuickAction.CALL -> R.string.action_call
+    QuickAction.MESSAGE -> R.string.action_message
+    QuickAction.EMAIL -> R.string.action_email
+    QuickAction.ROUTE -> R.string.action_route
+}
+
+/** Asks which of several [targets] is meant. */
+@Composable
+private fun TargetDialog(
+    action: QuickAction,
+    targets: List<String>,
+    contact: Contact,
+    onDismiss: () -> Unit,
+    onChoose: (String) -> Unit,
+) {
+    val c = clearColors
+    val resources = LocalResources.current
+    val (title, rows) = when (action) {
+        QuickAction.CALL, QuickAction.MESSAGE -> R.string.choose_number to contact.phones
+        QuickAction.EMAIL -> R.string.choose_email to contact.emails
+        QuickAction.ROUTE -> R.string.choose_address to contact.addresses
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(title)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                targets.forEach { target ->
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable(role = Role.Button) { onChoose(target) }
+                            .heightIn(min = 56.dp)
+                            .padding(8.dp),
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        rows.firstOrNull { it.values[1] == target }?.let {
+                            Text(rowLabel(resources, it), style = MaterialTheme.typography.bodySmall, color = c.body)
+                        }
+                        Text(target, style = MaterialTheme.typography.bodyLarge, color = c.heading)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+/** What one Account holds about the Contact. [linkedTitle] is the Contact's title if it has several parts, else null. */
+@Composable
+private fun Part(raw: RawContact, linkedTitle: String?, onCopy: (label: String, value: String) -> Unit) {
+    val c = clearColors
+    val resources = LocalResources.current
+    val locale = resources.configuration.locales[0]
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.raised).padding(vertical = 8.dp)) {
+        // Linked parts may be named differently.
+        val name = raw.rows.firstOrNull { it.mimeType == MimeTypes.NAME }?.values?.get(1)
+        if (linkedTitle != null && !name.isNullOrBlank() && name != linkedTitle) {
+            Field(stringResource(R.string.field_name), name, onCopy = onCopy)
+        }
+        shownRows(raw).forEach { row ->
+            val label = rowLabel(resources, row)
+            val birthday = if (row.mimeType == MimeTypes.EVENT) parseBirthday(rowText(row)) else null
+            if (birthday == null) {
+                Field(label, rowText(row), onCopy = onCopy)
+            } else {
+                val date = LocalDate.of(birthday.year ?: 2000, birthday.month, birthday.day).format(dateFormat(locale, birthday.year != null))
+                val age = birthday.ageOn(LocalDate.now()).takeIf { row.values[2] == MimeTypes.EVENT_TYPE_BIRTHDAY }
+                Field(label, date, shown = age?.let { stringResource(R.string.date_with_age, date, it) } ?: date, onCopy = onCopy)
+            }
+        }
+        Text(
+            stringResource(R.string.account, accountLabel(raw.account, stringResource(R.string.account_device))),
+            style = MaterialTheme.typography.bodySmall,
+            color = c.body,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        )
+    }
+}
+
+/** Label above, value below, so that long values wrap. A long press copies [value]. */
+@Composable
+private fun Field(label: String, value: String, shown: String = value, onCopy: (label: String, value: String) -> Unit) {
+    val c = clearColors
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .copyOnLongPress { onCopy(label, value) }
+            .semantics(mergeDescendants = true) { }
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 16.dp, vertical = 6.dp),
+    ) {
+        Text(label, style = MaterialTheme.typography.bodySmall, color = c.body)
+        Text(shown, style = MaterialTheme.typography.bodyLarge, color = c.heading)
+    }
+}
+
+/** Not clickable: a tap does nothing, so TalkBack should not announce one. */
+@Composable
+private fun Modifier.copyOnLongPress(onCopy: () -> Unit): Modifier {
+    val currentOnCopy by rememberUpdatedState(onCopy)
+    val haptic = LocalHapticFeedback.current
+    val label = stringResource(R.string.copy)
+    return pointerInput(Unit) {
+        detectTapGestures(onLongPress = {
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            currentOnCopy()
+        })
+    }.semantics {
+        onLongClick(label) {
+            currentOnCopy()
+            true
+        }
+    }
+}
+
+/** What kind of value [row] is, for the common kinds in Android's own words ("Mobile"). */
+@Suppress("DEPRECATION") // Messengers are no longer supported by Android, but still in people's contacts.
+private fun rowLabel(resources: Resources, row: DataRow): String {
+    val type = row.values[2]?.toIntOrNull()
+    val custom = row.values[3]
+    return when (row.mimeType) {
+        MimeTypes.PHONE -> Phone.getTypeLabel(resources, type ?: Phone.TYPE_OTHER, custom).toString()
+        MimeTypes.EMAIL -> Email.getTypeLabel(resources, type ?: Email.TYPE_OTHER, custom).toString()
+        MimeTypes.ADDRESS -> StructuredPostal.getTypeLabel(resources, type ?: StructuredPostal.TYPE_OTHER, custom).toString()
+        MimeTypes.EVENT -> Event.getTypeLabel(resources, type ?: Event.TYPE_OTHER, custom).toString()
+        MimeTypes.RELATION -> Relation.getTypeLabel(resources, type ?: Relation.TYPE_CUSTOM, custom).toString()
+        MimeTypes.MESSENGER ->
+            Im.getProtocolLabel(resources, row.values[5]?.toIntOrNull() ?: Im.PROTOCOL_CUSTOM, row.values[6]).toString()
+        MimeTypes.NICKNAME -> resources.getString(R.string.field_nickname)
+        MimeTypes.ORGANIZATION -> resources.getString(R.string.field_organization)
+        MimeTypes.SIP -> resources.getString(R.string.field_sip)
+        MimeTypes.WEBSITE -> resources.getString(R.string.field_website)
+        else -> resources.getString(R.string.field_note)
+    }
+}
+
+/** "3. Mai 1985" or "3. Mai", as [locale] writes it. */
+private fun dateFormat(locale: Locale, withYear: Boolean): DateTimeFormatter =
+    DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, if (withYear) "dMMMMy" else "dMMMM"), locale)
+
+/** False if Android refuses [value], as it does with very long texts. */
+private fun copyToClipboard(context: Context, label: String, value: String): Boolean = try {
+    context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(label, value))
+    true
+} catch (_: RuntimeException) {
+    false
+}

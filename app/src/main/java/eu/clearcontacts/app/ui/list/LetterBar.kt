@@ -24,9 +24,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import eu.clearcontacts.app.ui.theme.clearColors
 
-/** Smallest area that reacts to the finger; the letters stand in its outer [LETTER_WIDTH]. */
-private val TOUCH_SIZE = 48.dp
-internal val LETTER_WIDTH = 28.dp
+/** Smallest area that reacts to the finger. The rows end beside it, so that a tap on them never jumps. */
+internal val TOUCH_SIZE = 48.dp
 private val LETTER_HEIGHT = 20.dp
 private val MIN_LETTER_HEIGHT = 15.dp
 
@@ -78,7 +77,7 @@ fun LetterBar(jumps: List<Jump>, onJump: (Jump) -> Unit, modifier: Modifier = Mo
                         fontWeight = FontWeight.Medium,
                         textAlign = TextAlign.Center,
                         maxLines = 1,
-                        modifier = Modifier.offset(y = slot * index).width(LETTER_WIDTH),
+                        modifier = Modifier.offset(y = slot * index).fillMaxWidth(),
                     )
                 }
             }

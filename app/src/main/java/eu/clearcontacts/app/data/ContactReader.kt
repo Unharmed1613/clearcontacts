@@ -1,5 +1,6 @@
 package eu.clearcontacts.app.data
 
+import android.content.ContentUris
 import android.content.Context
 import android.database.ContentObserver
 import android.database.Cursor
@@ -103,6 +104,21 @@ class ContactReader(context: Context, scope: CoroutineScope) {
         } catch (_: SecurityException) {
             null
         }
+    }
+
+    /**
+     * The Contact that had [contactId] and [lookupKey] at some time, including its blobs. Its id may
+     * be another one by now, for example after linking. Null if it is gone or may not be read.
+     */
+    suspend fun find(contactId: Long, lookupKey: String): Contact? {
+        val current = withContext(Dispatchers.IO) {
+            try {
+                Contacts.lookupContact(resolver, Contacts.getLookupUri(contactId, lookupKey))
+            } catch (_: SecurityException) {
+                null
+            }
+        }
+        return current?.let { load(ContentUris.parseId(it)) }
     }
 
     private fun readState(): ContactsState = try {

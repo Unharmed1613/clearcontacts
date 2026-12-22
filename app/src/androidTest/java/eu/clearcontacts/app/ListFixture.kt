@@ -38,7 +38,7 @@ private val LAST_NAMES = listOf(
 
 /**
  * Not a test: prepares the emulator for screenshots by hand. Skipped unless asked for with
- * `am instrument -w -e class eu.clearcontacts.app.ListFixture -e fixture show|hideAll|remove …`.
+ * `am instrument -w -e class eu.clearcontacts.app.ListFixture -e fixture show|contact|hideAll|remove …`.
  */
 @RunWith(AndroidJUnit4::class)
 class ListFixture {
@@ -66,6 +66,13 @@ class ListFixture {
                 val shown = contacts().withoutAccounts(settings.hiddenAccounts.first())
                 assertTrue("Only test contacts may be visible", shown.size == 30 && shown.all { it.displayName!!.startsWith("ZZ Test") })
             }
+            // A few Device contacts for the contact screen, every other Account hidden.
+            "contact" -> {
+                createDetailedContacts()
+                settings.setHiddenAccounts((accounts() - device).map { it.key }.toSet())
+                val shown = contacts().withoutAccounts(settings.hiddenAccounts.first())
+                assertTrue("Only test contacts may be visible", shown.size == 5 && shown.all { it.displayName!!.startsWith("ZZ Test") })
+            }
             "hideAll" -> settings.setHiddenAccounts((accounts() + device).map { it.key }.toSet())
             "remove" -> {
                 settings.setSortOrder(NameOrder.FIRST_LAST)
@@ -87,6 +94,38 @@ class ListFixture {
             val id = TestContacts.create("ZZ Test $lastName", *rows.toTypedArray())
             if (index % 10 == 2) TestContacts.star(id)
         }
+    }
+
+    private fun createDetailedContacts() {
+        TestContacts.create(
+            "ZZ Test Alles",
+            DataRow(0, MimeTypes.PHONE, mapOf(1 to "0151 23456", 2 to "2")),
+            DataRow(0, MimeTypes.PHONE, mapOf(1 to "0151/23456", 2 to "3")),
+            DataRow(0, MimeTypes.PHONE, mapOf(1 to "0421 98765", 2 to "0", 3 to "Werkstatt"), isPrimary = true),
+            DataRow(0, MimeTypes.EMAIL, mapOf(1 to "zz.test@example.org", 2 to "1")),
+            DataRow(0, MimeTypes.EMAIL, mapOf(1 to "zz.test+arbeit@example.com", 2 to "2")),
+            DataRow(0, MimeTypes.ADDRESS, mapOf(1 to "Hauptstr. 1\n28195 Bremen", 2 to "1")),
+            DataRow(0, MimeTypes.ORGANIZATION, mapOf(1 to "Messe Bremen", 4 to "Leitung")),
+            DataRow(0, MimeTypes.WEBSITE, mapOf(1 to "https://example.org")),
+            DataRow(0, MimeTypes.EVENT, mapOf(1 to "1985-05-03", 2 to "3")),
+            DataRow(0, MimeTypes.EVENT, mapOf(1 to "--02-29", 2 to "1")),
+            DataRow(0, MimeTypes.RELATION, mapOf(1 to "ZZ Test Kind", 2 to "3")),
+            DataRow(0, MimeTypes.NOTE, mapOf(1 to "Erste Zeile\nZweite Zeile")),
+            DataRow(0, MimeTypes.PHOTO, emptyMap(), blob = photo()),
+        )
+        TestContacts.create(
+            "ZZ Test Einzeln",
+            DataRow(0, MimeTypes.PHONE, mapOf(1 to "+49 (421) 555-01", 2 to "2")),
+            DataRow(0, MimeTypes.EMAIL, mapOf(1 to "zz.einzeln@example.org", 2 to "1")),
+            DataRow(0, MimeTypes.ADDRESS, mapOf(1 to "Am Markt 21\n28195 Bremen", 2 to "2")),
+        )
+        TestContacts.create(
+            "ZZ Test " + "Donaudampfschifffahrtsgesellschaftskapitänswitwe-Oberhausen ".repeat(4).trim(),
+            // The longest note that was tested with Android.
+            DataRow(0, MimeTypes.NOTE, mapOf(1 to "Anfang " + "lang ".repeat(79_997) + "Ende")),
+        )
+        TestContacts.create("ZZ Test Link A", DataRow(0, MimeTypes.PHONE, mapOf(1 to "0421 111", 2 to "2")))
+        TestContacts.create("ZZ Test Link B", DataRow(0, MimeTypes.EMAIL, mapOf(1 to "zz.link@example.org", 2 to "2")))
     }
 
     private fun photo(): ByteArray {

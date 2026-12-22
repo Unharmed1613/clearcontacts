@@ -28,17 +28,17 @@ fun BackButton(onBack: () -> Unit) {
     }
 }
 
-/** Top bar in the app's colours. */
+/** Top bar in the app's colours; without [title] if the screen shows its heading itself. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ClearTopBar(
-    title: String,
+    title: String? = null,
     navigationIcon: @Composable () -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     val c = clearColors
     TopAppBar(
-        title = { Text(title, modifier = Modifier.semantics { heading() }) },
+        title = { title?.let { Text(it, modifier = Modifier.semantics { heading() }) } },
         navigationIcon = navigationIcon,
         actions = actions,
         colors = TopAppBarDefaults.topAppBarColors(

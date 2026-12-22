@@ -86,7 +86,7 @@ class MenuEntry(@param:StringRes val label: Int, val onClick: () -> Unit)
 fun ListScreen(
     menu: List<MenuEntry> = emptyList(),
     onAdd: (() -> Unit)? = null,
-    onOpenContact: ((Long) -> Unit)? = null,
+    onOpenContact: ((Contact) -> Unit)? = null,
     viewModel: ListViewModel = viewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -186,7 +186,7 @@ private fun Groups(
     content: ListContent,
     listState: LazyListState,
     displayOrder: NameOrder,
-    onOpenContact: ((Long) -> Unit)?,
+    onOpenContact: ((Contact) -> Unit)?,
 ) {
     val scope = rememberCoroutineScope()
     val favorites = stringResource(R.string.favorites)
@@ -207,7 +207,7 @@ private fun LazyListScope.group(
     title: String,
     contacts: List<Contact>,
     displayOrder: NameOrder,
-    onOpenContact: ((Long) -> Unit)?,
+    onOpenContact: ((Contact) -> Unit)?,
 ) {
     stickyHeader(key = "header-$key", contentType = "header") {
         Text(
@@ -225,13 +225,13 @@ private fun LazyListScope.group(
     itemsIndexed(contacts, key = { _, it -> it.id }, contentType = { _, _ -> "contact" }) { index, contact ->
         ContactRow(
             contact, displayOrder, foundIn = null, groupShape(index, contacts.size), onOpenContact,
-            Modifier.padding(start = 16.dp, end = LETTER_WIDTH),
+            Modifier.padding(start = 16.dp, end = TOUCH_SIZE),
         )
     }
 }
 
 @Composable
-private fun Hits(search: SearchResult, displayOrder: NameOrder, onOpenContact: ((Long) -> Unit)?) {
+private fun Hits(search: SearchResult, displayOrder: NameOrder, onOpenContact: ((Contact) -> Unit)?) {
     // Every query starts at the top.
     key(search.query) {
         LazyColumn(Modifier.fillMaxSize(), rememberLazyListState(), contentPadding = ListPadding) {
@@ -251,7 +251,7 @@ private fun ContactRow(
     displayOrder: NameOrder,
     foundIn: String?,
     shape: Shape,
-    onOpenContact: ((Long) -> Unit)?,
+    onOpenContact: ((Contact) -> Unit)?,
     modifier: Modifier,
 ) {
     val c = clearColors
@@ -261,7 +261,7 @@ private fun ContactRow(
             .fillMaxWidth()
             .clip(shape)
             .background(c.raised)
-            .then(if (onOpenContact != null) Modifier.clickable { onOpenContact(contact.id) } else Modifier.semantics(mergeDescendants = true) { })
+            .then(if (onOpenContact != null) Modifier.clickable { onOpenContact(contact) } else Modifier.semantics(mergeDescendants = true) { })
             .heightIn(min = 56.dp)
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,

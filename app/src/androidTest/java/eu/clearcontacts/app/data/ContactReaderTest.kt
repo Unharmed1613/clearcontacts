@@ -92,6 +92,28 @@ class ContactReaderTest {
     }
 
     @Test
+    fun find_follows_a_contact_whose_id_changed_by_linking() = runBlocking {
+        val before = listOf("ZZ Test Link A", "ZZ Test Link B").map { reader.load(TestContacts.create(it))!! }
+        TestContacts.link(before[0].id, before[1].id)
+
+        val found = before.map { reader.find(it.id, it.lookupKey)!! }
+
+        // One of the two ids is gone, yet both lead to the linked contact.
+        assertEquals(1, before.count { reader.load(it.id) == null })
+        assertEquals(1, found.map { it.id }.distinct().size)
+        val rawIds = before.flatMap { it.raws }.map { it.id }.toSet()
+        found.forEach { contact -> assertEquals(rawIds, contact.raws.map { it.id }.toSet()) }
+    }
+
+    @Test
+    fun find_returns_null_for_a_contact_that_is_gone() = runBlocking {
+        val contact = reader.load(TestContacts.create("ZZ Test Gone"))!!
+        TestContacts.deleteAll()
+
+        assertNull(reader.find(contact.id, contact.lookupKey))
+    }
+
+    @Test
     fun emits_again_after_an_outside_change() = runBlocking {
         val first = TestContacts.create("ZZ Test First")
         reader.refresh()

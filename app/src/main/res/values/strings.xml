@@ -16,4 +16,26 @@
     <string name="empty_contacts">There are no contacts on this phone yet.</string>
     <string name="empty_search">Nothing found.</string>
     <string name="empty_hidden">All accounts with contacts are hidden.</string>
+    <string name="contact_gone">This contact no longer exists</string>
+    <string name="action_call">Call</string>
+    <string name="action_message">Message</string>
+    <string name="action_email">Email</string>
+    <string name="action_route">Route</string>
+    <string name="choose_number">Choose a number</string>
+    <string name="choose_email">Choose an email address</string>
+    <string name="choose_address">Choose an address</string>
+    <string name="no_app">No app on this phone can open this.</string>
+    <string name="cancel">Cancel</string>
+    <string name="copy">Copy</string>
+    <string name="copied">Copied</string>
+    <string name="copy_failed">This text is too long to copy.</string>
+    <string name="field_name">Name</string>
+    <string name="field_nickname">Nickname</string>
+    <string name="field_organization">Company</string>
+    <string name="field_sip">Internet call</string>
+    <string name="field_website">Website</string>
+    <string name="field_note">Note</string>
+    <string name="date_with_age">%1$s (%2$d)</string>
+    <string name="account">Account: %1$s</string>
+    <string name="account_device">Device</string>
 </resources>

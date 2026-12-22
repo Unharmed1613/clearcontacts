@@ -15,4 +15,26 @@
     <string name="empty_contacts">Auf diesem Handy sind noch keine Kontakte.</string>
     <string name="empty_search">Nichts gefunden.</string>
     <string name="empty_hidden">Alle Konten mit Kontakten sind ausgeblendet.</string>
+    <string name="contact_gone">Kontakt ist nicht mehr vorhanden</string>
+    <string name="action_call">Anruf</string>
+    <string name="action_message">SMS</string>
+    <string name="action_email">Mail</string>
+    <string name="action_route">Route</string>
+    <string name="choose_number">Nummer auswählen</string>
+    <string name="choose_email">E-Mail-Adresse auswählen</string>
+    <string name="choose_address">Adresse auswählen</string>
+    <string name="no_app">Keine App auf diesem Handy kann das öffnen.</string>
+    <string name="cancel">Abbrechen</string>
+    <string name="copy">Kopieren</string>
+    <string name="copied">Kopiert</string>
+    <string name="copy_failed">Der Text ist zu lang zum Kopieren.</string>
+    <string name="field_name">Name</string>
+    <string name="field_nickname">Spitzname</string>
+    <string name="field_organization">Firma</string>
+    <string name="field_sip">Internetanruf</string>
+    <string name="field_website">Website</string>
+    <string name="field_note">Notiz</string>
+    <string name="date_with_age">%1$s (%2$d)</string>
+    <string name="account">Konto: %1$s</string>
+    <string name="account_device">Gerät</string>
 </resources>

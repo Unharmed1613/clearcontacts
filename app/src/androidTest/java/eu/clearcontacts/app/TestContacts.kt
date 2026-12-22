@@ -4,6 +4,7 @@ import android.content.ContentProviderOperation
 import android.content.ContentUris
 import android.content.ContentValues
 import android.provider.ContactsContract
+import android.provider.ContactsContract.AggregationExceptions
 import android.provider.ContactsContract.CommonDataKinds.StructuredName
 import android.provider.ContactsContract.Contacts
 import android.provider.ContactsContract.Data
@@ -47,6 +48,22 @@ object TestContacts {
             it.getLong(0)
         }
     }
+
+    /** Links the test contacts [first] and [second], each with one Raw contact, into one. */
+    fun link(first: Long, second: Long) {
+        val values = ContentValues().apply {
+            put(AggregationExceptions.TYPE, AggregationExceptions.TYPE_KEEP_TOGETHER)
+            put(AggregationExceptions.RAW_CONTACT_ID1, rawId(first))
+            put(AggregationExceptions.RAW_CONTACT_ID2, rawId(second))
+        }
+        resolver.update(AggregationExceptions.CONTENT_URI, values, null, null)
+    }
+
+    private fun rawId(contactId: Long): Long =
+        resolver.query(RawContacts.CONTENT_URI, arrayOf(RawContacts._ID), "${RawContacts.CONTACT_ID}=$contactId", null, null)!!.use {
+            check(it.moveToFirst())
+            it.getLong(0)
+        }
 
     /** Makes the test contact [id] a Favorite. */
     fun star(id: Long) {
