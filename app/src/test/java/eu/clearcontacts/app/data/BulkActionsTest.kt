@@ -69,6 +69,13 @@ class BulkActionsTest {
     }
 
     @Test
+    fun `names whose photo was compressed further`() = runTest {
+        val result = bulk { WriteResult.Done(1, hasLighterPhoto = it.first().values[1] == "2") }.import(cards(3), target) {}
+
+        assertEquals(BulkResult(3, emptyList(), withLighterPhoto = listOf("2")), result.getOrThrow())
+    }
+
+    @Test
     fun `names what failed and goes on`() = runTest {
         val failure = WriteResult.Failed(IllegalStateException())
 

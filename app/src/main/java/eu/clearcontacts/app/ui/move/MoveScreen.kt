@@ -115,7 +115,7 @@ fun MoveScreen(rawId: Long, onBack: () -> Unit, viewModel: MoveViewModel = viewM
                 }
                 is MoveState.Running -> {
                     val step = if (now.tried == null) R.string.import_copying else R.string.move_writing
-                    item { Progress(stringResource(step), now.tried, now.total, now.title.ifEmpty { stringResource(R.string.no_name) }) }
+                    item { Progress(stringResource(step), now.tried, now.total, now.title.ifBlank { stringResource(R.string.no_name) }) }
                     item { SideButton(stringResource(if (now.stopping) R.string.stopping else R.string.stop), enabled = !now.stopping, onClick = viewModel::stop) }
                     item { Hint(stringResource(R.string.move_goes_on)) }
                 }
@@ -213,7 +213,7 @@ private fun Result(finished: MoveState.Finished) = finished.result.fold(
         val left = finished.total - result.done - result.failed.size
         Notice(
             pluralStringResource(R.plurals.move_done, result.done, result.done),
-            finished.title.ifEmpty { stringResource(R.string.no_name) },
+            finished.title.ifBlank { stringResource(R.string.no_name) },
             // What the user has to look after comes first.
             if (result.twice.isNotEmpty()) stringResource(R.string.move_twice) else null,
             if (result.maybeTwice.isNotEmpty()) stringResource(R.string.move_maybe_twice) else null,

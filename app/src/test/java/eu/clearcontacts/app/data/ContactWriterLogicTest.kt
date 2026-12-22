@@ -15,8 +15,13 @@ class ContactWriterLogicTest {
 
     @Test
     fun `what is too much is written once more with a lighter photo`() {
-        assertEquals(WriteResult.Done(1), write(isAllowed = true))
+        assertEquals("and that is told", WriteResult.Done(1, hasLighterPhoto = true), write(isAllowed = true))
         assertEquals(listOf("heavy", "light"), written)
+    }
+
+    @Test
+    fun `a photo that fits is not called lighter`() {
+        assertEquals(WriteResult.Done(1), writeLighterIfNeeded("fits", isAllowed = true, lighter = { "light" }) { WriteResult.Done(1) })
     }
 
     @Test

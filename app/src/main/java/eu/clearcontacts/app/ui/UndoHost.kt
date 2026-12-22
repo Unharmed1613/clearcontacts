@@ -26,7 +26,7 @@ private const val TOUCH_EXPLORATION_MS = 60_000L
 /** The message that tells how undoing went. */
 @StringRes
 fun undoText(result: WriteResult): Int = when (result) {
-    is WriteResult.Done -> R.string.undone
+    is WriteResult.Done -> if (result.hasLighterPhoto) R.string.undone_lighter_photo else R.string.undone
     WriteResult.Conflict -> R.string.undo_conflict
     else -> R.string.undo_failed
 }

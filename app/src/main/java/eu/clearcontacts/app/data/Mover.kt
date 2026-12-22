@@ -67,7 +67,10 @@ internal class Mover(
         return moving.protect(setOf(new)) {
             val joined = steps.carefully("Reading whom Android has linked a new contact with failed") { phone.linkedWith(new) }
             val namesakes = steps.Namesakes(before.heads)
-            val written = replace(original, new, linked, namesakes).copy(stillJoined = namesakes.stillJoined)
+            // Only by joining somebody Android clears default marks. Otherwise one that is gone was removed by somebody.
+            val mayHaveCleared = joined == null || (joined - linked - original.id - new).isNotEmpty()
+            val written = replace(original, new, linked, namesakes, before, mayHaveCleared).copy(stillJoined = namesakes.stillJoined)
+            if (!mayHaveCleared) return@protect written
             // Those of the original are with the new one if it was moved.
             val known = joined.orEmpty() + linked + if (written.result is WriteResult.Done) emptySet() else setOf(original.id)
             written.withDefaults(before, known, others = if (joined == null) before.defaults.keys - original.id else emptySet())
@@ -113,8 +116,11 @@ internal class Mover(
         return if (isBack == true) null else isLost
     }
 
-    /** Has the Raw contact [new], just created as a copy of [original], take its place, also among those it is [linked] with. */
-    private suspend fun replace(original: RawContact, new: Long, linked: Set<Long>, namesakes: BulkSteps.Namesakes): Written {
+    /**
+     * Has the Raw contact [new], just created as a copy of [original], take its place, also among those it is [linked] with.
+     * [mayHaveCleared] tells whether default marks can be gone since [before] because of Android itself.
+     */
+    private suspend fun replace(original: RawContact, new: Long, linked: Set<Long>, namesakes: BulkSteps.Namesakes, before: Marks, mayHaveCleared: Boolean): Written {
         // Before anything can fail, or a namesake could stay linked with the original through the new one.
         val isWithNamesake = namesakes.separate(new) { with -> with - linked - original.id }
         val check = steps.attempt {
@@ -124,7 +130,7 @@ internal class Mover(
             original.differenceFrom(copy, moving::sizeOf)?.let { WriteResult.Failed(IncompleteMoveException(it)) } ?: WriteResult.Done(new)
         }
         if (check !is WriteResult.Done) return takeBack(original, new, linked, namesakes, isWithNamesake, check)
-        val deleted = delete(original)
+        val (deleted, last) = delete(original)
         // Somebody else can have deleted it as well. The new one is the only one then.
         if (deleted !is WriteResult.Done && isThere(original.id) != false) return takeBack(original, new, linked, namesakes, isWithNamesake, deleted)
 
@@ -132,20 +138,24 @@ internal class Mover(
         original.shownPhoto?.blob?.let { steps.remember(new, it.photoHash()) }
         val hasLostLink = linked.isNotEmpty() && !takeOverLinks(new, linked)
         val isMaybeLinked = namesakes.separate(new) { with -> with - linked }
-        val hasLostDefault = original.rows.any { it.isSuperPrimary } && !takeOverDefaults(original, new)
+        val meant = if (mayHaveCleared) original else last
+        val hasLostDefault = meant.rows.any { it.isSuperPrimary } && !takeOverDefaults(meant, new, linked, before)
         return Written(WriteResult.Done(new), hasLostLink = hasLostLink, isMaybeLinked = isMaybeLinked, hasLostDefault = hasLostDefault)
     }
 
     /**
      * Deletes [original] if it still is as it was read. That Android has cleared default marks of it by joining it with the
-     * new one is no change of anybody's: the new one gets those that [original] had; see [takeOverDefaults].
+     * new one is no change of anybody's: the new one gets those that [original] had; see [takeOverDefaults]. Also gives
+     * the Raw contact as it was last.
      */
-    private suspend fun delete(original: RawContact): WriteResult {
+    private suspend fun delete(original: RawContact): Pair<WriteResult, RawContact> {
+        var last = original
         val deleted = steps.attempt { moving.deleteIfUnchanged(original) }
-        if (deleted != WriteResult.Conflict) return deleted
+        if (deleted != WriteResult.Conflict) return deleted to last
         return steps.attempt {
-            moving.read(original.id)?.takeIf { it.hasOnlyLostDefaults(original) }?.let { moving.deleteIfUnchanged(it) } ?: WriteResult.Conflict
-        }
+            last = moving.read(original.id)?.takeIf { it.hasOnlyLostDefaults(original) } ?: return@attempt WriteResult.Conflict
+            moving.deleteIfUnchanged(last)
+        } to last
     }
 
     /**
@@ -178,9 +188,15 @@ internal class Mover(
         return steps.carefully("Reading the links of a moved contact failed") { phone.linkedWith(new).containsAll(linked) } == true
     }
 
-    /** Makes the same numbers and addresses the default ones in the Raw contact [new] as in [original]. False if that failed. */
-    private suspend fun takeOverDefaults(original: RawContact, new: Long): Boolean = steps.carefully("Setting the default number of a moved contact failed") {
-        suspend fun copied() = moving.read(new)?.let { copy -> original.copiedTo(copy, moving::sizeOf)?.let { copy to it } }
+    /**
+     * Makes the same numbers and addresses the default ones in the Raw contact [new] as in [original], except for kinds of
+     * which one of [linked] has the default by now but had none [before]: somebody has chosen that. False if that failed.
+     */
+    private suspend fun takeOverDefaults(original: RawContact, new: Long, linked: Set<Long>, before: Marks): Boolean = steps.carefully("Setting the default number of a moved contact failed") {
+        fun kinds(defaults: Map<Long, List<DataRow>>) = defaults.filterKeys { it in linked }.values.flatten().map { it.mimeType }.toSet()
+        val chosen = kinds(moving.defaults()) - kinds(before.defaults)
+        val wanted = original.copy(rows = original.rows.map { if (it.mimeType in chosen) it.copy(isSuperPrimary = false) else it })
+        suspend fun copied() = moving.read(new)?.let { copy -> wanted.copiedTo(copy, moving::sizeOf)?.let { copy to it } }
         val (copy, rows) = copied() ?: return@carefully false
         if (rows.hasDefaults) return@carefully true
         phone.update(copy, rows.defaults, starred = null) is WriteResult.Done && copied()?.second?.hasDefaults == true

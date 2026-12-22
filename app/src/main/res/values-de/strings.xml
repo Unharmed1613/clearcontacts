@@ -43,8 +43,11 @@
     <string name="save">Speichern</string>
     <string name="saved">Gespeichert</string>
     <string name="saved_for_good">Gespeichert. Diese Änderung lässt sich nicht zurücknehmen.</string>
+    <string name="saved_lighter_photo">Gespeichert. Das Foto war zu groß und wurde stärker komprimiert.</string>
+    <string name="saved_for_good_lighter_photo">Gespeichert. Das Foto war zu groß und wurde stärker komprimiert. Diese Änderung lässt sich nicht zurücknehmen.</string>
     <string name="undo">Rückgängig</string>
     <string name="undone">Änderung zurückgenommen</string>
+    <string name="undone_lighter_photo">Änderung zurückgenommen. Das Foto war zu groß und wurde stärker komprimiert.</string>
     <string name="undo_conflict">Nicht zurückgenommen: Der Kontakt wurde inzwischen geändert.</string>
     <string name="undo_failed">Die Änderung ließ sich nicht zurücknehmen.</string>
     <string name="delete">Löschen</string>
@@ -200,6 +203,7 @@
     <string name="end_same_reason">Der Vorgang wurde beendet, weil viele Kontakte nacheinander aus demselben Grund gescheitert sind.</string>
     <string name="result_failed">Nicht geklappt (%1$d)</string>
     <string name="result_without_photo">Ohne Foto, weil es sich nicht verwenden lässt (%1$d)</string>
+    <string name="result_lighter_photo">Foto zu groß und deshalb stärker komprimiert (%1$d)</string>
     <string name="failure_rejected">Das Konto hat diesen Kontakt nicht angenommen.</string>
     <string name="failure_no_access">Der Zugriff auf deine Kontakte fehlt.</string>
     <string name="failure_too_large">Dieser Kontakt enthält zu viele Daten.</string>

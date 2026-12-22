@@ -34,8 +34,11 @@ import kotlinx.coroutines.withContext
 
 /** How a write ended. Only [Done] changed anything. */
 sealed interface WriteResult {
-    /** [rawId] is the Raw contact written to, the first one if there were several. */
-    data class Done(val rawId: Long) : WriteResult
+    /**
+     * [rawId] is the Raw contact written to, the first one if there were several. With [hasLighterPhoto], its photo was too
+     * large for one transaction and was compressed further.
+     */
+    data class Done(val rawId: Long, val hasLighterPhoto: Boolean = false) : WriteResult
 
     /** The Contact was changed or deleted elsewhere since it was read. */
     data object Conflict : WriteResult
@@ -57,12 +60,15 @@ private const val LOW_QUALITY = 60
 /** For a photo with far more pixels than Android keeps. */
 private const val HIGH_QUALITY = 90
 
-/** Has [given] written by [write], and if that is too much for one transaction, once more as [lighter] makes it, but only if that [isAllowed]. */
+/**
+ * Has [given] written by [write], and if that is too much for one transaction, once more as [lighter] makes it, but only if
+ * that [isAllowed]. The result tells whether that was done.
+ */
 internal fun <T> writeLighterIfNeeded(given: T, isAllowed: Boolean, lighter: (T) -> T, write: (T) -> WriteResult): WriteResult = try {
     write(given)
 } catch (e: TransactionTooLargeException) {
     if (!isAllowed) throw e
-    write(lighter(given).also { if (it == given) throw e })
+    write(lighter(given).also { if (it == given) throw e }).let { if (it is WriteResult.Done) it.copy(hasLighterPhoto = true) else it }
 }
 
 /** The only place that changes Android's contacts. Each call is written completely or not at all. */
@@ -119,11 +125,7 @@ class ContactWriter(private val resolver: ContentResolver, private val accounts:
      */
     suspend fun update(raw: RawContact, changes: List<RowChange>, starred: Boolean? = null): WriteResult = write {
         val options = ContentValues().apply { if (starred != null) put(RawContacts.STARRED, if (starred) 1 else 0) }
-        try {
-            applyChanges(raw, changes, options)
-        } catch (e: TransactionTooLargeException) {
-            applyChanges(raw, changes.map(::withLighterPhoto).also { if (it == changes) throw e }, options)
-        }
+        writeLighterIfNeeded(changes, isAllowed = true, lighter = { it.map(::withLighterPhoto) }) { applyChanges(raw, it, options) }
     }
 
     /**

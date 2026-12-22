@@ -46,15 +46,15 @@ enum class SaveProblem { EMPTY, NO_ACCESS, DEVICE_LOCKED, REJECTED, GONE, UNREAD
 
 /** How the form was left behind by saving. */
 sealed interface SaveOutcome {
-    /** [contact] is null if it could not be read back. */
-    data class Created(val contact: Contact?) : SaveOutcome
+    /** [contact] is null if it could not be read back. For [hasLighterPhoto] see [WriteResult.Done]. */
+    data class Created(val contact: Contact?, val hasLighterPhoto: Boolean = false) : SaveOutcome
     data object Unchanged : SaveOutcome
 
     /**
      * [undo] is null if the old photo or the saved contact could not be read, or if somebody else wrote at the same time, whose
      * changes it would take back as well.
      */
-    data class Changed(val undo: EditUndo?) : SaveOutcome
+    data class Changed(val undo: EditUndo?, val hasLighterPhoto: Boolean = false) : SaveOutcome
 }
 
 /** What happens when the user wants to leave the form. */
@@ -231,7 +231,7 @@ class EditViewModel(
 
     private suspend fun saveNew(account: AccountRef, rows: List<DataRow>) {
         when (val result = app.writer.create(account, rows)) {
-            is WriteResult.Done -> finish(SaveOutcome.Created((reader.loadByRaw(result.rawId) as? ContactRead.Found)?.contact))
+            is WriteResult.Done -> finish(SaveOutcome.Created((reader.loadByRaw(result.rawId) as? ContactRead.Found)?.contact, result.hasLighterPhoto))
             // Android's default account has changed since the form was opened.
             WriteResult.DeviceLocked -> fail(SaveProblem.DEVICE_LOCKED, app.accounts.all())
             WriteResult.Rejected -> fail(SaveProblem.REJECTED, app.accounts.all())
@@ -254,7 +254,7 @@ class EditViewModel(
         when (val result = app.writer.update(before, changes)) {
             is WriteResult.Done -> {
                 val after = (read(rawId) as? RawRead.Found)?.raw?.takeIf { isResultOf(before, changes, it) }
-                finish(SaveOutcome.Changed(if (undoable != null && after != null) EditUndo(undoable, after) else null))
+                finish(SaveOutcome.Changed(if (undoable != null && after != null) EditUndo(undoable, after) else null, result.hasLighterPhoto))
             }
             WriteResult.Conflict -> {
                 val read = read(rawId)

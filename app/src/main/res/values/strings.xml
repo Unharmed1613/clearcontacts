@@ -44,8 +44,11 @@
     <string name="save">Save</string>
     <string name="saved">Saved</string>
     <string name="saved_for_good">Saved. This change cannot be undone.</string>
+    <string name="saved_lighter_photo">Saved. The photo was too large and was compressed further.</string>
+    <string name="saved_for_good_lighter_photo">Saved. The photo was too large and was compressed further. This change cannot be undone.</string>
     <string name="undo">Undo</string>
     <string name="undone">Change undone</string>
+    <string name="undone_lighter_photo">Change undone. The photo was too large and was compressed further.</string>
     <string name="undo_conflict">Not undone: the contact has been changed since.</string>
     <string name="undo_failed">Could not undo the change.</string>
     <string name="delete">Delete</string>
@@ -201,6 +204,7 @@
     <string name="end_same_reason">It was ended because many contacts in a row failed for the same reason.</string>
     <string name="result_failed">Failed (%1$d)</string>
     <string name="result_without_photo">Without their photo, because it cannot be used (%1$d)</string>
+    <string name="result_lighter_photo">Photo too large and therefore compressed further (%1$d)</string>
     <string name="failure_rejected">The account did not accept this contact.</string>
     <string name="failure_no_access">Access to your contacts is missing.</string>
     <string name="failure_too_large">This contact holds too much data.</string>

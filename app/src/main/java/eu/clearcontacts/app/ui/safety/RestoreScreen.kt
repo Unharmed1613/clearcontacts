@@ -270,7 +270,7 @@ private fun CheckRow(isChosen: Boolean, shape: Shape, isEnabled: Boolean = true,
 private fun DifferenceText(difference: Difference, accounts: List<AccountInfo>) {
     val c = clearColors
     Text(
-        difference.title.ifEmpty { stringResource(R.string.no_name) },
+        difference.title.ifBlank { stringResource(R.string.no_name) },
         style = MaterialTheme.typography.bodyLarge,
         color = c.heading,
         maxLines = 2,
@@ -338,7 +338,7 @@ private fun Detail(text: String, isEmphasized: Boolean = false) =
 @Composable
 private fun names(titles: List<String>): String {
     val unnamed = stringResource(R.string.no_name)
-    return titles.joinToString { it.ifEmpty { unnamed } }
+    return titles.joinToString { it.ifBlank { unnamed } }
 }
 
 /** What came of a restore, until the user is [onDone]. */

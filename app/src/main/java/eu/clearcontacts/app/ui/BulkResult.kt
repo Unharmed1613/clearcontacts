@@ -94,6 +94,7 @@ fun LazyListScope.namedContacts(result: BulkResult) {
     namedContacts(R.string.result_maybe_twice, result.maybeTwice.map { it to null })
     named(R.string.result_failed, result.failed.map { Named(it.title, failureText(it.reason), failureDetail(it.reason)) })
     namedContacts(R.string.result_without_photo, result.withoutPhoto.map { it to null })
+    namedContacts(R.string.result_lighter_photo, result.withLighterPhoto.map { it to null })
     namedContacts(R.string.result_without_link, result.withoutLink.map { it to null })
     namedContacts(R.string.result_without_default, result.withoutDefault.map { it to null })
     namedContacts(R.string.result_linked_too, result.linkedToo.map { it to null })
@@ -134,7 +135,7 @@ private fun NamedContact(contact: Named, index: Int, count: Int) {
         verticalArrangement = Arrangement.Center,
     ) {
         Text(
-            contact.title.ifEmpty { stringResource(R.string.no_name) },
+            contact.title.ifBlank { stringResource(R.string.no_name) },
             style = MaterialTheme.typography.bodyLarge,
             color = c.heading,
             maxLines = 2,

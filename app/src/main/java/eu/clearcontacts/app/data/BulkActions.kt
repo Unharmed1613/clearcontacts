@@ -63,7 +63,7 @@ sealed interface BulkEnd {
  * could not be moved, and what was created for that could not be removed again.
  * Those of [maybeTwice] could not be moved either, and what was created is not to be found any more, such as after a sync.
  * Those of [withoutDefault], who can also be namesakes, have lost the mark for their default number or address; with
- * [hasUncheckedDefaults], nobody knows whether others have as well.
+ * [hasUncheckedDefaults], nobody knows whether others have as well. The photos of [withLighterPhoto] had to be compressed further.
  */
 data class BulkResult(
     val done: Int,
@@ -77,6 +77,7 @@ data class BulkResult(
     val withoutDefault: List<String> = emptyList(),
     val maybeTwice: List<String> = emptyList(),
     val hasUncheckedDefaults: Boolean = false,
+    val withLighterPhoto: List<String> = emptyList(),
 )
 
 /** Nothing was changed, because another Bulk change is still running. */
@@ -542,6 +543,7 @@ class BulkActions(
         private val withoutDefault = mutableListOf<String>()
         private val maybeTwice = mutableListOf<String>()
         private var hasUncheckedDefaults = false
+        private val withLighterPhoto = mutableListOf<String>()
         var end: BulkEnd = BulkEnd.Complete
 
         /** How many failed one after the other for the reason of [last]. */
@@ -570,6 +572,7 @@ class BulkActions(
                 inARow = 0
                 last = null
                 if (written.hasLostPhoto) withoutPhoto += title
+                if (result.hasLighterPhoto) withLighterPhoto += title
                 if (written.hasLostLink) withoutLink += title
                 if (written.isLinkedToo) linkedToo += title
             } else {
@@ -589,7 +592,7 @@ class BulkActions(
             return end == BulkEnd.Complete
         }
 
-        fun result() = BulkResult(done, failed, withoutPhoto, end, withoutLink, linkedToo, maybeLinked, twice, withoutDefault, maybeTwice, hasUncheckedDefaults)
+        fun result() = BulkResult(done, failed, withoutPhoto, end, withoutLink, linkedToo, maybeLinked, twice, withoutDefault, maybeTwice, hasUncheckedDefaults, withLighterPhoto)
     }
 
     /** Creates a Contact from [card], if necessary without its photo. */

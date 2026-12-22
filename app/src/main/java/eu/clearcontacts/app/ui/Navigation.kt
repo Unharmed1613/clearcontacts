@@ -184,12 +184,17 @@ fun ClearContactsNavHost(received: Uri?, onReceived: () -> Unit, navController: 
                         if (navController.popBackStack<Route.Edit>(inclusive = true)) when (outcome) {
                             is SaveOutcome.Created -> {
                                 val contact = outcome.contact
-                                if (contact == null) undoHost.tell(R.string.saved) else navController.navigate(Route.Contact(contact.id, contact.lookupKey))
+                                if (outcome.hasLighterPhoto) undoHost.tell(R.string.saved_lighter_photo, isLong = true) else if (contact == null) undoHost.tell(R.string.saved)
+                                if (contact != null) navController.navigate(Route.Contact(contact.id, contact.lookupKey))
                             }
                             SaveOutcome.Unchanged -> Unit
                             is SaveOutcome.Changed -> {
                                 val undo = outcome.undo
-                                if (undo == null) undoHost.tell(R.string.saved_for_good) else undoHost.offer(R.string.saved) { undo.run(app.writer) }
+                                when {
+                                    undo != null -> undoHost.offer(if (outcome.hasLighterPhoto) R.string.saved_lighter_photo else R.string.saved) { undo.run(app.writer) }
+                                    outcome.hasLighterPhoto -> undoHost.tell(R.string.saved_for_good_lighter_photo, isLong = true)
+                                    else -> undoHost.tell(R.string.saved_for_good)
+                                }
                             }
                         }
                     },

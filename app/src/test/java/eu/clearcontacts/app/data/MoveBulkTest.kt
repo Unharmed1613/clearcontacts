@@ -459,6 +459,37 @@ class MoveBulkTest {
         assertEquals(emptyList<String>(), result.withoutDefault)
     }
 
+    private fun mark(id: Long, number: String?) = phone.edit(id) { raw -> raw.copy(rows = raw.rows.map { it.copy(isSuperPrimary = number != null && it.values[1] == number) }) }
+
+    @Test
+    fun `a default number that somebody has chosen in a linked contact meanwhile stays the only one`() = runTest {
+        val id = phone.add(phone.name("Anna"), default("0421 1"))
+        val part = phone.add(phone.name("Anna Arbeit"), phone.phone("0421 8"))
+        phone.join(id, part)
+        phone.afterCreate = { mark(part, "0421 8") }
+
+        assertEquals(BulkResult(1, emptyList()), move(id).getOrThrow())
+
+        assertEquals(listOf("0421 8"), phone.defaultsOf(part))
+        assertEquals(emptyList<String>(), phone.defaultsOf(phone.moved.getValue(id)))
+    }
+
+    @Test
+    fun `a default mark that somebody has removed meanwhile is not set again`() = runTest {
+        val id = phone.add(phone.name("Anna"), default("0421 1"))
+        val part = phone.add(phone.name("Anna Arbeit"), DataRow(0, MimeTypes.EMAIL, mapOf(1 to "a@example.org"), isSuperPrimary = true))
+        phone.join(id, part)
+        phone.afterCreate = {
+            mark(id, null)
+            mark(part, null)
+        }
+
+        assertEquals(BulkResult(1, emptyList()), move(id).getOrThrow())
+
+        assertEquals(emptyList<String>(), phone.defaultsOf(phone.moved.getValue(id)))
+        assertEquals(emptyList<String>(), phone.defaultsOf(part))
+    }
+
     @Test
     fun `cleared default marks of the original are no conflict, and go along`() = runTest {
         val id = phone.add(phone.name("Anna"), default("0421 1"))
@@ -473,9 +504,9 @@ class MoveBulkTest {
     @Test
     fun `cleared default marks do not hide another change`() = runTest {
         val id = phone.add(phone.name("Anna"), default("0421 1"))
-        phone.afterCreate = {
-            phone.edit(id) { raw -> raw.copy(starred = true, rows = raw.rows.map { it.copy(isSuperPrimary = false) }) }
-        }
+        // Only a namesake makes Android clear them.
+        phone.add(phone.name("Anna"), default("0421 1"), account = phone.cloud)
+        phone.afterCreate = { phone.edit(id) { it.copy(starred = true) } }
         val result = move(id).getOrThrow()
         assertEquals(listOf(Failure("Anna", WriteResult.Conflict)), result.failed)
         assertEquals(listOf("0421 1"), phone.defaultsOf(id))
