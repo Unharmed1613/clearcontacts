@@ -474,4 +474,8 @@
     <string name="move_interrupted">Ein Kontakt wurde gerade verschoben, als die App beendet wurde. Es gibt ihn jetzt doppelt. Bitte vergleiche die beiden und lösche einen davon.</string>
     <string name="move_interrupted_show">Kontakt anzeigen</string>
     <string name="move_interrupted_close">Schließen</string>
+    <string name="locks_unknown">Android verrät nicht, ob Angaben vor Änderungen geschützt sind; ein solcher Schutz ginge verloren.</string>
+    <string name="merge_not_locked">Hier geht nur Verknüpfen: Etwas von dem Kontakt, der bleiben würde, ist vor Änderungen geschützt.</string>
+    <string name="move_interrupted_maybe">Ein Kontakt wurde gerade verschoben, als die App beendet wurde. Es gibt ihn jetzt vielleicht doppelt. Bitte vergleiche die beiden und lösche einen davon.</string>
+    <string name="move_defaults_unchecked">Android hat nicht geantwortet. Deshalb konnte die App nicht prüfen, ob andere Kontakte die Markierung für ihre Standardnummer oder Standardadresse verloren haben.</string>
 </resources>

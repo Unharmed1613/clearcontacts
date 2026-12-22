@@ -112,8 +112,9 @@ fun ClearContactsNavHost(received: Uri?, onReceived: () -> Unit, navController: 
     }
     val interrupted by app.interruptedMove.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-    interrupted?.let { move ->
+    interrupted?.let { (move, isSure) ->
         InterruptedMoveDialog(
+            isSure = isSure,
             onClose = { app.hasSeen(move) },
             onShow = {
                 app.hasSeen(move)

@@ -12,6 +12,9 @@ import java.nio.file.StandardCopyOption
 /** The Raw contact [from] was being created again in an Account of the type [targetType]; [to] is the new one, once it is known. */
 data class UnfinishedMove(val from: Long, val to: Long?, val targetType: String?)
 
+/** [move] has left a Contact there twice; not [isSure] if the second one was only recognized by what it holds. */
+data class FoundTwice(val move: UnfinishedMove, val isSure: Boolean)
+
 private val LINE = Regex("(\\d{1,18}) (\\d{1,18}|-) (.*)")
 
 /**
@@ -45,16 +48,18 @@ class UnfinishedMoves(private val file: File) {
      * The first one that has left a Contact there twice, which stays noted until [forget]. All before it that have not are
      * forgotten. [load] gives all Contacts, and is only asked if there is something to look for.
      */
-    suspend fun findTwice(load: suspend () -> List<Contact>): UnfinishedMove? {
+    suspend fun findTwice(load: suspend () -> List<Contact>): FoundTwice? {
         val moves = all().ifEmpty { return null }
         val raws = load().flatMap { it.raws }
-        return moves.firstOrNull { move -> raws.hasTwice(move).also { if (!it) forget(move) } }
+        return moves.firstNotNullOfOrNull { move -> raws.findTwice(move).also { if (it == null) forget(move) } }
     }
 
-    private fun List<RawContact>.hasTwice(move: UnfinishedMove): Boolean {
-        val original = firstOrNull { it.id == move.from } ?: return false
+    private fun List<RawContact>.findTwice(move: UnfinishedMove): FoundTwice? {
+        val original = firstOrNull { it.id == move.from } ?: return null
         // The app can have been killed before it knew the id, and a sync can have given it another one.
-        return any { it.id == move.to } || any { it.account != original.account && it.account.type == move.targetType && original.hasSameTexts(it) }
+        if (any { it.id == move.to }) return FoundTwice(move, isSure = true)
+        val isMaybeTwice = any { it.account != original.account && it.account.type == move.targetType && original.hasSameTexts(it) }
+        return if (isMaybeTwice) FoundTwice(move, isSure = false) else null
     }
 
     /** Photos and what applies to calls are not read for all. */

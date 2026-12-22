@@ -20,10 +20,12 @@ import eu.clearcontacts.app.core.MergeObstacle
 import eu.clearcontacts.app.core.MimeTypes
 import eu.clearcontacts.app.core.RawContact
 import eu.clearcontacts.app.core.RowChange
+import eu.clearcontacts.app.core.photoWrite
 import eu.clearcontacts.app.core.shownPhoto
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
+import kotlin.random.Random
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -205,6 +207,22 @@ class MergeTest {
         val (keep, remove) = raw(ids.first) to raw(ids.second)
 
         val result = app.writer.merge(keep, List(500) { RowChange.Insert(number("0421 3000$it")) }, remove)
+
+        assertTrue("$result", result is WriteResult.Failed && result.cause is TransactionTooLargeException)
+        assertEquals(listOf(keep, remove), listOf(raw(ids.first), raw(ids.second)))
+    }
+
+    @Test
+    fun aPhotoIsNotMadeWorseWithoutAWord() = runBlocking {
+        val ids = createPair()
+        val (keep, remove) = raw(ids.first) to raw(ids.second)
+        val random = Random(1)
+        val bitmap = Bitmap.createBitmap(IntArray(720 * 720) { random.nextInt() or 0xFF000000.toInt() }, 720, 720, Bitmap.Config.ARGB_8888)
+        val noise = ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) }.toByteArray()
+        // Together a little more than the megabyte Android allows; with a photo compressed more it would be less.
+        val text = "x".repeat((1024 * 1024 - noise.size) / 2 + 20_000)
+
+        val result = app.writer.merge(keep, listOf(RowChange.Insert(note(text)), keep.photoWrite(noise)), remove)
 
         assertTrue("$result", result is WriteResult.Failed && result.cause is TransactionTooLargeException)
         assertEquals(listOf(keep, remove), listOf(raw(ids.first), raw(ids.second)))

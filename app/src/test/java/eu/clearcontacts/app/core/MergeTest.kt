@@ -472,4 +472,15 @@ class MergeTest {
         assertEquals("also if the value is there already", listOf(locked), plan(full(phone("0421 1")), raw(locked)).withoutLock)
         assertEquals("the other one is locked as well", emptyList<DataRow>(), plan(full(phone("0421 1").copy(isReadOnly = true)), raw(locked)).withoutLock)
     }
+
+    @Test
+    fun `a locked row that would have to change is recognized`() {
+        val locked = phone("0421 1").copy(isReadOnly = true)
+        assertTrue("it would get the SIM card", plan(full(locked), raw(phone("0421 1").copy(preferredSim = sim))).changesLockedRow)
+        assertTrue("one of two names", plan(full(name("Anna").copy(isReadOnly = true)), raw(name("Ben"))).changesLockedRow)
+        assertTrue("the photo", plan(full(photo(1).copy(isReadOnly = true)), raw(photo(2))).changesLockedRow)
+        assertFalse("it stays as it is", plan(full(locked), raw(phone("0421 2"))).changesLockedRow)
+        assertFalse("not locked", plan(full(phone("0421 1")), raw(phone("0421 1").copy(preferredSim = sim))).changesLockedRow)
+        assertFalse("the other one goes anyway", plan(full(name("Anna")), raw(name("Ben").copy(isReadOnly = true))).changesLockedRow)
+    }
 }

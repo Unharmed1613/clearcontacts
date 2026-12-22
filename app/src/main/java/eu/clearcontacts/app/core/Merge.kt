@@ -23,8 +23,19 @@ data class MergePlan(
     /** Whether calls go straight to voicemail stays as it is for [keep], but was different for [remove]. */
     val losesVoicemail: Boolean get() = remove.calls.toVoicemail != keep.calls.toVoicemail
 
+    /** Whether [withoutLock] is all there is. */
+    val knowsLocks: Boolean get() = keep.knowsLocks && remove.knowsLocks
+
     /** Something gets lost beside the values themselves. */
     val losesSettings: Boolean get() = losesRingtone || losesVoicemail || withoutSim.isNotEmpty() || withoutLock.isNotEmpty()
+
+    /** Whether [keep] has a row that only a sync may change, but that one of [changes] or [choices] would. */
+    val changesLockedRow: Boolean
+        get() {
+            val photo = choices.firstOrNull { it.mimeType == MimeTypes.PHOTO }?.b?.blob?.let(keep::photoWrite)
+            val changed = (changes + listOfNotNull(photo)).filterIsInstance<RowChange.Update>().map { it.row.id } + choices.map { it.a.id }
+            return keep.rows.any { it.isReadOnly && it.id in changed }
+        }
 
     /** All changes to [keep]; [chosen] has the row to take by the kind of the [Choice]. */
     fun changesWith(chosen: Map<String, DataRow>): List<RowChange> {
@@ -88,6 +99,9 @@ enum class MergeObstacle {
 
     /** Another app keeps something with the one to be removed that cannot be written to the other one. */
     UNKNOWN_DATA,
+
+    /** Something of the one that stays would have to change, but only a sync may do that. */
+    LOCKED,
 
     /** Something of them, such as a photo, cannot be read right now. */
     UNREADABLE,

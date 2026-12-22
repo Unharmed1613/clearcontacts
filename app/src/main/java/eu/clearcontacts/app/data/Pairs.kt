@@ -63,7 +63,9 @@ class Pairs(
             return PairRead.Found(a, b, null, obstacle, accounts)
         }
         val obstacle = obstacle(a.copy(raws = listOf(first)), b.copy(raws = listOf(second)))
-        return PairRead.Found(a, b, if (obstacle == null) mergePlan(first, second, countryCode()) else null, obstacle, accounts)
+        val plan = if (obstacle == null) mergePlan(first, second, countryCode()) else null
+        if (plan?.changesLockedRow == true) return PairRead.Found(a, b, null, MergeObstacle.LOCKED, accounts)
+        return PairRead.Found(a, b, plan, obstacle, accounts)
     }
 
     /** Null if the two of [plan] would still be merged in just this way, otherwise why they must not be. */

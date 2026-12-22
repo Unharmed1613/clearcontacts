@@ -8,6 +8,7 @@ import eu.clearcontacts.app.data.ContactReader
 import eu.clearcontacts.app.data.ContactWriter
 import eu.clearcontacts.app.data.ContactsState
 import eu.clearcontacts.app.data.Exports
+import eu.clearcontacts.app.data.FoundTwice
 import eu.clearcontacts.app.data.Imports
 import eu.clearcontacts.app.data.Pairs
 import eu.clearcontacts.app.data.Merging
@@ -63,10 +64,10 @@ class ClearContactsApp : Application() {
         }
     }
 
-    private val mutableInterruptedMove = MutableStateFlow<UnfinishedMove?>(null)
+    private val mutableInterruptedMove = MutableStateFlow<FoundTwice?>(null)
 
     /** A move that was going on when the app was killed, and has left a Contact there twice. Until the user [hasSeen] it. */
-    val interruptedMove: StateFlow<UnfinishedMove?> = mutableInterruptedMove.asStateFlow()
+    val interruptedMove: StateFlow<FoundTwice?> = mutableInterruptedMove.asStateFlow()
 
     fun hasSeen(move: UnfinishedMove) {
         mutableInterruptedMove.value = null

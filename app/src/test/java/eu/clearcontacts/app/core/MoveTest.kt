@@ -175,4 +175,16 @@ class MoveTest {
         assertEquals(STAR, kind { it.copy(starred = false) })
         assertEquals(CALLS, kind { it.copy(calls = CallOptions()) })
     }
+
+    @Test
+    fun `only cleared default marks are what Android does by itself`() {
+        val before = raw(name, number.copy(isPrimary = true, isSuperPrimary = true), row(MimeTypes.PHONE, 1 to "0421 2"))
+        fun marked(vararg marks: Int) = before.copy(version = 9, rows = before.rows.mapIndexed { index, row -> row.copy(isPrimary = index in marks, isSuperPrimary = index in marks) })
+        assertTrue(marked().hasOnlyLostDefaults(before))
+        assertFalse("nothing is lost", marked(1).hasOnlyLostDefaults(before))
+        assertFalse("somebody has chosen another one", marked(2).hasOnlyLostDefaults(before))
+        assertFalse(marked().copy(starred = true).hasOnlyLostDefaults(before))
+        assertFalse(marked().copy(sourceId = "new").hasOnlyLostDefaults(before))
+        assertFalse(marked().let { it.copy(rows = it.rows.drop(1)) }.hasOnlyLostDefaults(before))
+    }
 }

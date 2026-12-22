@@ -248,7 +248,10 @@ class MoveTest {
         val namesake = (app.writer.create(target, listOf(row(MimeTypes.NAME, 1 to "ZZ Test Anna"), number("0421 100001"))) as WriteResult.Done).rawId
         app.writer.separate(listOf(id), listOf(namesake))
         // Whatever Android does by joining them, this clears the mark for sure.
+        var isRefused = true
         val clearing = object : MoveAccess by app.moving {
+            override suspend fun deleteIfUnchanged(raw: RawContact) = if (isRefused) WriteResult.Conflict else app.moving.deleteIfUnchanged(raw)
+
             override suspend fun create(account: AccountRef, rows: List<DataRow>, starred: Boolean, calls: CallOptions) =
                 app.moving.create(account, rows, starred, calls).also {
                     val raw = this@MoveTest.read(id)
@@ -264,6 +267,32 @@ class MoveTest {
         assertEquals(emptyList<String>(), result.withoutDefault)
         assertTrue(read(id).rows.single { it.mimeType == MimeTypes.PHONE }.isSuperPrimary)
         assertEquals("the namesake stays", listOf(namesake), TestAccounts.rawIds(target))
+
+        // That alone is no reason to stop, and the new one has the mark.
+        isRefused = false
+        assertEquals(BulkResult(1, emptyList()), bulk(clearing).move(listOf(read(id)), target).getOrThrow())
+        assertTrue(isGone(id))
+        assertTrue(read(app.moving.newIds.getValue(id)).rows.single { it.mimeType == MimeTypes.PHONE }.isSuperPrimary)
+    }
+
+    @Test
+    fun othersJoinedThroughTheNewOneAreSeparatedAgain() = runBlocking {
+        val id = TestContacts.createRaw("ZZ Test Anna", number("0421 100001"))
+        val others = listOf(TestContacts.createRaw("ZZ Test Berta", number("0421 100002")), TestContacts.createRaw("ZZ Test Cleo", number("0421 100003")))
+        val heads = app.reader.loadHeads()
+        assertEquals(3, (others + id).map { heads.getValue(it).contactId }.toSet().size)
+        assertEquals("ZZ Test Berta", heads.getValue(others[0]).title)
+        // As if Android took them all for the same person.
+        val joining = object : MoveAccess by app.moving {
+            override suspend fun create(account: AccountRef, rows: List<DataRow>, starred: Boolean, calls: CallOptions) =
+                app.moving.create(account, rows, starred, calls).also { result ->
+                    assertTrue(app.writer.link(listOf((result as WriteResult.Done).rawId), others) is WriteResult.Done)
+                }
+        }
+
+        assertEquals(BulkResult(1, emptyList()), bulk(joining).move(listOf(read(id)), target).getOrThrow())
+
+        for (other in others) assertEquals(setOf(other), linkedWith(other))
     }
 
     @Test

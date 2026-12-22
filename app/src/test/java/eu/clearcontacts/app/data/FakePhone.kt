@@ -32,6 +32,9 @@ class FakePhone : RestoreAccess, MoveAccess {
     var isLocked = false
     var separateResult: WriteResult? = null
 
+    /** Whom [separate] works for; the others fail. */
+    var separateOnly: (Long) -> Boolean = { true }
+
     /** How many Raw contacts [separate] manages before it fails, or null if it always works. */
     var separationsUntilFailure: Int? = null
     val unreadablePhotos = mutableSetOf<Long>()
@@ -149,9 +152,15 @@ class FakePhone : RestoreAccess, MoveAccess {
         return Comparison(cards, 0, restoreDiff(cards, contacts, matchCards(cards, raws.values.toList(), "49"), photos), accounts, contacts.map { contact -> contact.raws.map { it.id }.toSet() })
     }
 
-    override suspend fun load(rawId: Long) = raws[rawId]
+    /** The connection to Android's contacts is down, except for writing. */
+    var deadProblem: Exception? = null
+
+    private fun <T> alive(value: T): T = deadProblem?.let { throw it } ?: value
+
+    override suspend fun heads() = alive(raws.keys.associateWith { Head(contactOf.getValue(it), titleOf(it)) })
+    override suspend fun load(rawId: Long) = alive(raws[rawId])
     override suspend fun photo(raw: RawContact): PhotoHash? = raw.shownPhoto?.blob?.takeIf { raw.id !in unreadablePhotos }?.photoHash()?.let { PhotoHash(it, origins.of(it)) }
-    override suspend fun linkedWith(rawId: Long): Set<Long> = contactOf[rawId]?.let { own -> raws.keys.filter { contactOf[it] == own }.toSet() }.orEmpty()
+    override suspend fun linkedWith(rawId: Long): Set<Long> = alive(contactOf[rawId]?.let { own -> raws.keys.filter { contactOf[it] == own }.toSet() }.orEmpty())
     override fun photos(copy: SafetyCopy, indexes: Set<Int>) = photoFlow?.invoke(indexes) ?: photosInCopy.filterKeys { it in indexes }.toList().sortedBy { it.first }.asFlow()
 
     /**
@@ -217,6 +226,7 @@ class FakePhone : RestoreAccess, MoveAccess {
     override suspend fun separate(rawId: Long, others: Set<Long>): WriteResult {
         log += "separate"
         separateResult?.let { return it }
+        if (!separateOnly(rawId)) return WriteResult.Failed(IOException("not this one"))
         // One by one like the real one. They stay together, and so does everybody else with rawId.
         val contact = nextId++
         others.forEachIndexed { index, other ->
@@ -238,10 +248,10 @@ class FakePhone : RestoreAccess, MoveAccess {
     }
 
     fun clearDefaultsOf(id: Long) = clearDefaults(contactOf.filterValues { it == contactOf[id] }.keys)
-    fun titleOf(id: Long) = raws.getValue(id).rows.first { it.mimeType == MimeTypes.NAME }.values.getValue(1)
+    fun titleOf(id: Long) = raws.getValue(id).rows.firstOrNull { it.mimeType == MimeTypes.NAME }?.values?.get(1).orEmpty()
     fun defaultsOf(id: Long) = raws.getValue(id).rows.filter { it.isSuperPrimary }.map { it.values[1] }
 
-    override suspend fun defaults() = raws.mapValues { (_, raw) -> raw.rows.filter { it.isSuperPrimary } }.filterValues { it.isNotEmpty() }
+    override suspend fun defaults() = alive(raws.mapValues { (_, raw) -> raw.rows.filter { it.isSuperPrimary } }.filterValues { it.isNotEmpty() })
     override suspend fun begin(from: Long, target: AccountRef) = unfinished.begin(from, target.type)
     override suspend fun onCreated(from: Long, to: Long) = unfinished.onCreated(from, to)
     override suspend fun end(from: Long) = unfinished.end(from)

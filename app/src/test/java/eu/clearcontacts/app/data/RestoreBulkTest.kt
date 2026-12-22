@@ -578,6 +578,56 @@ class RestoreBulkTest {
     }
 
     @Test
+    fun `whatever was deleted, nobody else is linked in another way than before, in any order`() = runTest {
+        val random = kotlin.random.Random(23)
+        repeat(500) { round ->
+            phone.raws.clear()
+            phone.contactOf.clear()
+            val groups = listOf(listOf("Vater", "Werkstatt"), listOf("Sohn", "Praxis"), listOf("Enkel"), listOf("Hans 4", "Hans 5"))
+            val ids = groups.flatten().shuffled(random).associateWith { who ->
+                if (who == "Werkstatt" || who == "Praxis") phone.add(phone.name(who), phone.phone("0421 2")) else hans(who)
+            }
+            groups.forEach { group -> phone.join(*group.map(ids::getValue).toLongArray()) }
+            if (random.nextBoolean()) phone.keepApart(*ids.filterKeys { it != "Werkstatt" && it != "Praxis" }.values.toLongArray())
+            phone.takeCopy()
+            phone.raws -= ids.values.filter { random.nextInt(3) > 0 }.toSet()
+            // The copy knows none of them.
+            val unknown = List(random.nextInt(4)) { hans("neu $it", account = phone.cloud) }
+            if (unknown.size > 1 && random.nextBoolean()) phone.join(unknown[0], unknown[1])
+            phone.separateResult = WriteResult.Failed(IOException()).takeIf { random.nextInt(5) == 0 }
+            val left = phone.raws.keys.toList()
+            val before = left.associateWith { phone.linkedWith(it) }
+            val copied = groups.map { group -> group.map(ids::getValue).toSet() }
+
+            val result = restore(preview().offered).getOrThrow()
+
+            for (a in left) for (b in left) {
+                val message = "round $round: $result, $a and $b"
+                val isLinked = b in phone.linkedWith(a)
+                if (b in before.getValue(a)) assertTrue(message, isLinked)
+                else if (isLinked && copied.none { a in it && b in it }) {
+                    // Only a part from the copy may get somebody new, who came along with the contact that was restored.
+                    val isAccepted = (a in unknown) != (b in unknown) && result.linkedToo.isNotEmpty()
+                    assertTrue(message, isAccepted || "Hans" in result.maybeLinked)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `two others whom Android has joined with each other through the restored one are separated again`() = runTest {
+        val father = hans("Vater")
+        phone.takeCopy()
+        phone.raws -= father
+        val others = listOf("b", "c").map { hans(it, account = phone.cloud) }
+
+        // Who of them the restored one stays with is up to Android.
+        assertEquals(BulkResult(1, emptyList(), linkedToo = listOf("Hans")), restore(preview().offered).getOrThrow())
+
+        assertFalse(others[1] in phone.linkedWith(others[0]))
+    }
+
+    @Test
     fun `the second comparison is a step of its own`() = runTest {
         phone.setNumber(phone.add(phone.name("Anna"), phone.phone("0421 1")).also { phone.takeCopy() }, "0421 9")
 

@@ -45,7 +45,17 @@ fun RawContact.isSameAs(before: RawContact): Boolean {
         val values = row.values.filter { (column, value) -> value.isNotEmpty() && !(row.mimeType == MimeTypes.PHOTO && column == 14) }
         listOf(row.mimeType, values, row.blob?.toList(), row.isSuperPrimary, row.isPartial, row.isReadOnly, row.preferredSim)
     }.eachCount()
-    return id == before.id && account == before.account && starred == before.starred && calls == before.calls && content(this) == content(before)
+    return id == before.id && account == before.account && starred == before.starred && calls == before.calls && knowsLocks == before.knowsLocks &&
+        content(this) == content(before)
+}
+
+/** Whether nothing has happened to this since it was [before], but that default marks were cleared, as Android does by joining. */
+fun RawContact.hasOnlyLostDefaults(before: RawContact): Boolean {
+    // Android also moves the bare primary marks by itself.
+    fun plain(raw: RawContact) = raw.copy(version = 0, rows = raw.rows.map { it.copy(isPrimary = false, isSuperPrimary = false) }.sortedBy { it.id })
+    fun defaults(raw: RawContact) = raw.rows.filter { it.isSuperPrimary }.map { it.id }.toSet()
+    val (now, then) = defaults(this) to defaults(before)
+    return now != then && then.containsAll(now) && plain(this) == plain(before)
 }
 
 /**

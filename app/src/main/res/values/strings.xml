@@ -475,4 +475,8 @@
     <string name="move_interrupted">A contact was being moved when the app was closed. It now exists twice. Please compare the two and delete one of them.</string>
     <string name="move_interrupted_show">Show contact</string>
     <string name="move_interrupted_close">Close</string>
+    <string name="locks_unknown">Android does not tell whether entries are protected against changes; such a protection would be lost.</string>
+    <string name="merge_not_locked">They can only be linked: something of the contact that would stay is protected against changes.</string>
+    <string name="move_interrupted_maybe">A contact was being moved when the app was closed. It may now exist twice. Please compare the two and delete one of them.</string>
+    <string name="move_defaults_unchecked">Android did not answer, so the app could not check whether other contacts have lost the mark for their default number or address.</string>
 </resources>

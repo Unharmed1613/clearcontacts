@@ -97,6 +97,7 @@ fun obstacleText(obstacle: MergeObstacle): Int = when (obstacle) {
     MergeObstacle.OTHER_ACCOUNT -> R.string.merge_not_other_account
     MergeObstacle.READ_ONLY -> R.string.merge_not_read_only
     MergeObstacle.UNKNOWN_DATA -> R.string.merge_not_unknown_data
+    MergeObstacle.LOCKED -> R.string.merge_not_locked
     MergeObstacle.UNREADABLE -> R.string.merge_not_unreadable
 }
 

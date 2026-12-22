@@ -10,12 +10,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import eu.clearcontacts.app.R
 
-/** Tells that a Contact is there twice since a move was interrupted. Waits for an answer, because nothing else ever tells it. */
+/** Tells that a Contact is there twice, or may be if not [isSure], since a move was interrupted. Waits for an answer, because nothing else ever tells it. */
 @Composable
-fun InterruptedMoveDialog(onClose: () -> Unit, onShow: () -> Unit) = AlertDialog(
+fun InterruptedMoveDialog(isSure: Boolean, onClose: () -> Unit, onShow: () -> Unit) = AlertDialog(
     onDismissRequest = onClose,
     title = { Text(stringResource(R.string.move_interrupted_title)) },
-    text = { Text(stringResource(R.string.move_interrupted), Modifier.verticalScroll(rememberScrollState())) },
+    text = { Text(stringResource(if (isSure) R.string.move_interrupted else R.string.move_interrupted_maybe), Modifier.verticalScroll(rememberScrollState())) },
     confirmButton = { TextButton(onClick = onShow) { Text(stringResource(R.string.move_interrupted_show)) } },
     dismissButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.move_interrupted_close)) } },
 )

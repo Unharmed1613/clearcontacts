@@ -75,6 +75,9 @@ fun placeFor(account: AccountRef?, accounts: List<AccountInfo>): Place {
     }
 }
 
+/** Which Contact a Raw contact belongs to, and what that is called; empty if it has no name. */
+data class Head(val contactId: Long, val title: String)
+
 /** What restoring needs of the Safety copies and the phone, apart from creating Contacts. All of it can throw. */
 interface RestoreAccess {
     /** Compares [copy] with the phone's contacts. [withPhotos] can be left out, because all of them have to be read for it. */
@@ -88,6 +91,9 @@ interface RestoreAccess {
 
     /** The ids of all Raw contacts that are linked with [rawId], and itself; none if it is gone. */
     suspend fun linkedWith(rawId: Long): Set<Long>
+
+    /** All Raw contacts on the phone, by their ids. */
+    suspend fun heads(): Map<Long, Head>
 
     /** See [SafetyCopies.photos]. */
     fun photos(copy: SafetyCopy, indexes: Set<Int>): Flow<Pair<Int, ByteArray>>
@@ -152,6 +158,8 @@ class Restoring(
         ContactRead.Gone -> emptyList()
         ContactRead.Failed -> throw IOException("A contact cannot be read")
     }
+
+    override suspend fun heads() = reader.loadHeads()
 
     override fun photos(copy: SafetyCopy, indexes: Set<Int>) = copies.photos(copy, indexes)
 

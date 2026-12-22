@@ -34,6 +34,7 @@ class MergePhone(dir: File, scope: CoroutineScope) : MergeAccess {
 
     /** Every row is locked, which is only seen by whoever reads for merging. */
     var locksRows = false
+    var knowsLocks = true
     var isUnreadable = false
     var writeResult: WriteResult? = null
     var hiddenAccounts = emptySet<String>()
@@ -58,7 +59,7 @@ class MergePhone(dir: File, scope: CoroutineScope) : MergeAccess {
                 else -> contacts().firstOrNull { contact -> contact.raws.any { it.id == id } }?.let(ContactRead::Found) ?: ContactRead.Gone
             }
         },
-        forMerging = { raw -> if (locksRows) raw.copy(rows = raw.rows.map { it.copy(isReadOnly = true) }) else raw },
+        forMerging = { raw -> if (locksRows) raw.copy(rows = raw.rows.map { it.copy(isReadOnly = true) }) else raw.copy(knowsLocks = knowsLocks) },
         accounts = { listOf(AccountInfo(account, AccountKind.SYNCED, "me", writable = true, acceptsNew = true)) },
         hidden = { pendingDelete.hidden.value },
         countryCode = { "49" },

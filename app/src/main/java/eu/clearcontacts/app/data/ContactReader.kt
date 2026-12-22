@@ -4,6 +4,7 @@ import android.content.ContentUris
 import android.content.Context
 import android.database.ContentObserver
 import android.database.Cursor
+import android.database.sqlite.SQLiteException
 import android.net.Uri
 import android.os.Build
 import android.provider.ContactsContract
@@ -72,6 +73,18 @@ private val RAW_COLUMNS = arrayOf(
     Data.IS_PRIMARY,
     Data.IS_SUPER_PRIMARY,
 ) + SIM_COLUMNS + VALUE_COLUMNS.values
+
+/**
+ * What [query] gives, or null if Android refuses that itself: a column that it has but gives to nobody may not be asked by
+ * everywhere. Any other problem, such as a dead provider, is none of the query.
+ */
+internal inline fun <T : Any> unlessRefused(query: () -> T): T? = try {
+    query()
+} catch (_: IllegalArgumentException) {
+    null
+} catch (_: SQLiteException) {
+    null
+}
 
 /** Reads Android's contacts and keeps [state] up to date until [scope] ends. */
 class ContactReader(context: Context, scope: CoroutineScope) {
@@ -188,6 +201,17 @@ class ContactReader(context: Context, scope: CoroutineScope) {
         readRaws(contactId = null, rows = "${Data.IS_SUPER_PRIMARY}=1").values.flatten().associate { it.id to it.rows }
     }
 
+    /** Which Contact each Raw contact belongs to, and what it is called. Throws if they cannot all be read. */
+    suspend fun loadHeads(): Map<Long, Head> = withContext(Dispatchers.IO) {
+        val columns = arrayOf(RawContacts._ID, RawContacts.CONTACT_ID, RawContacts.DISPLAY_NAME_PRIMARY)
+        query(RawContacts.CONTENT_URI, columns, RawContacts._ID, id = null, "${RawContacts.DELETED}=0") { cursor ->
+            buildMap {
+                while (cursor.moveToNext()) if (!cursor.isNull(1)) put(cursor.getLong(0), Head(cursor.getLong(1), cursor.getString(2).orEmpty()))
+                cursor.checkComplete()
+            }
+        }
+    }
+
     /** What [complete] gives, or null if some of it cannot be read. */
     suspend fun forMerging(raw: RawContact): RawContact? = try {
         complete(raw)
@@ -197,8 +221,9 @@ class ContactReader(context: Context, scope: CoroutineScope) {
 
     /**
      * [raw], which was read with its blobs, with all that merging and moving have to carry over: the whole photo instead of
-     * the thumbnail, what applies to its calls, and which rows are locked. Throws an [UnreadableContactException] if some of it cannot be read, which
-     * is an [UnreadablePhotoException] if that is the photo.
+     * the thumbnail, what applies to its calls, and which rows are locked, if Android tells; see [RawContact.knowsLocks].
+     * Throws an [UnreadableContactException] if some of it cannot be read, which is an [UnreadablePhotoException] if that is
+     * the photo.
      */
     suspend fun complete(raw: RawContact): RawContact = withContext(Dispatchers.IO) {
         val shown = raw.shownPhoto
@@ -213,15 +238,20 @@ class ContactReader(context: Context, scope: CoroutineScope) {
             null
         } ?: throw UnreadableContactException()
         val locked = try {
-            lockedRows(raw.id)
+            // Without an answer nothing can be said about locks, but everything else still works.
+            unlessRefused { lockedRows(raw.id) }
         } catch (e: RuntimeException) {
             logProblem("Reading which rows are locked failed", e)
             throw UnreadableContactException()
         }
-        raw.copy(rows = raw.rows.map { row -> (if (row.id == shown?.id) row.copy(blob = full) else row).copy(isReadOnly = row.id in locked) }, calls = calls)
+        raw.copy(
+            rows = raw.rows.map { row -> (if (row.id == shown?.id) row.copy(blob = full) else row).copy(isReadOnly = row.id in locked.orEmpty()) },
+            calls = calls,
+            knowsLocks = locked != null,
+        )
     }
 
-    /** The ids of the rows of [rawId] that only a sync may change. Android gives that column to nobody, but can be asked by it. */
+    /** The ids of the rows of [rawId] that only a sync may change. Android gives that column to nobody, and some versions refuse to be asked by it. */
     private fun lockedRows(rawId: Long): Set<Long> = query(Data.CONTENT_URI, arrayOf(Data._ID), Data.RAW_CONTACT_ID, rawId, "${Data.IS_READ_ONLY}!=0") { cursor ->
         buildSet {
             while (cursor.moveToNext()) add(cursor.getLong(0))

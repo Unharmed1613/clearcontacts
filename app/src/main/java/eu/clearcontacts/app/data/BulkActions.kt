@@ -59,9 +59,11 @@ sealed interface BulkEnd {
 /**
  * What came of a Bulk change. [withoutPhoto] names those of [done] whose photo could not be used, [withoutLink] those
  * that could not be linked again. Android has linked those of [linkedToo] with somebody else as well, and perhaps those of
- * [maybeLinked] with a namesake, also if they could not be moved. Those of [twice] could not be moved, and what was created for that could not be removed again.
+ * [maybeLinked] with a namesake, also if they could not be moved or have only been joined through a new one. Those of [twice]
+ * could not be moved, and what was created for that could not be removed again.
  * Those of [maybeTwice] could not be moved either, and what was created is not to be found any more, such as after a sync.
- * Those of [withoutDefault], who can also be namesakes, have lost the mark for their default number or address.
+ * Those of [withoutDefault], who can also be namesakes, have lost the mark for their default number or address; with
+ * [hasUncheckedDefaults], nobody knows whether others have as well.
  */
 data class BulkResult(
     val done: Int,
@@ -74,6 +76,7 @@ data class BulkResult(
     val twice: List<String> = emptyList(),
     val withoutDefault: List<String> = emptyList(),
     val maybeTwice: List<String> = emptyList(),
+    val hasUncheckedDefaults: Boolean = false,
 )
 
 /** Nothing was changed, because another Bulk change is still running. */
@@ -124,7 +127,7 @@ class CleanupSession {
     }
 
     /** What can be compared: blobs and locks are not read for all, and a change of theirs raises the version. The copy has no options for calls. */
-    private fun RawContact.asCopied() = copy(sourceId = null, rows = rows.map { it.copy(blob = null, isReadOnly = false) }, calls = CallOptions())
+    private fun RawContact.asCopied() = copy(sourceId = null, rows = rows.map { it.copy(blob = null, isReadOnly = false) }, calls = CallOptions(), knowsLocks = true)
 }
 
 /** The reason of a [Failure]: the Account that a Contact belongs in is not on this phone any more. */
@@ -321,6 +324,11 @@ class BulkActions(
             val isNew = difference is Difference.Missing
             // The user can have linked one of them with somebody in the meantime.
             if (isNew) steps.attempt { rememberLinks(partsOf(difference)) }
+            var heads = emptyMap<Long, Head>()
+            if (isNew) {
+                val reading = steps.attempt { WriteResult.Done(0).also { heads = phone.heads() } }
+                if (reading !is WriteResult.Done) return Written(reading)
+            }
             val written = when (difference) {
                 is Difference.Missing -> create(difference, photo)
                 is Difference.Changed -> change(difference, photo)
@@ -328,10 +336,13 @@ class BulkActions(
             val result = written.result as? WriteResult.Done ?: return written
             rawIds[difference.index] = result.rawId
             if (written.hasNewPhoto && hash != null) steps.remember(result.rawId, hash)
-            val joined = if (isNew) sortOut(difference, result.rawId) else Joined()
-            val hasLostLink = (isNew || difference.link.with.isNotEmpty()) && !link(difference)
+            val joined = if (isNew) sortOut(difference, result.rawId, steps.Namesakes(heads)) else Joined()
+            val pulledIn = if (isNew || difference.link.with.isNotEmpty()) link(difference) else emptyList()
             steps.attempt { rememberLinks(listOf(result.rawId)) }
-            return Written(result, written.hasLostPhoto, hasLostLink, isLinkedToo = joined.withOthers, isMaybeLinked = joined.withNamesake)
+            return Written(
+                result, written.hasLostPhoto, hasLostLink = pulledIn == null, isLinkedToo = joined.withOthers, isMaybeLinked = joined.withNamesake,
+                stillJoined = joined.others + pulledIn.orEmpty(),
+            )
         }
 
         /** The photo of the card at [index]; null if the copy holds another one there. */
@@ -408,40 +419,55 @@ class BulkActions(
         /**
          * The copy decides who belongs together: [own], just created for [difference], is separated from whoever stands for a
          * card outside its Link, together with all who were linked with that one already. Whoever the copy does not know
-         * stays, because separating leaves a lasting mark, and so does whoever was linked with one of its parts before.
+         * stays, because separating leaves a lasting mark, and so does whoever was linked with one of its parts before. Only if
+         * Android has joined several of them who were not linked, they are separated from each other; [own] stays with one.
          */
-        private suspend fun sortOut(difference: Difference, own: Long): Joined {
-            var isWithOthers = false
-            val isWithNamesake = steps.separateFromNamesakes(own) { with ->
-                val parts = partsOf(difference).toSet()
-                val strangers = with.map { linked[it] ?: setOf(it) }.distinct().filter { contact -> contact.none { it in parts } }
-                val inCopy = if (strangers.isEmpty()) emptySet() else rawIds.values.toSet()
-                val (others, unknown) = strangers.partition { contact -> contact.any { it in inCopy } }
-                accepted += unknown.flatten()
-                val apart = others.flatten().toSet() intersect with
-                isWithOthers = !(parts + difference.link.otherIds + apart).containsAll(with)
+        private suspend fun sortOut(difference: Difference, own: Long, namesakes: BulkSteps.Namesakes): Joined {
+            val parts = partsOf(difference).toSet()
+            var apart = emptySet<Long>()
+            var strangers = emptySet<Long>()
+            var with = emptySet<Long>()
+            val isWithNamesake = namesakes.separate(own, together = parts) { all ->
+                with = all
+                val contacts = with.map { linked[it] ?: setOf(it) }.distinct().filter { contact -> contact.none { it in parts } }
+                val inCopy = if (contacts.isEmpty()) emptySet() else rawIds.values.toSet()
+                val (others, unknown) = contacts.partition { contact -> contact.any { it in inCopy } }
+                strangers = unknown.flatten().toSet()
+                apart = others.flatten().toSet() intersect with
                 apart
             }
-            return Joined(isWithOthers, isWithNamesake)
+            // Some may be gone by now, because they were separated from each other.
+            if (strangers.isNotEmpty()) with = steps.carefully("Reading whom a restored contact is linked with failed") { phone.linkedWith(own) } ?: with
+            accepted += strangers intersect with
+            return Joined(!(parts + own + difference.link.otherIds + apart).containsAll(with), isWithNamesake, namesakes.stillJoined)
         }
 
         /**
-         * Links the parts of the Contact of [difference] that are on the phone by now. False if that failed, or if it would
-         * pull in somebody whom the user has not seen in the preview, other than by Android itself.
+         * Links the parts of the Contact of [difference] that are on the phone by now. Null if that failed, or if it would
+         * pull in somebody whom the user has not seen in the preview, other than by Android itself. If Android has linked
+         * several parts with different others, those are separated from each other; gives the titles of whom that failed for.
          */
-        private suspend fun link(difference: Difference): Boolean {
+        private suspend fun link(difference: Difference): List<String>? {
             val parts = partsOf(difference)
-            if (parts.size < 2) return true
+            if (parts.size < 2) return emptyList()
+            var stillJoined = emptyList<String>()
             val result = steps.attempt {
                 val linked = parts.map { phone.linkedWith(it) }
                 when {
                     linked.first().containsAll(parts) -> WriteResult.Done(parts.first())
                     linked.any { it.isEmpty() } || !(parts + difference.link.otherIds + accepted).containsAll(linked.flatten()) -> WriteResult.Conflict
-                    else -> phone.link(parts)
+                    else -> {
+                        val others = linked.map { it - parts.toSet() - difference.link.otherIds }.filter { it.isNotEmpty() }.distinct()
+                        val namesakes = if (others.size > 1) steps.Namesakes(phone.heads()) else null
+                        phone.link(parts).also {
+                            if (it is WriteResult.Done) namesakes?.separateOthers(others.flatten().toSet())
+                            stillJoined = namesakes?.stillJoined.orEmpty()
+                        }
+                    }
                 }
             }
             (result as? WriteResult.Failed)?.let { onProblem("Linking restored contacts failed", it.cause) }
-            return result is WriteResult.Done
+            return stillJoined.takeIf { result is WriteResult.Done }
         }
     }
 
@@ -489,8 +515,11 @@ class BulkActions(
         }
     }
 
-    /** Whom Android has linked a new Contact with by itself, and could not or should not be separated from it: see [BulkResult]. */
-    private data class Joined(val withOthers: Boolean = false, val withNamesake: Boolean = false)
+    /**
+     * Whom Android has linked a new Contact with by itself, and could not or should not be separated from it: see
+     * [BulkResult]. [others] are those of [BulkSteps.Namesakes.stillJoined].
+     */
+    private data class Joined(val withOthers: Boolean = false, val withNamesake: Boolean = false, val others: List<String> = emptyList())
 
     /**
      * One Contact after the other, and what came of them. After a failure that [concernsAll] nothing more is tried, and
@@ -512,6 +541,7 @@ class BulkActions(
         private val twice = mutableListOf<String>()
         private val withoutDefault = mutableListOf<String>()
         private val maybeTwice = mutableListOf<String>()
+        private var hasUncheckedDefaults = false
         var end: BulkEnd = BulkEnd.Complete
 
         /** How many failed one after the other for the reason of [last]. */
@@ -531,6 +561,8 @@ class BulkActions(
             if (written.isTwice) twice += title
             if (written.isMaybeTwice) maybeTwice += title
             if (written.isMaybeLinked) maybeLinked += title
+            maybeLinked += written.stillJoined.map { it.take(MAX_TITLE) }
+            hasUncheckedDefaults = hasUncheckedDefaults || written.hasUncheckedDefaults
             if (written.hasLostDefault) withoutDefault += title
             withoutDefault += written.othersWithoutDefault.map { it.take(MAX_TITLE) }
             if (result is WriteResult.Done) {
@@ -557,7 +589,7 @@ class BulkActions(
             return end == BulkEnd.Complete
         }
 
-        fun result() = BulkResult(done, failed, withoutPhoto, end, withoutLink, linkedToo, maybeLinked, twice, withoutDefault, maybeTwice)
+        fun result() = BulkResult(done, failed, withoutPhoto, end, withoutLink, linkedToo, maybeLinked, twice, withoutDefault, maybeTwice, hasUncheckedDefaults)
     }
 
     /** Creates a Contact from [card], if necessary without its photo. */

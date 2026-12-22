@@ -128,7 +128,9 @@ class ContactWriter(private val resolver: ContentResolver, private val accounts:
 
     /**
      * Applies [changes] to [keep] and deletes [remove], a Raw contact of the same Account, if both still are as they were
-     * read. [keep] also becomes a Favorite if [remove] is one, and takes over its ringtone if it has none; see [mergedCalls]. For the rest see [update].
+     * read. [keep] also becomes a Favorite if [remove] is one, and takes over its ringtone if it has none; see
+     * [mergedCalls]. Nothing is written if all of it is too much for one transaction: nobody would know that a photo got worse.
+     * For the rest see [update].
      */
     suspend fun merge(keep: RawContact, changes: List<RowChange>, remove: RawContact): WriteResult = write {
         require(keep.id != remove.id && keep.account == remove.account) { "Only two contacts of one account can be merged" }
@@ -137,11 +139,7 @@ class ContactWriter(private val resolver: ContentResolver, private val accounts:
             if (remove.starred && !keep.starred) put(RawContacts.STARRED, 1)
             if (calls.ringtone != keep.calls.ringtone) put(RawContacts.CUSTOM_RINGTONE, calls.ringtone)
         }
-        try {
-            applyChanges(keep, changes, options, remove)
-        } catch (e: TransactionTooLargeException) {
-            applyChanges(keep, changes.map(::withLighterPhoto).also { if (it == changes) throw e }, options, remove)
-        }
+        applyChanges(keep, changes, options, remove)
     }
 
     /** [options] are columns of [raw] itself. [remove] is deleted along with that, if there is one. */

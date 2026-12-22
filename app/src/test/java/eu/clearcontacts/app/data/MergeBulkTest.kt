@@ -18,6 +18,8 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -435,5 +437,25 @@ class MergeBulkTest {
         phone.locksRows = true
         val (a, b, _) = phone.three()
         assertTrue(phone.mergeTwo(a, b, CleanupSession()) is WriteResult.Done)
+    }
+
+    @Test
+    fun `without knowing the locks two can still be merged`() = runTest {
+        val phone = phone()
+        phone.knowsLocks = false
+        val (a, b, _) = phone.three()
+        assertFalse(phone.plan(a, b).knowsLocks)
+        assertTrue(phone.mergeTwo(a, b, CleanupSession()) is WriteResult.Done)
+    }
+
+    @Test
+    fun `merging is not offered if a locked row would have to change`() = runTest {
+        val phone = phone()
+        phone.locksRows = true
+        val a = phone.add(phone.name("Anna"), phone.phone("0421 1"))
+        val b = phone.add(phone.name("Anna B"))
+        val read = phone.pairs.read(a, b) as PairRead.Found
+        assertEquals(MergeObstacle.LOCKED, read.obstacle)
+        assertNull(read.plan)
     }
 }

@@ -160,6 +160,7 @@ private fun LazyListScope.preview(now: MoveState.Preview, target: AccountRef?, t
     items(now.parts, key = { it.id }) { raw ->
         Part(raw, now.accounts, target, plan.staying.firstOrNull { it.first.id == raw.id }?.second, isOneOfSeveral = now.parts.size > 1)
     }
+    if (plan.going.any { !it.knowsLocks }) item { Hint(stringResource(R.string.locks_unknown)) }
     if (now.parts.size > 1 && plan.going.isNotEmpty()) item { Hint(stringResource(R.string.move_stays_linked)) }
 }
 
@@ -217,6 +218,7 @@ private fun Result(finished: MoveState.Finished) = finished.result.fold(
             if (result.twice.isNotEmpty()) stringResource(R.string.move_twice) else null,
             if (result.maybeTwice.isNotEmpty()) stringResource(R.string.move_maybe_twice) else null,
             if (result.failed.isNotEmpty()) pluralStringResource(R.plurals.import_failed, result.failed.size, result.failed.size) else null,
+            if (result.hasUncheckedDefaults) stringResource(R.string.move_defaults_unchecked) else null,
             endText(result.end)?.let { stringResource(it) },
             if (left > 0) pluralStringResource(R.plurals.move_left, left, left) else null,
             isProblem = result.done == 0 || result.twice.isNotEmpty() || result.maybeTwice.isNotEmpty(),

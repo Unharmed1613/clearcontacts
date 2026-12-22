@@ -206,6 +206,7 @@ private fun LazyListScope.merging(plan: MergePlan, state: PairState, accounts: L
         MergedCard(plan, preview)
         if (preview.notTaken.isNotEmpty() || plan.losesSettings) NotTakenCard(preview.notTaken, plan)
     }
+    if (!plan.knowsLocks) item(key = "locks") { Hint(stringResource(R.string.locks_unknown)) }
 }
 
 /** Two values of which one can stay. */

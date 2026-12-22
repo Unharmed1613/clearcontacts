@@ -413,6 +413,7 @@ class MoveBulkTest {
     fun `default marks that joining has cleared come back if the move fails, every time`() = runTest {
         val id = phone.add(phone.name("Anna"), default("0421 1"))
         val namesake = phone.add(phone.name("Anna"), default("0421 1"), account = phone.cloud)
+        phone.deleteResult = { WriteResult.Conflict }
         repeat(2) {
             val result = move(id).getOrThrow()
             assertEquals(listOf(Failure("Anna", WriteResult.Conflict)), result.failed)
@@ -428,6 +429,7 @@ class MoveBulkTest {
         val id = phone.add(phone.name("Anna"), default("0421 1"))
         phone.add(phone.name("Anna"), default("0421 1"), account = phone.cloud)
         phone.updateResult = { _, _ -> WriteResult.Failed(IOException()) }
+        phone.deleteResult = { WriteResult.Conflict }
         val result = move(id).getOrThrow()
         assertEquals(1, result.failed.size)
         assertEquals(listOf("Anna", "Anna"), result.withoutDefault)
@@ -455,6 +457,86 @@ class MoveBulkTest {
         val result = move(id).getOrThrow()
         assertEquals(listOf("0421 2"), phone.defaultsOf(id))
         assertEquals(emptyList<String>(), result.withoutDefault)
+    }
+
+    @Test
+    fun `cleared default marks of the original are no conflict, and go along`() = runTest {
+        val id = phone.add(phone.name("Anna"), default("0421 1"))
+        val namesake = phone.add(phone.name("Anna"), default("0421 1"), account = phone.cloud)
+
+        assertEquals(BulkResult(1, emptyList()), move(id).getOrThrow())
+
+        assertEquals(listOf("0421 1"), phone.defaultsOf(phone.moved.getValue(id)))
+        assertEquals(listOf("0421 1"), phone.defaultsOf(namesake))
+    }
+
+    @Test
+    fun `cleared default marks do not hide another change`() = runTest {
+        val id = phone.add(phone.name("Anna"), default("0421 1"))
+        phone.afterCreate = {
+            phone.edit(id) { raw -> raw.copy(starred = true, rows = raw.rows.map { it.copy(isSuperPrimary = false) }) }
+        }
+        val result = move(id).getOrThrow()
+        assertEquals(listOf(Failure("Anna", WriteResult.Conflict)), result.failed)
+        assertEquals(listOf("0421 1"), phone.defaultsOf(id))
+        assertTrue(phone.raws.getValue(id).starred)
+    }
+
+    @Test
+    fun `whoever has nothing to do with it is not named if Android does not answer`() = runTest {
+        repeat(5) { phone.add(phone.name("Berta $it"), default("0421 5$it")) }
+        val id = phone.add(phone.name("Anna"), default("0421 1"))
+        for (result in listOf(WriteResult.Failed(DeadObjectException()), null)) {
+            phone.createResult = {
+                if (result != null) phone.deadProblem = IOException()
+                result
+            }
+            phone.afterCreate = { phone.deadProblem = IOException() }
+            val moved = move(id).getOrThrow()
+            phone.deadProblem = null
+            assertEquals("the original may have lost it", listOf("Anna"), moved.withoutDefault.distinct())
+            assertTrue("said once for all others", moved.hasUncheckedDefaults)
+            if (id !in phone.raws) return@runTest
+        }
+    }
+
+    @Test
+    fun `nothing is said about others who can be checked`() = runTest {
+        val other = phone.add(phone.name("Berta"), default("0421 5"))
+        val id = anna()
+        phone.createResult = { WriteResult.Failed(DeadObjectException()) }
+        val result = move(id).getOrThrow()
+        assertEquals(emptyList<String>(), result.withoutDefault)
+        assertFalse(result.hasUncheckedDefaults)
+        assertEquals(listOf("0421 5"), phone.defaultsOf(other))
+    }
+
+    @Test
+    fun `two others whom Android has joined with each other through the new one are separated again`() = runTest {
+        val (first, second) = List(2) { phone.add(phone.name("Anna"), phone.phone("0421 1"), account = phone.cloud) }
+        val linked = phone.add(phone.name("Praxis"))
+        phone.join(second, linked)
+        val id = anna()
+
+        assertEquals(BulkResult(1, emptyList()), move(id).getOrThrow())
+
+        assertEquals(setOf(first), phone.linkedWith(first))
+        assertEquals("linked before", setOf(second, linked), phone.linkedWith(second))
+        assertEquals(1, phone.linkedWith(phone.moved.getValue(id)).size)
+    }
+
+    @Test
+    fun `two others who stay joined with each other are named`() = runTest {
+        val others = List(2) { phone.add(phone.name("Anna"), phone.phone("0421 1"), account = phone.cloud) }
+        val id = anna()
+        // Only from the new one.
+        phone.separateOnly = { rawId -> rawId !in others }
+
+        val result = move(id).getOrThrow()
+
+        assertEquals(1, result.done)
+        assertEquals(others.toSet(), phone.linkedWith(others[0]))
+        assertEquals(listOf("Anna", "Anna"), result.maybeLinked)
     }
 
     // --- When nobody can tell any more ---
@@ -537,7 +619,7 @@ class MoveBulkTest {
         val id = phone.raws.keys.single()
         launch { move(id) }.join()
         assertEquals(listOf(id), phone.unfinished.all().map { it.from })
-        assertEquals(id, phone.unfinished.findTwice { phone.contacts() }?.from)
+        assertEquals(id, phone.unfinished.findTwice { phone.contacts() }?.move?.from)
     }
 
     // --- Whatever happens ---
@@ -583,9 +665,10 @@ class MoveBulkTest {
             for (old in ids) if (phone.defaultsOf(now(old)) != marks.getValue(old)) {
                 assertTrue("$message: mark of $old", phone.titleOf(now(old)) in result.withoutDefault)
             }
-            // Only the moved contact: two strangers whom Android has joined through the new one can stay joined with each other.
-            val isLinked = phone.linkedWith(now(id)).filter { it in ids.map(::now) }.toSet() == links.getValue(id).map(::now).toSet()
-            if (!isLinked) assertTrue("$message: links", (result.withoutLink + result.maybeLinked).isNotEmpty())
+            for (old in ids) {
+                val isLinked = phone.linkedWith(now(old)).filter { it in ids.map(::now) }.toSet() == links.getValue(old).map(::now).toSet()
+                if (!isLinked) assertTrue("$message: links of $old", old == id && result.withoutLink.isNotEmpty() || id in links.getValue(old) && result.withoutLink.isNotEmpty() || phone.titleOf(now(old)) in result.maybeLinked)
+            }
             assertEquals(message, emptyList<UnfinishedMove>(), phone.unfinished.all())
         }
     }

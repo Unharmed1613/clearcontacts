@@ -4,6 +4,7 @@ import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -67,10 +68,10 @@ class UnfinishedMovesTest {
         moves().onCreated(from, to)
 
         val found = twice()!!
-        assertEquals(from, found.from)
+        assertEquals(FoundTwice(UnfinishedMove(from, to, "com.example"), isSure = true), found)
         assertEquals("told again until it was seen", found, twice())
         assertEquals("nothing is deleted", 2, phone.raws.size)
-        moves().forget(found)
+        moves().forget(found.move)
         assertNull(twice())
     }
 
@@ -98,8 +99,9 @@ class UnfinishedMovesTest {
             moves().begin(from, "com.example")
             if (to != null) moves().onCreated(from, to)
             val found = twice()!!
-            assertEquals(from, found.from)
-            moves().forget(found)
+            assertEquals(from, found.move.from)
+            assertFalse("only recognized", found.isSure)
+            moves().forget(found.move)
         }
         moves().begin(from, "com.other")
         assertNull("in another account", twice())

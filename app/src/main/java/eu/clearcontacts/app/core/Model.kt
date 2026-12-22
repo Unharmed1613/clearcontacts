@@ -79,6 +79,8 @@ data class RawContact(
     val rows: List<DataRow>,
     /** What other apps can set for calls from this Contact. Only read for merging. */
     val calls: CallOptions = CallOptions(),
+    /** False if Android has not told which rows are locked; see [DataRow.isReadOnly]. */
+    val knowsLocks: Boolean = true,
 )
 
 /** The own [ringtone] of a Contact, if it has one, and whether its calls go [toVoicemail] at once. */
