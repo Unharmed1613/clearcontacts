@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -20,6 +21,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import eu.clearcontacts.app.ClearContactsApp
 import eu.clearcontacts.app.R
+import eu.clearcontacts.app.data.ContactRead
 import eu.clearcontacts.app.data.ContactsState
 import eu.clearcontacts.app.data.ImportState
 import eu.clearcontacts.app.data.MoveState
@@ -34,6 +36,7 @@ import eu.clearcontacts.app.ui.duplicates.duplicatesViewModel
 import eu.clearcontacts.app.ui.edit.EditScreen
 import eu.clearcontacts.app.ui.edit.SaveOutcome
 import eu.clearcontacts.app.ui.list.ListScreen
+import eu.clearcontacts.app.ui.move.InterruptedMoveDialog
 import eu.clearcontacts.app.ui.move.MoveScreen
 import eu.clearcontacts.app.ui.permission.PermissionScreen
 import eu.clearcontacts.app.ui.safety.RestoreScreen
@@ -106,6 +109,20 @@ fun ClearContactsNavHost(received: Uri?, onReceived: () -> Unit, navController: 
         open(received)
         navController.navigate(Route.Import) { launchSingleTop = true }
         onReceived()
+    }
+    val interrupted by app.interruptedMove.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    interrupted?.let { move ->
+        InterruptedMoveDialog(
+            onClose = { app.hasSeen(move) },
+            onShow = {
+                app.hasSeen(move)
+                scope.launch {
+                    val contact = (app.reader.loadByRaw(move.from) as? ContactRead.Found)?.contact
+                    if (contact == null) undoHost.tell(R.string.contact_gone) else navController.navigate(Route.Contact(contact.id, contact.lookupKey)) { launchSingleTop = true }
+                }
+            },
+        )
     }
     MessageArea(undoHost.snackbar) {
         NavHost(navController = navController, startDestination = Route.Home) {

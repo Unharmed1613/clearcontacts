@@ -9,6 +9,7 @@ import android.content.OperationApplicationException
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.os.Build
 import android.os.TransactionTooLargeException
 import android.provider.ContactsContract
 import android.provider.ContactsContract.AggregationExceptions
@@ -22,6 +23,7 @@ import eu.clearcontacts.app.core.AccountRef
 import eu.clearcontacts.app.core.CallOptions
 import eu.clearcontacts.app.core.DataRow
 import eu.clearcontacts.app.core.MimeTypes
+import eu.clearcontacts.app.core.PreferredSim
 import eu.clearcontacts.app.core.RawContact
 import eu.clearcontacts.app.core.RowChange
 import eu.clearcontacts.app.core.mergedCalls
@@ -55,26 +57,30 @@ private const val LOW_QUALITY = 60
 /** For a photo with far more pixels than Android keeps. */
 private const val HIGH_QUALITY = 90
 
+/** Has [given] written by [write], and if that is too much for one transaction, once more as [lighter] makes it, but only if that [isAllowed]. */
+internal fun <T> writeLighterIfNeeded(given: T, isAllowed: Boolean, lighter: (T) -> T, write: (T) -> WriteResult): WriteResult = try {
+    write(given)
+} catch (e: TransactionTooLargeException) {
+    if (!isAllowed) throw e
+    write(lighter(given).also { if (it == given) throw e })
+}
+
 /** The only place that changes Android's contacts. Each call is written completely or not at all. */
 class ContactWriter(private val resolver: ContentResolver, private val accounts: Accounts) {
 
     /**
      * Creates a Raw contact in [account]. A photo row needs its blob, which becomes the display photo;
      * of several photos only the primary or else the first is kept, as a Raw contact shows just one.
-     * If all of it is too much for one transaction, the photo is compressed more, once.
+     * If all of it is too much for one transaction, the photo is compressed more, once, unless [mayLightenPhoto] forbids that.
      */
-    suspend fun create(account: AccountRef, rows: List<DataRow>, starred: Boolean = false, calls: CallOptions = CallOptions()): WriteResult = write {
+    suspend fun create(account: AccountRef, rows: List<DataRow>, starred: Boolean = false, calls: CallOptions = CallOptions(), mayLightenPhoto: Boolean = true): WriteResult = write {
         // Android would accept an unknown Account and drop its Contacts the next time it checks the Accounts.
         val kind = accounts.kindOf(account) ?: return@write WriteResult.Rejected
         if (kind == AccountKind.SYNCED && !accounts.sendsBack(account)) return@write WriteResult.Rejected
         val (photos, others) = rows.partition { it.mimeType == MimeTypes.PHOTO }
         val photo = (photos.firstOrNull { it.isPrimary } ?: photos.firstOrNull())?.let(::withFittingPhoto)
         val kept = others + listOfNotNull(photo)
-        try {
-            insert(account, kind, kept, starred, calls)
-        } catch (e: TransactionTooLargeException) {
-            insert(account, kind, kept.map(::withLighterPhoto).also { if (it == kept) throw e }, starred, calls)
-        }
+        writeLighterIfNeeded(kept, mayLightenPhoto, lighter = { it.map(::withLighterPhoto) }) { insert(account, kind, it, starred, calls) }
     }
 
     private fun insert(account: AccountRef, kind: AccountKind, rows: List<DataRow>, starred: Boolean, calls: CallOptions): WriteResult {
@@ -327,6 +333,14 @@ class ContactWriter(private val resolver: ContentResolver, private val accounts:
         // The other columns of a photo point to a file of the provider.
         if (row.mimeType != MimeTypes.PHOTO) row.values.forEach { (number, value) -> put(column(number), value) }
         row.blob?.let { put(Data.DATA15, it) }
+        if (row.preferredSim != null) putSim(row.preferredSim)
+    }
+
+    /** Android 8 knows none, so there is none to be written either. */
+    private fun ContentValues.putSim(sim: PreferredSim?) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return
+        put(Data.PREFERRED_PHONE_ACCOUNT_COMPONENT_NAME, sim?.component)
+        put(Data.PREFERRED_PHONE_ACCOUNT_ID, sim?.id)
     }
 
     /** What has to be written to turn [before] into [after]; empty if nothing. */
@@ -342,6 +356,7 @@ class ContactWriter(private val resolver: ContentResolver, private val accounts:
         }
         if (before.isPrimary != after.isPrimary) put(Data.IS_PRIMARY, if (after.isPrimary) 1 else 0)
         if (before.isSuperPrimary != after.isSuperPrimary) put(Data.IS_SUPER_PRIMARY, if (after.isSuperPrimary) 1 else 0)
+        if (before.preferredSim != after.preferredSim) putSim(after.preferredSim)
         if (after.blob != null && !after.blob.contentEquals(before.blob)) {
             if (after.mimeType == MimeTypes.PHOTO) requirePicture(after.blob)
             put(Data.DATA15, after.blob)

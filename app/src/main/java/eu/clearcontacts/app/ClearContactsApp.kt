@@ -20,13 +20,20 @@ import eu.clearcontacts.app.data.Restoring
 import eu.clearcontacts.app.data.SafetyCopies
 import eu.clearcontacts.app.data.Settings
 import eu.clearcontacts.app.data.ShareFiles
+import eu.clearcontacts.app.data.UnfinishedMove
+import eu.clearcontacts.app.data.UnfinishedMoves
 import eu.clearcontacts.app.data.deviceCountryCode
+import eu.clearcontacts.app.data.logProblem
 import eu.clearcontacts.app.ui.photo.PhotoFiles
 import java.io.File
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -44,6 +51,26 @@ class ClearContactsApp : Application() {
             safetyCopies.removeUnfinished()
             shareFiles.removeOld()
         }
+        scope.launch(Dispatchers.IO) {
+            try {
+                mutableInterruptedMove.value = unfinishedMoves.findTwice(reader::loadAll)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Such as without access; what is noted stays for the next start.
+                logProblem("Looking for an interrupted move failed", e)
+            }
+        }
+    }
+
+    private val mutableInterruptedMove = MutableStateFlow<UnfinishedMove?>(null)
+
+    /** A move that was going on when the app was killed, and has left a Contact there twice. Until the user [hasSeen] it. */
+    val interruptedMove: StateFlow<UnfinishedMove?> = mutableInterruptedMove.asStateFlow()
+
+    fun hasSeen(move: UnfinishedMove) {
+        mutableInterruptedMove.value = null
+        scope.launch(Dispatchers.IO) { unfinishedMoves.forget(move) }
     }
 
     val reader by lazy { ContactReader(this, scope) }
@@ -61,7 +88,9 @@ class ClearContactsApp : Application() {
         Pairs(reader::loadByRaw, reader::forMerging, accounts::all, { pendingDelete.hidden.value }, { deviceCountryCode(this) }, { settings.hiddenAccounts.first() })
     }
     val merging by lazy { Merging(pairs, writer, pendingDelete) }
-    val moving by lazy { Moving(reader, writer, accounts, settings, pendingDelete) }
+    val moving by lazy { Moving(reader, writer, accounts, settings, pendingDelete, unfinishedMoves) }
+    /** Holds only ids and is not backed up either. */
+    private val unfinishedMoves by lazy { UnfinishedMoves(File(filesDir, "unfinished-moves")) }
     val moves by lazy { Moves(scope, moving, bulkActions) }
     val restores by lazy { Restores(scope, restoring, bulkActions, settle = pendingDelete::settle) }
     val imports by lazy { Imports(scope, File(cacheDir, "import"), bulkActions) }

@@ -3,6 +3,7 @@ package eu.clearcontacts.app.ui.duplicates
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -203,7 +204,7 @@ private fun LazyListScope.merging(plan: MergePlan, state: PairState, accounts: L
     item(key = "result") {
         val preview = remember(plan, state.chosen) { mergePreview(plan, state.chosen) }
         MergedCard(plan, preview)
-        if (preview.notTaken.isNotEmpty() || plan.losesRingtone || plan.losesVoicemail) NotTakenCard(preview.notTaken, plan)
+        if (preview.notTaken.isNotEmpty() || plan.losesSettings) NotTakenCard(preview.notTaken, plan)
     }
 }
 
@@ -265,6 +266,13 @@ private fun MergedCard(plan: MergePlan, preview: MergePreview) {
     }
 }
 
+/** The [setting] that [row] loses, though its value may stay. */
+@Composable
+private fun SettingLine(row: DataRow, @StringRes setting: Int) {
+    val value = if (row.mimeType == MimeTypes.PHOTO) "" else valueOf(row, rowText(row))
+    Line(ownLabel(row) ?: labelOf(row), listOf(value, stringResource(setting)).filter { it.isNotBlank() }.joinToString("\n"))
+}
+
 /** The values that are gone afterwards. */
 @Composable
 private fun NotTakenCard(rows: List<DataRow>, plan: MergePlan) {
@@ -286,7 +294,9 @@ private fun NotTakenCard(rows: List<DataRow>, plan: MergePlan) {
         if (plan.losesVoicemail) {
             Line(stringResource(R.string.merge_voicemail), stringResource(if (plan.remove.calls.toVoicemail) R.string.merge_voicemail_on else R.string.merge_voicemail_off))
         }
-        if (plan.losesRingtone || plan.losesVoicemail) {
+        plan.withoutSim.forEach { SettingLine(it, R.string.merge_sim_lost) }
+        plan.withoutLock.forEach { SettingLine(it, R.string.merge_lock_lost) }
+        if (plan.losesSettings) {
             Text(stringResource(R.string.merge_calls_not_in_copy), style = MaterialTheme.typography.bodyMedium, color = clearColors.error)
         }
     }

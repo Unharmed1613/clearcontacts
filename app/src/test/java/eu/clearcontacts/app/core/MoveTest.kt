@@ -142,4 +142,37 @@ class MoveTest {
         assertEquals(emptyList<RowChange>(), marked.defaults)
         assertTrue("nothing to mark", raw(name).copied(raw(name))!!.hasDefaults)
     }
+
+    private val sim = PreferredSim("com.android.phone/.Sims", "89490")
+
+    @Test
+    fun `the preferred SIM card of a number has to come along`() {
+        val original = raw(name, number.copy(preferredSim = sim))
+        assertNotNull(original.copied(original))
+        assertNull("it is gone", original.copied(raw(name, number)))
+        assertNull("another one", original.copied(raw(name, number.copy(preferredSim = sim.copy(id = "1")))))
+        assertNull("one more", raw(name, number).copied(original))
+        assertFalse("changed since the preview", raw(name, number).copy(id = original.id).isSameAs(original))
+    }
+
+    @Test
+    fun `a locked row goes along, and its lock is named`() {
+        val original = raw(name, number.copy(isReadOnly = true), row(MimeTypes.GROUP, 1 to "7").copy(isReadOnly = true))
+        assertEquals(listOf(MimeTypes.PHONE), original.lostLocks.map { it.mimeType })
+        assertEquals(emptyList<DataRow>(), raw(name, number).lostLocks)
+        assertNotNull(original.copied(raw(name, number)))
+        assertFalse("locked since the preview", original.isSameAs(raw(name, number, original.rows[2].copy(isReadOnly = false)).copy(id = original.id)))
+    }
+
+    @Test
+    fun `the first difference is told by its kind`() {
+        val original = raw(name, number, row(MimeTypes.NOTE, 1 to "Eins"), photo(4), starred = true, calls = CallOptions("ring"))
+        fun kind(change: (RawContact) -> RawContact) = original.differenceFrom(change(original), ::sizeOf)
+        fun without(mimeType: String) = kind { raw -> raw.copy(rows = raw.rows.filter { it.mimeType != mimeType }) }
+        assertNull(kind { it })
+        listOf(MimeTypes.NAME, MimeTypes.PHONE, MimeTypes.NOTE, MimeTypes.PHOTO).forEach { assertEquals(it, without(it)) }
+        assertEquals("one more", MimeTypes.EMAIL, kind { it.copy(rows = it.rows + row(MimeTypes.EMAIL, 1 to "a@example.org")) })
+        assertEquals(STAR, kind { it.copy(starred = false) })
+        assertEquals(CALLS, kind { it.copy(calls = CallOptions()) })
+    }
 }

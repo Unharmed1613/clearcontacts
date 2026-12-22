@@ -73,6 +73,8 @@ class FakePhone : RestoreAccess, MoveAccess {
     val hidden = mutableSetOf<Long>()
     val protected = mutableSetOf<Long>()
     val moved = mutableMapOf<Long, Long>()
+    val gaps = mutableMapOf<Long, Gap>()
+    val unfinished = UnfinishedMoves(File.createTempFile("moves", null).also { it.deleteOnExit() })
 
     var moreAccounts = emptyList<AccountInfo>()
 
@@ -111,7 +113,7 @@ class FakePhone : RestoreAccess, MoveAccess {
     fun number(id: Long) = raws.getValue(id).rows.firstOrNull { it.mimeType == MimeTypes.PHONE }?.values?.get(1)
     fun names() = raws.values.map { raw -> raw.rows.first { it.mimeType == MimeTypes.NAME }.values.getValue(1) }
 
-    private fun contacts() = raws.values.groupBy { contactOf.getValue(it.id) }.map { (id, raws) -> Contact(id, "", null, null, null, raws) }
+    fun contacts() = raws.values.groupBy { contactOf.getValue(it.id) }.map { (id, raws) -> Contact(id, "", null, null, null, raws) }
     private suspend fun photoOf(raw: RawContact) = if (raw.shownPhoto == null) emptyMap() else mapOf(raw.id to photo(raw))
 
     /**
@@ -127,8 +129,8 @@ class FakePhone : RestoreAccess, MoveAccess {
     private fun unmark(id: Long, mimeType: String) =
         edit(id) { raw -> raw.copy(rows = raw.rows.map { if (it.mimeType == mimeType) it.copy(isSuperPrimary = false) else it }) }
 
-    /** Android never stores the bytes it gets. */
-    private fun stored(row: DataRow) = if (row.blob == null) row else row.copy(blob = row.blob + 7)
+    /** Android never stores the bytes it gets, and no app can lock a row. */
+    private fun stored(row: DataRow) = (if (row.blob == null) row else row.copy(blob = row.blob + 7)).copy(isReadOnly = false)
 
     /** Remembers all contacts as they are now. */
     fun takeCopy() {
@@ -227,13 +229,31 @@ class FakePhone : RestoreAccess, MoveAccess {
 
     // --- Moving ---
 
-    override suspend fun parts(rawId: Long): List<RawContact>? {
+    /** A sync gives the Raw contact [id] another id. */
+    fun replaceId(id: Long): Long {
+        val new = nextId++
+        raws[new] = checkNotNull(raws.remove(id)).copy(id = new)
+        contactOf[new] = contactOf.getValue(id)
+        return new
+    }
+
+    fun clearDefaultsOf(id: Long) = clearDefaults(contactOf.filterValues { it == contactOf[id] }.keys)
+    fun titleOf(id: Long) = raws.getValue(id).rows.first { it.mimeType == MimeTypes.NAME }.values.getValue(1)
+    fun defaultsOf(id: Long) = raws.getValue(id).rows.filter { it.isSuperPrimary }.map { it.values[1] }
+
+    override suspend fun defaults() = raws.mapValues { (_, raw) -> raw.rows.filter { it.isSuperPrimary } }.filterValues { it.isNotEmpty() }
+    override suspend fun begin(from: Long, target: AccountRef) = unfinished.begin(from, target.type)
+    override suspend fun onCreated(from: Long, to: Long) = unfinished.onCreated(from, to)
+    override suspend fun end(from: Long) = unfinished.end(from)
+
+    override suspend fun parts(rawId: Long): Parts? {
         readProblem(rawId)?.let { throw it }
-        return linkedWith(rawId).filter { it !in hidden }.map(raws::getValue).ifEmpty { null }
+        return linkedWith(rawId).filter { it !in hidden }.map(raws::getValue).ifEmpty { null }?.let { Parts(it, gaps) }
     }
 
     override suspend fun read(rawId: Long): RawContact? {
         readProblem(rawId)?.let { throw it }
+        gaps[rawId]?.let { throw if (it == Gap.PHOTO) UnreadablePhotoException() else UnreadableContactException() }
         return raws[rawId]?.takeIf { rawId !in hidden }
     }
 

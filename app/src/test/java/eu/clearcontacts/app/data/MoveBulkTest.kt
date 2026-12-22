@@ -1,12 +1,15 @@
 package eu.clearcontacts.app.data
 
 import android.os.DeadObjectException
+import android.os.TransactionTooLargeException
 import eu.clearcontacts.app.core.AccountRef
 import eu.clearcontacts.app.core.CallOptions
 import eu.clearcontacts.app.core.DataRow
 import eu.clearcontacts.app.core.MimeTypes
 import eu.clearcontacts.app.core.RawContact
 import java.io.IOException
+import kotlin.random.Random
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -402,5 +405,188 @@ class MoveBulkTest {
         assertEquals(1, move(empty).getOrThrow().failed.size)
         assertTrue(empty in phone.raws)
         assertNull(phone.moved[empty])
+    }
+
+    // --- What Android does to default marks ---
+
+    @Test
+    fun `default marks that joining has cleared come back if the move fails, every time`() = runTest {
+        val id = phone.add(phone.name("Anna"), default("0421 1"))
+        val namesake = phone.add(phone.name("Anna"), default("0421 1"), account = phone.cloud)
+        repeat(2) {
+            val result = move(id).getOrThrow()
+            assertEquals(listOf(Failure("Anna", WriteResult.Conflict)), result.failed)
+            assertEquals(emptyList<String>(), result.withoutDefault)
+            assertEquals(listOf("0421 1"), phone.defaultsOf(id))
+            assertEquals(listOf("0421 1"), phone.defaultsOf(namesake))
+            assertEquals(2, phone.raws.size)
+        }
+    }
+
+    @Test
+    fun `default marks that cannot be set again are told, for each of them`() = runTest {
+        val id = phone.add(phone.name("Anna"), default("0421 1"))
+        phone.add(phone.name("Anna"), default("0421 1"), account = phone.cloud)
+        phone.updateResult = { _, _ -> WriteResult.Failed(IOException()) }
+        val result = move(id).getOrThrow()
+        assertEquals(1, result.failed.size)
+        assertEquals(listOf("Anna", "Anna"), result.withoutDefault)
+    }
+
+    @Test
+    fun `the default mark of a namesake also comes back if the move works`() = runTest {
+        val id = anna()
+        val part = phone.add(phone.name("Anna Arbeit"), default("0421 8"))
+        phone.join(id, part)
+        val namesake = phone.add(phone.name("Anna"), default("0421 1"), account = phone.cloud)
+
+        assertEquals(BulkResult(1, emptyList()), move(id).getOrThrow())
+
+        assertEquals(listOf("0421 8"), phone.defaultsOf(part))
+        assertEquals(listOf("0421 1"), phone.defaultsOf(namesake))
+    }
+
+    @Test
+    fun `a default number that somebody else has chosen meanwhile stays`() = runTest {
+        val id = phone.add(phone.name("Anna"), default("0421 1"), phone.phone("0421 2"))
+        phone.afterCreate = {
+            phone.edit(id) { raw -> raw.copy(rows = raw.rows.map { it.copy(isSuperPrimary = it.values[1] == "0421 2") }) }
+        }
+        val result = move(id).getOrThrow()
+        assertEquals(listOf("0421 2"), phone.defaultsOf(id))
+        assertEquals(emptyList<String>(), result.withoutDefault)
+    }
+
+    // --- When nobody can tell any more ---
+
+    @Test
+    fun `a new one that a sync has replaced may be there twice`() = runTest {
+        val id = anna()
+        phone.afterCreate = { phone.replaceId(it) }
+        val result = move(id).getOrThrow()
+        assertTrue(failsWith(UnclearMoveException::class.java)(result.failed.single().reason))
+        assertEquals(listOf("Anna"), result.maybeTwice)
+        assertEquals(emptyList<String>(), result.twice)
+        assertEquals(2, phone.raws.size)
+    }
+
+    @Test
+    fun `also if that happens after it was compared`() = runTest {
+        val id = anna()
+        phone.deleteResult = {
+            phone.replaceId(phone.raws.keys.last())
+            WriteResult.Conflict
+        }
+        val result = move(id).getOrThrow()
+        assertEquals(listOf(Failure("Anna", WriteResult.Conflict)), result.failed)
+        assertEquals(listOf("Anna"), result.maybeTwice)
+    }
+
+    @Test
+    fun `a namesake who cannot be separated is also told if the move fails`() = runTest {
+        val id = anna()
+        anna(account = phone.cloud)
+        phone.separateResult = WriteResult.Failed(IOException())
+        phone.deleteResult = { WriteResult.Conflict }
+        val result = move(id).getOrThrow()
+        assertEquals(1, result.failed.size)
+        assertEquals(listOf("Anna"), result.maybeLinked)
+    }
+
+    @Test
+    fun `a contact that is too large stays with its photo as it is`() = runTest {
+        phone.createResult = { WriteResult.Failed(TransactionTooLargeException()) }
+        assertStays(anna(phone.photo(3)), failsWith(TransactionTooLargeException::class.java))
+    }
+
+    @Test
+    fun `the first difference is told`() = runTest {
+        phone.afterCreate = { id -> phone.setNumber(id, "0421 999") }
+        val result = move(anna()).getOrThrow()
+        assertEquals(MimeTypes.PHONE, ((result.failed.single().reason as WriteResult.Failed).cause as IncompleteMoveException).kind)
+    }
+
+    // --- Interrupted ---
+
+    @Test
+    fun `each step is noted before the next one`() = runTest {
+        val id = anna()
+        var atCreate = emptyList<UnfinishedMove>()
+        var atDelete = emptyList<UnfinishedMove>()
+        phone.createResult = {
+            atCreate = phone.unfinished.all()
+            null
+        }
+        phone.deleteResult = {
+            atDelete = phone.unfinished.all()
+            null
+        }
+        move(id).getOrThrow()
+        assertEquals(listOf(UnfinishedMove(id, null, "com.example")), atCreate)
+        assertEquals(listOf(UnfinishedMove(id, phone.moved.getValue(id), "com.example")), atDelete)
+        assertEquals(emptyList<UnfinishedMove>(), phone.unfinished.all())
+    }
+
+    @Test
+    fun `the note goes as well if the move fails, but not if it is killed`() = runTest {
+        phone.deleteResult = { WriteResult.Conflict }
+        assertStays(anna()) { it == WriteResult.Conflict }
+        assertEquals(emptyList<UnfinishedMove>(), phone.unfinished.all())
+
+        phone.afterCreate = { throw CancellationException() }
+        val id = phone.raws.keys.single()
+        launch { move(id) }.join()
+        assertEquals(listOf(id), phone.unfinished.all().map { it.from })
+        assertEquals(id, phone.unfinished.findTwice { phone.contacts() }?.from)
+    }
+
+    // --- Whatever happens ---
+
+    @Test
+    fun `nothing is ever lost without a word`() = runTest {
+        val random = Random(15)
+        repeat(1_000) { round ->
+            phone.raws.clear()
+            phone.contactOf.clear()
+            fun number(value: String) = if (random.nextInt(2) == 0) default(value) else phone.phone(value)
+            // Whoever is called Anna and has this number can be joined by Android.
+            val ids = List(5) { index ->
+                val name = if (random.nextInt(3) > 0) "Anna" else "Anna $index"
+                phone.add(phone.name(name), number(if (random.nextInt(3) > 0) "0421 1" else "0421 2$index"), account = listOf(phone.device, phone.cloud).random(random))
+            }
+            if (random.nextBoolean()) phone.link(ids.take(2))
+            phone.clearDefaultsOf(ids[0])
+            if (random.nextBoolean()) phone.keepApart(*ids.toLongArray())
+            val fails = { random.nextInt(8) == 0 }
+            val failed = WriteResult.Failed(IOException())
+            phone.updateResult = { _, _ -> failed.takeIf { fails() } }
+            phone.separateResult = failed.takeIf { fails() }
+            phone.linkResult = failed.takeIf { fails() }
+            phone.removeResult = failed.takeIf { fails() }
+            phone.deleteResult = { failed.takeIf { fails() } }
+            phone.afterCreate = { if (fails()) phone.replaceId(it) else if (fails()) phone.setNumber(it, "0421 9") }
+            val before = phone.raws.toMap()
+            val marks = ids.associateWith(phone::defaultsOf)
+            val links = ids.associateWith { phone.linkedWith(it) }
+            val id = ids.first { before.getValue(it).account == phone.device || it == ids.last() }
+            val target = if (before.getValue(id).account == phone.device) phone.cloud else phone.device
+
+            val result = move(id, target = target).getOrThrow()
+
+            val message = "round $round: $result"
+            val new = phone.moved.remove(id)
+            assertEquals(message, result.done == 1, new != null)
+            fun now(old: Long) = if (old == id && new != null) new else old
+            for (old in ids) assertEquals(message, phone.number(now(old)), before.getValue(old).rows.first { it.mimeType == MimeTypes.PHONE }.values[1])
+            val hasMore = phone.raws.size > ids.size
+            assertEquals(message, hasMore, (result.twice + result.maybeTwice).isNotEmpty())
+            for (old in ids) if (phone.defaultsOf(now(old)) != marks.getValue(old)) {
+                assertTrue("$message: mark of $old", phone.titleOf(now(old)) in result.withoutDefault)
+            }
+            // Only the moved contact: two strangers whom Android has joined through the new one can stay joined with each other.
+            val isLinked = phone.linkedWith(now(id)).filter { it in ids.map(::now) }.toSet() == links.getValue(id).map(::now).toSet()
+            if (!isLinked) assertTrue("$message: links", (result.withoutLink + result.maybeLinked).isNotEmpty())
+            assertEquals(message, emptyList<UnfinishedMove>(), phone.unfinished.all())
+        }
     }
 }

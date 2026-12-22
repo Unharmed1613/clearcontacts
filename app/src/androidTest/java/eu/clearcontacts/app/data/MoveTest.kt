@@ -1,8 +1,14 @@
 package eu.clearcontacts.app.data
 
 import android.Manifest
+import android.content.ContentValues
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.os.Build
+import android.os.TransactionTooLargeException
+import android.provider.ContactsContract
+import android.provider.ContactsContract.Data
+import android.provider.ContactsContract.RawContacts
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
@@ -15,9 +21,11 @@ import eu.clearcontacts.app.core.AccountRef
 import eu.clearcontacts.app.core.CallOptions
 import eu.clearcontacts.app.core.DataRow
 import eu.clearcontacts.app.core.MimeTypes
+import eu.clearcontacts.app.core.PreferredSim
 import eu.clearcontacts.app.core.RawContact
 import eu.clearcontacts.app.core.RowChange
 import eu.clearcontacts.app.core.copiedTo
+import eu.clearcontacts.app.core.lostLocks
 import java.io.ByteArrayOutputStream
 import java.io.File
 import kotlinx.coroutines.runBlocking
@@ -25,6 +33,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -191,5 +200,81 @@ class MoveTest {
 
         assertEquals(WriteResult.Rejected, result)
         assertEquals(emptyList<Long>(), TestAccounts.rawIds(TestAccounts.silent))
+    }
+
+    @Test
+    fun thePreferredSimCardGoesAlong() = runBlocking {
+        assumeTrue(Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)
+        val sim = PreferredSim("eu.clearcontacts.test/.NoSuchSim", "zz-test")
+        val id = TestContacts.createRaw("ZZ Test Anna", number("0421 100001").copy(preferredSim = sim))
+        assertEquals(sim, read(id).rows.single { it.mimeType == MimeTypes.PHONE }.preferredSim)
+
+        assertEquals(BulkResult(1, emptyList()), bulk().move(listOf(read(id)), target).getOrThrow())
+
+        assertEquals(sim, read(app.moving.newIds.getValue(id)).rows.single { it.mimeType == MimeTypes.PHONE }.preferredSim)
+    }
+
+    /** Only a sync can lock a row, so this one is written as one, in the account of the tests. */
+    @Test
+    fun aLockedRowIsRecognizedAndGoesAlong() = runBlocking {
+        val id = (app.writer.create(target, listOf(row(MimeTypes.NAME, 1 to "ZZ Test Anna"))) as WriteResult.Done).rawId
+        val asSync = Data.CONTENT_URI.buildUpon()
+            .appendQueryParameter(ContactsContract.CALLER_IS_SYNCADAPTER, "true")
+            .appendQueryParameter(RawContacts.ACCOUNT_NAME, target.name)
+            .appendQueryParameter(RawContacts.ACCOUNT_TYPE, target.type)
+            .build()
+        val values = ContentValues().apply {
+            put(Data.RAW_CONTACT_ID, id)
+            put(Data.MIMETYPE, MimeTypes.PHONE)
+            put(Data.DATA1, "0421 100001")
+            put(Data.DATA2, 2)
+            put(Data.IS_READ_ONLY, 1)
+        }
+        assertNotNull(app.contentResolver.insert(asSync, values))
+        val before = read(id)
+        assertEquals(listOf(MimeTypes.PHONE), before.lostLocks.map { it.mimeType })
+
+        assertEquals(BulkResult(1, emptyList()), bulk().move(listOf(before), app.accounts.all().first().ref).getOrThrow())
+
+        val moved = read(app.moving.newIds.getValue(id))
+        assertNotNull(before.copiedTo(moved, app.moving::sizeOf))
+        assertEquals(emptyList<DataRow>(), moved.lostLocks)
+    }
+
+    @Test
+    fun defaultMarksComeBackWhenTheMoveFails() = runBlocking {
+        fun marked() = number("0421 100001").copy(isPrimary = true, isSuperPrimary = true)
+        val id = TestContacts.createRaw("ZZ Test Anna", marked())
+        val namesake = (app.writer.create(target, listOf(row(MimeTypes.NAME, 1 to "ZZ Test Anna"), number("0421 100001"))) as WriteResult.Done).rawId
+        app.writer.separate(listOf(id), listOf(namesake))
+        // Whatever Android does by joining them, this clears the mark for sure.
+        val clearing = object : MoveAccess by app.moving {
+            override suspend fun create(account: AccountRef, rows: List<DataRow>, starred: Boolean, calls: CallOptions) =
+                app.moving.create(account, rows, starred, calls).also {
+                    val raw = this@MoveTest.read(id)
+                    val number = raw.rows.single { it.mimeType == MimeTypes.PHONE }
+                    assertTrue(app.writer.update(raw, listOf(RowChange.Update(number.copy(isPrimary = false, isSuperPrimary = false)))) is WriteResult.Done)
+                }
+        }
+        assertEquals(setOf(id), app.moving.defaults().keys intersect setOf(id, namesake))
+
+        val result = bulk(clearing).move(listOf(read(id)), target).getOrThrow()
+
+        assertEquals(1, result.failed.size)
+        assertEquals(emptyList<String>(), result.withoutDefault)
+        assertTrue(read(id).rows.single { it.mimeType == MimeTypes.PHONE }.isSuperPrimary)
+        assertEquals("the namesake stays", listOf(namesake), TestAccounts.rawIds(target))
+    }
+
+    @Test
+    fun aContactThatIsTooLargeStaysWithItsPhoto() {
+        val rows = List(480) { row(MimeTypes.NOTE, 1 to "ZZ $it") }
+        val id = TestContacts.createRaw("ZZ Test Anna", *rows.toTypedArray(), photo())
+        // Together with what the app checks this is more than one transaction takes.
+        val large = object : MoveAccess by app.moving {
+            override suspend fun create(account: AccountRef, rows: List<DataRow>, starred: Boolean, calls: CallOptions) =
+                app.moving.create(account, rows + List(30) { row(MimeTypes.NOTE, 1 to "more $it") }, starred, calls)
+        }
+        assertStays(id, large) { it is WriteResult.Failed && it.cause is TransactionTooLargeException }
     }
 }

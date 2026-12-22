@@ -10,6 +10,9 @@ enum class Refusal {
     /** Android takes new Contacts only in its default Account right now. */
     LOCKED,
     READ_ONLY,
+
+    /** Nobody can check what the card has really saved, so the original must not be deleted for it. */
+    SIM,
 }
 
 /** Where a new Contact goes: the [chosen] Account, else Android's [default] one; null if the user has to be asked. */
@@ -19,8 +22,9 @@ fun accountForNew(chosen: AccountRef?, default: AccountRef?, accounts: List<Acco
 /** Whether [used] stands in for the Account [chosen] by the user, who has to be told. */
 fun standsIn(used: AccountRef?, chosen: AccountRef?): Boolean = used != null && chosen != null && used != chosen
 
-/** Why [account], one of [accounts], takes no new Contacts; null if it does. */
-fun refusal(account: AccountInfo, accounts: List<AccountInfo>): Refusal? = when {
+/** Why [account], one of [accounts], takes no new Contacts, or none that are moved there if this [isMove]; null if it does. */
+fun refusal(account: AccountInfo, accounts: List<AccountInfo>, isMove: Boolean = false): Refusal? = when {
+    isMove && account.kind == AccountKind.SIM -> Refusal.SIM
     account.acceptsNew -> null
     account.kind != AccountKind.SYNCED && accounts.none { it.kind == AccountKind.DEVICE && it.acceptsNew } -> Refusal.LOCKED
     else -> Refusal.READ_ONLY

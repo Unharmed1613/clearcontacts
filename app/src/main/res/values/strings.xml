@@ -409,7 +409,7 @@
     <string name="merge_voicemail">Calls straight to voicemail</string>
     <string name="merge_voicemail_on">on for the contact that is deleted</string>
     <string name="merge_voicemail_off">off for the contact that is deleted</string>
-    <string name="merge_calls_not_in_copy">These settings for calls are not in the safety copy either.</string>
+    <string name="merge_calls_not_in_copy">These settings are not in the safety copy either.</string>
     <string name="move">Move</string>
     <string name="move_reading">Reading the contact</string>
     <string name="move_retry">Try again</string>
@@ -453,6 +453,26 @@
     <string name="move_twice">This contact may now exist twice, because the new one could not be removed again. Please compare the two and delete one of them.</string>
     <string name="result_twice">Now there twice (%1$d)</string>
     <string name="result_without_default">Lost the mark for the default number or address (%1$d)</string>
-    <string name="failure_incomplete">The new contact was not exactly like the old one. The old one was kept.</string>
+    <string name="failure_incomplete">The new contact was not exactly like the old one. This was different: %1$s. The old one was kept.</string>
     <string name="failure_unclear">Android did not say whether everything was saved. Please check whether this contact is there twice or incomplete.</string>
+    <string name="account_sim_no_move">Contacts cannot be moved to a SIM card, because the app cannot check whether the card has saved everything.</string>
+    <string name="move_lost_lock">The protection against changes of these entries: %1$s</string>
+    <string name="move_photo_unreadable">Stays, because its photo cannot be read right now.</string>
+    <string name="move_unreadable">Stays, because not everything about it can be read right now.</string>
+    <string name="move_maybe_twice">This contact may now exist twice: the app did not find the new one again, which can happen after a sync. Please look for it and delete one of the two.</string>
+    <string name="result_maybe_twice">Possibly there twice (%1$d)</string>
+    <string name="failure_photo_unreadable">Its photo cannot be read right now, so it was left as it is.</string>
+    <string name="failure_unreadable">Not everything about it can be read right now, so it was left as it is.</string>
+    <string name="kind_date">Date</string>
+    <string name="kind_relation">Relationship</string>
+    <string name="kind_messenger">Messenger</string>
+    <string name="kind_favorite">Favorite</string>
+    <string name="kind_calls">Ringtone or voicemail</string>
+    <string name="kind_other">Another entry</string>
+    <string name="merge_sim_lost">The SIM card that is chosen for calls to it</string>
+    <string name="merge_lock_lost">The protection against changes</string>
+    <string name="move_interrupted_title">Moving was interrupted</string>
+    <string name="move_interrupted">A contact was being moved when the app was closed. It now exists twice. Please compare the two and delete one of them.</string>
+    <string name="move_interrupted_show">Show contact</string>
+    <string name="move_interrupted_close">Close</string>
 </resources>

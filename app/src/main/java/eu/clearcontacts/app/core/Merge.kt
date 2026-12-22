@@ -5,7 +5,8 @@ data class Choice(val mimeType: String, val a: DataRow, val b: DataRow)
 
 /**
  * How [keep] takes over what [remove] has, which is deleted then. [changes] are those that depend on no choice; without a
- * choice, the values of [keep] stay. [dropped] are the values of [remove] that get lost whatever is chosen.
+ * choice, the values of [keep] stay. [dropped] are the values of [remove] that get lost whatever is chosen. Those of
+ * [withoutSim] lose the SIM card they are called with, and those of [withoutLock] can be changed by everybody then.
  */
 data class MergePlan(
     val keep: RawContact,
@@ -13,12 +14,17 @@ data class MergePlan(
     val changes: List<RowChange>,
     val choices: List<Choice>,
     val dropped: List<DataRow> = emptyList(),
+    val withoutSim: List<DataRow> = emptyList(),
+    val withoutLock: List<DataRow> = emptyList(),
 ) {
     /** Both have a ringtone of their own, and only that of [keep] can stay. */
     val losesRingtone: Boolean get() = remove.calls.ringtone != null && keep.calls.ringtone != null && keep.calls.ringtone != remove.calls.ringtone
 
     /** Whether calls go straight to voicemail stays as it is for [keep], but was different for [remove]. */
     val losesVoicemail: Boolean get() = remove.calls.toVoicemail != keep.calls.toVoicemail
+
+    /** Something gets lost beside the values themselves. */
+    val losesSettings: Boolean get() = losesRingtone || losesVoicemail || withoutSim.isNotEmpty() || withoutLock.isNotEmpty()
 
     /** All changes to [keep]; [chosen] has the row to take by the kind of the [Choice]. */
     fun changesWith(chosen: Map<String, DataRow>): List<RowChange> {
@@ -67,7 +73,7 @@ fun mergedCalls(keep: RawContact, remove: RawContact) = keep.calls.copy(ringtone
 
 /** Whether this is what Android makes of the [written] row, to which it only adds what it derives from that. */
 private fun DataRow.isWritten(written: DataRow): Boolean {
-    if (mimeType != written.mimeType) return false
+    if (mimeType != written.mimeType || preferredSim != written.preferredSim) return false
     if (mimeType == MimeTypes.PHOTO) return blob != null
     val derived = DERIVED[mimeType].orEmpty()
     return blob.contentEquals(written.blob) && (1..14).all { text(it) == written.text(it) || it in derived && !written.has(it) }
@@ -258,7 +264,17 @@ private class Merger(private val keep: RawContact, private val remove: RawContac
 
         val before = keep.rows.associateBy { it.id }
         val updates = rows.filter { it.id != 0L && it != before[it.id] }.map { RowChange.Update(it) }
-        return MergePlan(keep, remove, listOfNotNull(photo) + updates + rows.filter { it.id == 0L }.map { RowChange.Insert(it) }, choices, dropped)
+        return MergePlan(keep, remove, listOfNotNull(photo) + updates + rows.filter { it.id == 0L }.map { RowChange.Insert(it.copy(isReadOnly = false)) }, choices, dropped, withoutSim(), withoutLock())
+    }
+
+    /** Those of [remove] that are called with a SIM card, unless the same number has that in the merged Contact. */
+    private fun withoutSim() = remove.rows.filter { row ->
+        row.preferredSim != null && row.hasContent && rows.none { it.preferredSim == row.preferredSim && it.isSame(row, countryCode) }
+    }
+
+    /** No app can lock a row, so only one that is locked in [keep] already stays that. */
+    private fun withoutLock() = remove.rows.filter { row ->
+        row.isReadOnly && row.hasContent && keep.rows.none { it.isReadOnly && it.isSame(row, countryCode) }
     }
 
     private fun DataRow.isIn(other: DataRow) = other.isSame(this, countryCode) && other.filledFrom(this) == other && !losesTo(other)
@@ -299,7 +315,7 @@ private class Merger(private val keep: RawContact, private val remove: RawContac
             if (equal < 0) {
                 rows += row.copy(id = 0, isPrimary = false, isSuperPrimary = false)
             } else {
-                rows[equal] = rows[equal].filledFrom(row)
+                rows[equal] = rows[equal].filledFrom(row).let { if (it.preferredSim == null) it.copy(preferredSim = row.preferredSim) else it }
                 if (row.losesTo(rows[equal])) dropped += row
             }
             row to if (equal < 0) rows.lastIndex else equal

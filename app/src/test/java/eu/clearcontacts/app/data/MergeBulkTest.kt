@@ -428,4 +428,12 @@ class MergeBulkTest {
         full = { throw SecurityException() }
         assertEquals(PairRead.Failed, pairs.read(1, 2))
     }
+
+    @Test
+    fun `what no copy can hold does not keep two from being merged`() = runTest {
+        val phone = phone()
+        phone.locksRows = true
+        val (a, b, _) = phone.three()
+        assertTrue(phone.mergeTwo(a, b, CleanupSession()) is WriteResult.Done)
+    }
 }

@@ -33,6 +33,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import eu.clearcontacts.app.R
 import eu.clearcontacts.app.core.AccountRef
+import eu.clearcontacts.app.core.MimeTypes
 import eu.clearcontacts.app.core.RawContact
 import eu.clearcontacts.app.core.titleOf
 import eu.clearcontacts.app.data.AccountInfo
@@ -75,7 +76,7 @@ fun MoveScreen(rawId: Long, onBack: () -> Unit, viewModel: MoveViewModel = viewM
     var pickingAccount by rememberSaveable { mutableStateOf(false) }
     var isRefused by rememberSaveable { mutableStateOf(false) }
     val preview = state as? MoveState.Preview
-    val targets = remember(preview) { preview?.let { moveTargets(it.parts, it.accounts) }.orEmpty() }
+    val targets = remember(preview) { preview?.let { moveTargets(it.parts, it.accounts, it.gaps) }.orEmpty() }
     val start = rememberWriteAccess { granted ->
         isRefused = !granted
         if (granted) preview?.let(viewModel::start)
@@ -129,7 +130,7 @@ fun MoveScreen(rawId: Long, onBack: () -> Unit, viewModel: MoveViewModel = viewM
 
     if (pickingAccount && preview != null) {
         AccountPicker(
-            stringResource(R.string.move_account), preview.accounts, offered = targets,
+            stringResource(R.string.move_account), preview.accounts, offered = targets, isMove = true,
             onDismiss = { pickingAccount = false },
             onChoose = { account ->
                 pickingAccount = false
@@ -140,7 +141,7 @@ fun MoveScreen(rawId: Long, onBack: () -> Unit, viewModel: MoveViewModel = viewM
 }
 
 private fun LazyListScope.preview(now: MoveState.Preview, target: AccountRef?, targets: List<AccountInfo>, isHidden: Boolean, onPick: () -> Unit) {
-    val plan = movePlan(now.parts, target, now.accounts)
+    val plan = movePlan(now.parts, target, now.accounts, now.gaps)
     item {
         Notice(
             titleOf(now.parts.first().rows)?.ifBlank { null } ?: stringResource(R.string.no_name),
@@ -175,6 +176,8 @@ private fun Part(raw: RawContact, accounts: List<AccountInfo>, target: AccountRe
             Staying.THERE_ALREADY -> Line(stringResource(R.string.move_there_already))
             Staying.READ_ONLY -> Line(stringResource(R.string.move_read_only))
             Staying.NOTHING_TO_MOVE -> Line(stringResource(R.string.move_only_other_apps))
+            Staying.PHOTO_UNREADABLE -> Line(stringResource(R.string.move_photo_unreadable))
+            Staying.UNREADABLE -> Line(stringResource(R.string.move_unreadable))
             null -> {
                 if (target != null) Line(stringResource(R.string.move_to, accountLabel(target, accounts, device)))
                 LeftBehindLines(leftBehind(raw))
@@ -192,6 +195,10 @@ private fun LeftBehindLines(left: LeftBehind) {
     if (left.otherApps > 0) Line(pluralStringResource(R.plurals.move_lost_other, left.otherApps, left.otherApps))
     if (left.hasMorePhotos) Line(stringResource(R.string.move_lost_photos))
     if (left.withExtras.isNotEmpty()) Line(stringResource(R.string.move_lost_extras, left.withExtras.map { rowLabel(resources, it) }.distinct().joinToString()))
+    if (left.withoutLock.isNotEmpty()) {
+        val photo = stringResource(R.string.field_photo)
+        Line(stringResource(R.string.move_lost_lock, left.withoutLock.map { if (it.mimeType == MimeTypes.PHOTO) photo else rowLabel(resources, it) }.distinct().joinToString()))
+    }
 }
 
 @Composable
@@ -208,10 +215,11 @@ private fun Result(finished: MoveState.Finished) = finished.result.fold(
             finished.title.ifEmpty { stringResource(R.string.no_name) },
             // What the user has to look after comes first.
             if (result.twice.isNotEmpty()) stringResource(R.string.move_twice) else null,
+            if (result.maybeTwice.isNotEmpty()) stringResource(R.string.move_maybe_twice) else null,
             if (result.failed.isNotEmpty()) pluralStringResource(R.plurals.import_failed, result.failed.size, result.failed.size) else null,
             endText(result.end)?.let { stringResource(it) },
             if (left > 0) pluralStringResource(R.plurals.move_left, left, left) else null,
-            isProblem = result.done == 0 || result.twice.isNotEmpty(),
+            isProblem = result.done == 0 || result.twice.isNotEmpty() || result.maybeTwice.isNotEmpty(),
         )
     },
     onFailure = { Notice(stringResource(if (it is BulkChangeRunningException) R.string.move_other_running else R.string.move_no_copy), isProblem = true) },

@@ -32,4 +32,12 @@ class MoveLogicTest {
     @Test
     fun `nothing stays behind of what every account can have`() =
         assertTrue(leftBehind(raw(row(MimeTypes.NAME), row(MimeTypes.PHONE), row(MimeTypes.PHOTO, blob = byteArrayOf(1)))).isEmpty)
+
+    @Test
+    fun `a lost lock is named, so not everything goes along`() {
+        val locked = row(MimeTypes.PHONE).copy(isReadOnly = true)
+        val left = leftBehind(raw(row(MimeTypes.NAME), locked))
+        assertEquals(listOf(locked), left.withoutLock)
+        assertFalse(left.isEmpty)
+    }
 }

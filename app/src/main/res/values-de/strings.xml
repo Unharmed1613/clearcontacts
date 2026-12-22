@@ -408,7 +408,7 @@
     <string name="merge_voicemail">Anrufe direkt an die Mailbox</string>
     <string name="merge_voicemail_on">an bei dem Kontakt, der gelöscht wird</string>
     <string name="merge_voicemail_off">aus bei dem Kontakt, der gelöscht wird</string>
-    <string name="merge_calls_not_in_copy">Diese Einstellungen für Anrufe stehen auch nicht in der Sicherung.</string>
+    <string name="merge_calls_not_in_copy">Diese Einstellungen stehen auch nicht in der Sicherung.</string>
     <string name="move">Verschieben</string>
     <string name="move_reading">Kontakt wird gelesen</string>
     <string name="move_retry">Noch einmal versuchen</string>
@@ -452,6 +452,26 @@
     <string name="move_twice">Diesen Kontakt gibt es jetzt vielleicht doppelt, weil sich der neue nicht wieder entfernen ließ. Bitte vergleiche die beiden und lösche einen davon.</string>
     <string name="result_twice">Jetzt doppelt vorhanden (%1$d)</string>
     <string name="result_without_default">Ohne die Markierung für Standardnummer oder Standardadresse (%1$d)</string>
-    <string name="failure_incomplete">Der neue Kontakt war nicht genau wie der alte. Der alte wurde behalten.</string>
+    <string name="failure_incomplete">Der neue Kontakt war nicht genau wie der alte. Das war anders: %1$s. Der alte wurde behalten.</string>
     <string name="failure_unclear">Android hat nicht gemeldet, ob alles gespeichert wurde. Bitte prüfe, ob es diesen Kontakt doppelt gibt oder ob etwas fehlt.</string>
+    <string name="account_sim_no_move">Auf eine SIM-Karte lässt sich nichts verschieben, weil die App nicht prüfen kann, ob die Karte alles gespeichert hat.</string>
+    <string name="move_lost_lock">Der Schutz vor Änderungen bei diesen Angaben: %1$s</string>
+    <string name="move_photo_unreadable">Bleibt, weil sich sein Foto gerade nicht lesen lässt.</string>
+    <string name="move_unreadable">Bleibt, weil sich gerade nicht alles von ihm lesen lässt.</string>
+    <string name="move_maybe_twice">Diesen Kontakt gibt es jetzt vielleicht doppelt: Die App hat den neuen nicht wiedergefunden, was nach einer Synchronisierung vorkommen kann. Bitte suche nach ihm und lösche einen der beiden.</string>
+    <string name="result_maybe_twice">Vielleicht doppelt vorhanden (%1$d)</string>
+    <string name="failure_photo_unreadable">Sein Foto lässt sich gerade nicht lesen, deshalb blieb er, wie er ist.</string>
+    <string name="failure_unreadable">Gerade lässt sich nicht alles von ihm lesen, deshalb blieb er, wie er ist.</string>
+    <string name="kind_date">Datum</string>
+    <string name="kind_relation">Beziehung</string>
+    <string name="kind_messenger">Messenger</string>
+    <string name="kind_favorite">Favorit</string>
+    <string name="kind_calls">Klingelton oder Mailbox</string>
+    <string name="kind_other">Eine andere Angabe</string>
+    <string name="merge_sim_lost">Die SIM-Karte, die für Anrufe dorthin gewählt ist</string>
+    <string name="merge_lock_lost">Der Schutz vor Änderungen</string>
+    <string name="move_interrupted_title">Verschieben unterbrochen</string>
+    <string name="move_interrupted">Ein Kontakt wurde gerade verschoben, als die App beendet wurde. Es gibt ihn jetzt doppelt. Bitte vergleiche die beiden und lösche einen davon.</string>
+    <string name="move_interrupted_show">Kontakt anzeigen</string>
+    <string name="move_interrupted_close">Schließen</string>
 </resources>

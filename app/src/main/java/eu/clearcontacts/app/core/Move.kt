@@ -32,6 +32,9 @@ fun notCarried(raw: RawContact): List<String> {
     }.map { it.mimeType }
 }
 
+/** The rows that come along when this is moved, but can be changed by everybody then: see [DataRow.isReadOnly]. */
+val RawContact.lostLocks: List<DataRow> get() = rowsToMove.filter { it.isReadOnly }
+
 /**
  * Whether this is still what [before] was, so that whoever has seen that knows this. What a sync remembers of it does not
  * count, and neither do the bare primary marks, which Android moves by itself.
@@ -40,7 +43,7 @@ fun RawContact.isSameAs(before: RawContact): Boolean {
     fun content(raw: RawContact) = raw.rows.groupingBy { row ->
         // Column 14 of a photo is the number of its file.
         val values = row.values.filter { (column, value) -> value.isNotEmpty() && !(row.mimeType == MimeTypes.PHOTO && column == 14) }
-        listOf(row.mimeType, values, row.blob?.toList(), row.isSuperPrimary, row.isPartial)
+        listOf(row.mimeType, values, row.blob?.toList(), row.isSuperPrimary, row.isPartial, row.isReadOnly, row.preferredSim)
     }.eachCount()
     return id == before.id && account == before.account && starred == before.starred && calls == before.calls && content(this) == content(before)
 }
@@ -69,10 +72,21 @@ class Copied(private val rows: List<Pair<DataRow, DataRow>>) {
  * Every text has to be exactly the same, except for what Android derives: [TECHNICAL] columns never count, and a part of a
  * name or address may be filled where there was none. Whatever was there must not have changed. Android encodes each photo
  * anew, so of that only the size of the picture can be compared, which [sizeOf] tells. The default marks do not count,
- * because they can only be given once the original is gone; see [Copied.defaults].
+ * because they can only be given once the original is gone; see [Copied.defaults]. Neither do locks; see [lostLocks].
  */
-fun RawContact.copiedTo(copy: RawContact, sizeOf: (ByteArray) -> PictureSize?): Copied? {
-    if (starred != copy.starred || calls != copy.calls) return null
+fun RawContact.copiedTo(copy: RawContact, sizeOf: (ByteArray) -> PictureSize?): Copied? = compare(copy, sizeOf).first
+
+/** The kind of the first thing that [copiedTo] finds to be different in [copy]: a MIME type, [STAR] or [CALLS]. Null if nothing is. */
+fun RawContact.differenceFrom(copy: RawContact, sizeOf: (ByteArray) -> PictureSize?): String? = compare(copy, sizeOf).second
+
+/** What [differenceFrom] calls the star, and what applies to calls. */
+const val STAR = "star"
+const val CALLS = "calls"
+
+/** Either what is copied or the kind of the first difference. */
+private fun RawContact.compare(copy: RawContact, sizeOf: (ByteArray) -> PictureSize?): Pair<Copied?, String?> {
+    if (starred != copy.starred) return null to STAR
+    if (calls != copy.calls) return null to CALLS
     val left = copy.rowsToMove.toMutableList()
     val pairs = mutableListOf<Pair<DataRow, DataRow>>()
     fun match(rows: List<DataRow>, isCopy: (DataRow, DataRow) -> Boolean) = rows.filter { row ->
@@ -84,11 +98,12 @@ fun RawContact.copiedTo(copy: RawContact, sizeOf: (ByteArray) -> PictureSize?): 
     // Those that fit exactly come first, or a row that something was added to could take the place of another one.
     val rest = match(rowsToMove) { row, other -> row.isCopiedTo(other, sizeOf, mayBeFilled = false) }
     val missing = match(rest) { row, other -> row.isCopiedTo(other, sizeOf, mayBeFilled = true) }
-    return if (missing.isEmpty() && left.isEmpty()) Copied(pairs) else null
+    val different = missing.firstOrNull() ?: left.firstOrNull()
+    return if (different == null) Copied(pairs) to null else null to different.mimeType
 }
 
 private fun DataRow.isCopiedTo(copy: DataRow, sizeOf: (ByteArray) -> PictureSize?, mayBeFilled: Boolean): Boolean {
-    if (mimeType != copy.mimeType) return false
+    if (mimeType != copy.mimeType || preferredSim != copy.preferredSim) return false
     if (mimeType == MimeTypes.PHOTO) return blob?.let(sizeOf).let { it != null && it == copy.blob?.let(sizeOf) }
     val technical = TECHNICAL[mimeType].orEmpty()
     val derived = if (mayBeFilled) DERIVED[mimeType].orEmpty() else emptySet()

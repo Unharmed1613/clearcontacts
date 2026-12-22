@@ -142,4 +142,38 @@ class MovesTest {
         advanceUntilIdle()
         assertEquals(listOf(second), (moves.state.value as MoveState.Preview).parts.map { it.id })
     }
+
+    @Test
+    fun `a SIM card is shown, but nothing moves there`() = runTest {
+        val sim = AccountInfo(AccountRef("sim", "com.sim"), AccountKind.SIM, "SIM", writable = true, acceptsNew = true)
+        phone.moreAccounts = listOf(sim)
+        val moves = moves()
+        val id = phone.add(phone.name("Anna"))
+        moves.open(id)
+        advanceUntilIdle()
+        val preview = moves.state.value as MoveState.Preview
+        assertTrue(sim in moveTargets(preview.parts, preview.accounts))
+        assertFalse(moves.start(preview, sim.ref))
+        assertEquals(1, bulk.move(preview.parts, sim.ref).getOrThrow().failed.size)
+        assertEquals(setOf(id), phone.raws.keys)
+    }
+
+    @Test
+    fun `a part whose photo cannot be read does not hold up the others`() = runTest {
+        val broken = phone.add(phone.name("Anna"), phone.photo(3))
+        val other = phone.add(phone.name("Anna Arbeit"))
+        phone.join(broken, other)
+        phone.gaps[broken] = Gap.PHOTO
+        val moves = moves()
+        moves.open(other)
+        advanceUntilIdle()
+        val preview = moves.state.value as MoveState.Preview
+        val plan = movePlan(preview.parts, phone.cloud, preview.accounts, preview.gaps)
+        assertEquals(listOf(broken to Staying.PHOTO_UNREADABLE), plan.staying.map { it.first.id to it.second })
+
+        assertTrue(moves.start(preview, phone.cloud))
+        advanceUntilIdle()
+        assertEquals(1, (moves.state.value as MoveState.Finished).result.getOrThrow().done)
+        assertEquals(phone.device, phone.raws.getValue(broken).account)
+    }
 }

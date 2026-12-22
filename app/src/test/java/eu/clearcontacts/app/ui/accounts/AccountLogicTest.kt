@@ -60,6 +60,15 @@ class AccountLogicTest {
     }
 
     @Test
+    fun `a SIM card takes new contacts, but none that are moved`() {
+        val sim = info("sim", AccountKind.SIM, acceptsNew = true)
+        assertNull(refusal(sim, listOf(device, sim)))
+        assertEquals(Refusal.SIM, refusal(sim, listOf(device, sim), isMove = true))
+        assertEquals("the lock is not the only reason", Refusal.SIM, refusal(sim.copy(acceptsNew = false), listOf(locked, sim), isMove = true))
+        assertNull(refusal(device, listOf(device, sim), isMove = true))
+    }
+
+    @Test
     fun `only parts in writable accounts can be edited`() {
         fun raw(id: Long, account: AccountInfo) = RawContact(id, account.ref, null, 1, false, emptyList())
         val parts = listOf(raw(1, device), raw(2, readOnly), raw(3, cloud), raw(4, other))

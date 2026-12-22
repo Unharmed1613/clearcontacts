@@ -23,26 +23,29 @@ enum class Staying {
 
     /** It holds nothing but what stays behind; see [eu.clearcontacts.app.core.notCarried]. */
     NOTHING_TO_MOVE,
+    PHOTO_UNREADABLE,
+    UNREADABLE,
 }
 
 /** Which parts of a Contact move, and why the others do not. */
 data class MovePlan(val going: List<RawContact>, val staying: List<Pair<RawContact, Staying>>)
 
 /** What moving the Contact with [parts] to [target] means; without a target yet, which parts could be moved at all. */
-fun movePlan(parts: List<RawContact>, target: AccountRef?, accounts: List<AccountInfo>): MovePlan {
+fun movePlan(parts: List<RawContact>, target: AccountRef?, accounts: List<AccountInfo>, gaps: Map<Long, Gap> = emptyMap()): MovePlan {
     fun reason(raw: RawContact) = when {
         raw.account == target -> Staying.THERE_ALREADY
         accounts.none { it.ref == raw.account && it.writable } -> Staying.READ_ONLY
         raw.rowsToMove.isEmpty() -> Staying.NOTHING_TO_MOVE
+        raw.id in gaps -> if (gaps[raw.id] == Gap.PHOTO) Staying.PHOTO_UNREADABLE else Staying.UNREADABLE
         else -> null
     }
     val (going, staying) = parts.map { it to reason(it) }.partition { it.second == null }
     return MovePlan(going.map { it.first }, staying.mapNotNull { (raw, reason) -> reason?.let { raw to it } })
 }
 
-/** Those of [accounts] that something of the Contact with [parts] could move to, also if they take no new Contacts right now. */
-fun moveTargets(parts: List<RawContact>, accounts: List<AccountInfo>): List<AccountInfo> =
-    accounts.filter { movePlan(parts, it.ref, accounts).going.isNotEmpty() }
+/** Those of [accounts] that something of the Contact with [parts] could move to, also if they take no new Contacts right now or are a SIM card, which has to be said. */
+fun moveTargets(parts: List<RawContact>, accounts: List<AccountInfo>, gaps: Map<Long, Gap> = emptyMap()): List<AccountInfo> =
+    accounts.filter { movePlan(parts, it.ref, accounts, gaps).going.isNotEmpty() }
 
 /** Where a move stands. Those that are no data class are compared by reference: each preview is its own. */
 sealed interface MoveState {
@@ -54,8 +57,8 @@ sealed interface MoveState {
     /** The Contact [isGone], or it cannot be read right now. */
     class Unusable(val isGone: Boolean) : MoveState
 
-    /** Waits for the user to choose an Account for the Contact with these [parts]. */
-    class Preview(val parts: List<RawContact>, val accounts: List<AccountInfo>) : MoveState
+    /** Waits for the user to choose an Account for the Contact with these [parts], of which those in [gaps] cannot be read as a whole. */
+    class Preview(val parts: List<RawContact>, val accounts: List<AccountInfo>, val gaps: Map<Long, Gap> = emptyMap()) : MoveState
 
     /** [total] parts of the Contact called [title] are being moved; [tried] is null while the Safety copy is being made. */
     data class Running(val title: String, val total: Int, val tried: Int? = null, val stopping: Boolean = false) : MoveState
@@ -93,7 +96,7 @@ class Moves(
     private val MoveState.isReplaceable get() = this !is MoveState.Running && this !is MoveState.Finished
 
     private suspend fun read(rawId: Long): MoveState = try {
-        phone.parts(rawId)?.let { MoveState.Preview(it, phone.accounts()) } ?: MoveState.Unusable(isGone = true)
+        phone.parts(rawId)?.let { MoveState.Preview(it.raws, phone.accounts(), it.gaps) } ?: MoveState.Unusable(isGone = true)
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
@@ -103,8 +106,8 @@ class Moves(
 
     /** Moves the Contact of [preview] to [target]. False if that is not possible or not what is waiting any more, such as after a second tap. */
     fun start(preview: MoveState.Preview, target: AccountRef): Boolean {
-        if (preview.accounts.none { it.ref == target && it.acceptsNew }) return false
-        val going = movePlan(preview.parts, target, preview.accounts).going
+        if (preview.accounts.none { it.ref == target && it.acceptsNew && it.kind != AccountKind.SIM }) return false
+        val going = movePlan(preview.parts, target, preview.accounts, preview.gaps).going
         val title = titleOf(preview.parts.first().rows).orEmpty()
         if (going.isEmpty() || !mutableState.compareAndSet(preview, MoveState.Running(title, going.size))) return false
         stop.value = false

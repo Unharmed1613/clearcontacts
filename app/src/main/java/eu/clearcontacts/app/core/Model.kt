@@ -43,11 +43,16 @@ data class DataRow(
     val isSuperPrimary: Boolean = false,
     /** Whether the row holds more than this: another app keeps something in it that is no text. It cannot be written anew. */
     val isPartial: Boolean = false,
+    /** Whether only a sync may change the row. No app can write that, so it is missing in every copy; only read for merging and moving. */
+    val isReadOnly: Boolean = false,
+    /** The SIM card that is always used to call this number; null if Android asks or takes the usual one. */
+    val preferredSim: PreferredSim? = null,
 ) {
     // Written out because a data class compares arrays by reference.
     override fun equals(other: Any?): Boolean = this === other ||
         other is DataRow && id == other.id && mimeType == other.mimeType && values == other.values &&
-        isPrimary == other.isPrimary && isSuperPrimary == other.isSuperPrimary && isPartial == other.isPartial && blob.contentEquals(other.blob)
+        isPrimary == other.isPrimary && isSuperPrimary == other.isSuperPrimary && isPartial == other.isPartial &&
+        isReadOnly == other.isReadOnly && preferredSim == other.preferredSim && blob.contentEquals(other.blob)
 
     override fun hashCode(): Int {
         var result = id.hashCode()
@@ -56,9 +61,14 @@ data class DataRow(
         result = 31 * result + isPrimary.hashCode()
         result = 31 * result + isSuperPrimary.hashCode()
         result = 31 * result + isPartial.hashCode()
+        result = 31 * result + isReadOnly.hashCode()
+        result = 31 * result + preferredSim.hashCode()
         return 31 * result + blob.contentHashCode()
     }
 }
+
+/** What Android knows a SIM card by: the [component] that calls with it, and the [id] that has there. */
+data class PreferredSim(val component: String?, val id: String?)
 
 data class RawContact(
     val id: Long,

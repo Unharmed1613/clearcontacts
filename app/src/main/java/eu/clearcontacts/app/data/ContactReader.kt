@@ -5,6 +5,7 @@ import android.content.Context
 import android.database.ContentObserver
 import android.database.Cursor
 import android.net.Uri
+import android.os.Build
 import android.provider.ContactsContract
 import android.provider.ContactsContract.Contacts
 import android.provider.ContactsContract.Data
@@ -14,6 +15,7 @@ import eu.clearcontacts.app.core.AccountRef
 import eu.clearcontacts.app.core.CallOptions
 import eu.clearcontacts.app.core.Contact
 import eu.clearcontacts.app.core.DataRow
+import eu.clearcontacts.app.core.PreferredSim
 import eu.clearcontacts.app.core.RawContact
 import eu.clearcontacts.app.core.photos
 import eu.clearcontacts.app.core.shownPhoto
@@ -52,6 +54,10 @@ private val CONTACT_COLUMNS = arrayOf(
 /** data1..data14; data15 holds blobs such as the photo and is only read for a single Contact. */
 private val VALUE_COLUMNS = (1..14).associateWith { "data$it" }
 
+/** Which SIM card calls a number; Android 8 does not know that. */
+private val SIM_COLUMNS =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) arrayOf(Data.PREFERRED_PHONE_ACCOUNT_COMPONENT_NAME, Data.PREFERRED_PHONE_ACCOUNT_ID) else emptyArray()
+
 private val RAW_COLUMNS = arrayOf(
     RawContacts.CONTACT_ID,
     RawContacts._ID,
@@ -65,7 +71,7 @@ private val RAW_COLUMNS = arrayOf(
     Data.MIMETYPE,
     Data.IS_PRIMARY,
     Data.IS_SUPER_PRIMARY,
-) + VALUE_COLUMNS.values
+) + SIM_COLUMNS + VALUE_COLUMNS.values
 
 /** Reads Android's contacts and keeps [state] up to date until [scope] ends. */
 class ContactReader(context: Context, scope: CoroutineScope) {
@@ -177,14 +183,27 @@ class ContactReader(context: Context, scope: CoroutineScope) {
         }
     }
 
+    /** All rows with a default mark, without blobs, by the Raw contact they belong to. Throws if they cannot all be read. */
+    suspend fun loadDefaults(): Map<Long, List<DataRow>> = withContext(Dispatchers.IO) {
+        readRaws(contactId = null, rows = "${Data.IS_SUPER_PRIMARY}=1").values.flatten().associate { it.id to it.rows }
+    }
+
+    /** What [complete] gives, or null if some of it cannot be read. */
+    suspend fun forMerging(raw: RawContact): RawContact? = try {
+        complete(raw)
+    } catch (_: UnreadableContactException) {
+        null
+    }
+
     /**
-     * [raw], which was read with its blobs, with all that merging has to carry over: the whole photo instead of the
-     * thumbnail, and what applies to its calls. Null if some of it cannot be read.
+     * [raw], which was read with its blobs, with all that merging and moving have to carry over: the whole photo instead of
+     * the thumbnail, what applies to its calls, and which rows are locked. Throws an [UnreadableContactException] if some of it cannot be read, which
+     * is an [UnreadablePhotoException] if that is the photo.
      */
-    suspend fun forMerging(raw: RawContact): RawContact? = withContext(Dispatchers.IO) {
+    suspend fun complete(raw: RawContact): RawContact = withContext(Dispatchers.IO) {
         val shown = raw.shownPhoto
         val full = fullPhoto(raw)
-        if (shown != null && full == null) return@withContext null
+        if (shown != null && full == null) throw UnreadablePhotoException()
         val calls = try {
             query(RawContacts.CONTENT_URI, arrayOf(RawContacts.CUSTOM_RINGTONE, RawContacts.SEND_TO_VOICEMAIL), RawContacts._ID, raw.id) {
                 if (it.moveToFirst()) CallOptions(it.getString(0), it.getInt(1) != 0) else null
@@ -192,8 +211,22 @@ class ContactReader(context: Context, scope: CoroutineScope) {
         } catch (e: RuntimeException) {
             logProblem("Reading the options for calls failed", e)
             null
-        } ?: return@withContext null
-        raw.copy(rows = raw.rows.map { if (it.id == shown?.id) it.copy(blob = full) else it }, calls = calls)
+        } ?: throw UnreadableContactException()
+        val locked = try {
+            lockedRows(raw.id)
+        } catch (e: RuntimeException) {
+            logProblem("Reading which rows are locked failed", e)
+            throw UnreadableContactException()
+        }
+        raw.copy(rows = raw.rows.map { row -> (if (row.id == shown?.id) row.copy(blob = full) else row).copy(isReadOnly = row.id in locked) }, calls = calls)
+    }
+
+    /** The ids of the rows of [rawId] that only a sync may change. Android gives that column to nobody, but can be asked by it. */
+    private fun lockedRows(rawId: Long): Set<Long> = query(Data.CONTENT_URI, arrayOf(Data._ID), Data.RAW_CONTACT_ID, rawId, "${Data.IS_READ_ONLY}!=0") { cursor ->
+        buildSet {
+            while (cursor.moveToNext()) add(cursor.getLong(0))
+            cursor.checkComplete()
+        }
     }
 
     /**
@@ -245,21 +278,21 @@ class ContactReader(context: Context, scope: CoroutineScope) {
         }
     }
 
-    /** Raw contacts and their rows in one pass, by contact id. [onSkipped] gets the number of those without one. */
-    private fun readRaws(contactId: Long?, onSkipped: (Int) -> Unit = {}): Map<Long, List<RawContact>> {
+    /** Raw contacts and their rows, or only those that match [rows], in one pass, by contact id. [onSkipped] gets the number of those without one. */
+    private fun readRaws(contactId: Long?, rows: String? = null, onSkipped: (Int) -> Unit = {}): Map<Long, List<RawContact>> {
         val columns = if (contactId == null) RAW_COLUMNS else RAW_COLUMNS + Data.DATA15
         return query(
             RawContactsEntity.CONTENT_URI,
             columns,
             RawContacts.CONTACT_ID,
             contactId,
-            selection = "${RawContacts.DELETED}=0",
+            selection = listOfNotNull("${RawContacts.DELETED}=0", rows).joinToString(" AND "),
             sortOrder = "${RawContacts._ID}, ${RawContacts.Entity.DATA_ID}",
         ) { cursor ->
             val contactColumn = cursor.getColumnIndexOrThrow(RawContacts.CONTACT_ID)
             val rawColumn = cursor.getColumnIndexOrThrow(RawContacts._ID)
             val heads = LinkedHashMap<Long, Pair<Long, RawContact>>()
-            val rows = HashMap<Long, MutableList<DataRow>>()
+            val found = HashMap<Long, MutableList<DataRow>>()
             val skipped = mutableSetOf<Long>()
             while (cursor.moveToNext()) {
                 val rawId = cursor.getLong(rawColumn)
@@ -268,11 +301,11 @@ class ContactReader(context: Context, scope: CoroutineScope) {
                     continue
                 }
                 heads.getOrPut(rawId) { cursor.getLong(contactColumn) to rawContact(cursor, rawId) }
-                dataRow(cursor)?.let { rows.getOrPut(rawId) { mutableListOf() } += it }
+                dataRow(cursor)?.let { found.getOrPut(rawId) { mutableListOf() } += it }
             }
             cursor.checkComplete()
             onSkipped(skipped.size)
-            heads.values.groupBy({ it.first }, { (_, raw) -> raw.copy(rows = rows[raw.id].orEmpty()) })
+            heads.values.groupBy({ it.first }, { (_, raw) -> raw.copy(rows = found[raw.id].orEmpty()) })
         }
     }
 
@@ -311,6 +344,7 @@ class ContactReader(context: Context, scope: CoroutineScope) {
             blob = if (blobColumn >= 0 && cursor.getType(blobColumn) == Cursor.FIELD_TYPE_BLOB) cursor.getBlob(blobColumn) else null,
             isSuperPrimary = cursor.getInt(cursor.getColumnIndexOrThrow(Data.IS_SUPER_PRIMARY)) != 0,
             isPartial = isPartial,
+            preferredSim = SIM_COLUMNS.map { cursor.string(it) }.takeIf { sim -> sim.any { !it.isNullOrEmpty() } }?.let { (component, id) -> PreferredSim(component, id) },
         )
     }
 

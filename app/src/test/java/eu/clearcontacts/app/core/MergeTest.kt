@@ -430,4 +430,46 @@ class MergeTest {
             if (again.keep.id == merged.id) assertEquals("round $round: twice", emptyList<RowChange>(), again.changes.filter { it is RowChange.Insert && it.row.mimeType != MimeTypes.NOTE })
         }
     }
+
+    // --- What a row has beside its values ---
+
+    private val sim = PreferredSim("com.android.phone/.Sims", "1")
+
+    @Test
+    fun `the preferred SIM card is taken over with the number, or named`() {
+        val new = plan(full(name("Anna")), raw(name("Anna"), phone("0421 1").copy(preferredSim = sim)))
+        assertEquals(sim, new.merged(emptyMap()).rows.single { it.mimeType == MimeTypes.PHONE }.preferredSim)
+        assertEquals(emptyList<DataRow>(), new.withoutSim)
+
+        val equal = plan(full(phone("0421 1")), raw(phone("+49 421 1").copy(preferredSim = sim)))
+        assertEquals(sim, equal.merged(emptyMap()).rows.single { it.mimeType == MimeTypes.PHONE }.preferredSim)
+        assertEquals("nothing else is written", "0421 1", (equal.changes.single() as RowChange.Update).row.values[1])
+        assertEquals(emptyList<DataRow>(), equal.withoutSim)
+
+        val lost = phone("0421 1").copy(preferredSim = sim)
+        val other = plan(full(phone("0421 1").copy(preferredSim = sim.copy(id = "2"))), raw(lost))
+        assertEquals("the one of the contact that stays", emptyList<RowChange>(), other.changes)
+        assertEquals(listOf(lost), other.withoutSim)
+        assertTrue(other.losesSettings)
+        assertFalse(equal.losesSettings)
+    }
+
+    @Test
+    fun `without the SIM card it is not the result of merging`() {
+        val plan = plan(full(name("Anna")), raw(name("Anna"), phone("0421 1").copy(preferredSim = sim)))
+        val merged = plan.merged(emptyMap()).let { raw -> raw.copy(rows = raw.rows.map { if (it.id == 0L) it.copy(id = 500) else it }) }
+        assertTrue(plan.isResult(emptyMap(), merged))
+        assertFalse(plan.isResult(emptyMap(), merged.copy(rows = merged.rows.map { it.copy(preferredSim = null) })))
+    }
+
+    @Test
+    fun `a locked row is taken over, and its lock is named`() {
+        val locked = phone("0421 1").copy(isReadOnly = true)
+        val plan = plan(full(name("Anna")), raw(name("Anna"), locked))
+        assertFalse(plan.merged(emptyMap()).rows.single { it.mimeType == MimeTypes.PHONE }.isReadOnly)
+        assertEquals(listOf(locked), plan.withoutLock)
+        assertTrue(plan.losesSettings)
+        assertEquals("also if the value is there already", listOf(locked), plan(full(phone("0421 1")), raw(locked)).withoutLock)
+        assertEquals("the other one is locked as well", emptyList<DataRow>(), plan(full(phone("0421 1").copy(isReadOnly = true)), raw(locked)).withoutLock)
+    }
 }
