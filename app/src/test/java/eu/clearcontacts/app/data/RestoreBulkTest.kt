@@ -386,6 +386,54 @@ class RestoreBulkTest {
         assertEquals("the preview names Neu now", BulkResult(1, emptyList()), restore(preview().offered.take(1)).getOrThrow())
     }
 
+    /** Father and son have the same name and number; the father is linked with his workshop, and deleted after the copy. */
+    private fun deletedFather(): List<Long> {
+        val hans = arrayOf(phone.name("Hans"), phone.phone("0421 1"))
+        val father = phone.add(*hans, DataRow(0, MimeTypes.NOTE, mapOf(1 to "Vater")))
+        val work = phone.add(phone.name("Werkstatt"), phone.phone("0421 2"))
+        val son = phone.add(*hans, DataRow(0, MimeTypes.NOTE, mapOf(1 to "Sohn")))
+        val sonsWork = phone.add(phone.name("Praxis"), phone.phone("0421 3"))
+        phone.join(father, work)
+        phone.join(son, sonsWork)
+        phone.takeCopy()
+        phone.raws -= father
+        phone.linksNamesakes = true
+        return listOf(work, son, sonsWork)
+    }
+
+    @Test
+    fun `a namesake that Android links with a new contact is separated from it, and the right parts are linked`() = runTest {
+        val (work, son, sonsWork) = deletedFather()
+
+        assertEquals(BulkResult(1, emptyList()), restore(preview().offered).getOrThrow())
+
+        val again = phone.raws.keys.last()
+        assertEquals(setOf(again, work), phone.linkedWith(again))
+        assertEquals(setOf(son, sonsWork), phone.linkedWith(son))
+    }
+
+    @Test
+    fun `if the namesake cannot be separated the right parts stay alone, which is reported`() = runTest {
+        val (work, _, _) = deletedFather()
+        phone.separateResult = WriteResult.Conflict
+
+        assertEquals(listOf("Hans"), restore(preview().offered).getOrThrow().withoutLink)
+
+        assertEquals(setOf(work), phone.linkedWith(work))
+    }
+
+    @Test
+    fun `somebody whom the user has linked with a part is not separated from it`() = runTest {
+        val (work, son, _) = deletedFather()
+        val chosen = preview().offered
+        phone.join(work, son)
+
+        assertEquals("it is linked with the right part", BulkResult(1, emptyList()), restore(chosen).getOrThrow())
+
+        assertEquals(phone.contactOf[work], phone.contactOf[son])
+        assertFalse("separate" in phone.log)
+    }
+
     @Test
     fun `the second comparison is a step of its own`() = runTest {
         phone.setNumber(phone.add(phone.name("Anna"), phone.phone("0421 1")).also { phone.takeCopy() }, "0421 9")

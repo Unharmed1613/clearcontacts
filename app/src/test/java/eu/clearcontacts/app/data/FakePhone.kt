@@ -27,6 +27,10 @@ class FakePhone : RestoreAccess {
     val copy = SafetyCopy(File("copy"), Instant.EPOCH, Reason.IMPORT, 1)
 
     var isLocked = false
+
+    /** Whether Android links a new contact by itself with those of the same name and number, as it does. */
+    var linksNamesakes = false
+    var separateResult: WriteResult? = null
     val unreadablePhotos = mutableSetOf<Long>()
     private val originsFile = File.createTempFile("origins", null).also { it.deleteOnExit() }
     private var origins = PhotoOrigins(originsFile)
@@ -114,7 +118,10 @@ class FakePhone : RestoreAccess {
         log += "create"
         createResult(rows)?.let { return it }
         if (account == device && isLocked) return WriteResult.DeviceLocked
-        return WriteResult.Done(add(*rows.map(::stored).toTypedArray(), account = account, starred = starred))
+        val id = add(*rows.map(::stored).toTypedArray(), account = account, starred = starred)
+        fun identity(raw: RawContact) = raw.rows.filter { it.mimeType == MimeTypes.NAME || it.mimeType == MimeTypes.PHONE }.map { it.values[1] }.toSet()
+        if (linksNamesakes) raws.values.firstOrNull { it.id != id && identity(it) == identity(raws.getValue(id)) }?.let { contactOf[id] = contactOf.getValue(it.id) }
+        return WriteResult.Done(id)
     }
 
     override suspend fun update(raw: RawContact, changes: List<RowChange>, starred: Boolean?): WriteResult {
@@ -141,6 +148,13 @@ class FakePhone : RestoreAccess {
         val contacts = rawIds.map { contactOf.getValue(it) }.toSet()
         contactOf.filterValues { it in contacts }.keys.forEach { contactOf[it] = contacts.first() }
         return WriteResult.Done(rawIds.first())
+    }
+
+    override suspend fun separate(rawId: Long, others: Set<Long>): WriteResult {
+        log += "separate"
+        separateResult?.let { return it }
+        if (linkedWith(rawId).any { it in others }) contactOf[rawId] = nextId++
+        return WriteResult.Done(rawId)
     }
 
     override suspend fun photoWritten(rawId: Long, hash: String) {

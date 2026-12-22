@@ -215,7 +215,7 @@ class RestoreTest {
     @Test
     fun aRestoredContactIsLinkedAgainWithoutItsNamesakeWithTheSameNumber() = runBlocking { linksAgainWithoutNamesake(otherNumber = "0421 1") }
 
-    /** Android could link the new contact with somebody of the same name before the app links it with the right one. */
+    /** Android links a new contact by itself with one of the same name and number, before the app links it with the right one. */
     private suspend fun linksAgainWithoutNamesake(otherNumber: String) {
         fun note(text: String) = DataRow(0, MimeTypes.NOTE, mapOf(1 to text))
         fun named(note: String) = rawsNamed("ZZ Test Hans").single { raw -> raw.rows.any { it.mimeType == MimeTypes.NOTE && it.values[1] == note } }.id
@@ -225,9 +225,11 @@ class RestoreTest {
         val father = named("Vater")
         val son = named("Sohn")
         val work = create("ZZ Test Werkstatt", number("0421 2"))
+        val sonsWork = create("ZZ Test Praxis", number("0421 3"))
         assertTrue(app.writer.setLinked(listOf(father, son), linked = false) is WriteResult.Done)
         assertTrue(app.writer.setLinked(listOf(father, work), linked = true) is WriteResult.Done)
-        assertEquals("before", setOf(son), linkedWith(son))
+        assertTrue(app.writer.setLinked(listOf(son, sonsWork), linked = true) is WriteResult.Done)
+        assertEquals("before", setOf(son, sonsWork), linkedWith(son))
         val copy = copy()
         assertTrue(app.writer.delete(listOf(father)) is WriteResult.Done)
 
@@ -235,18 +237,8 @@ class RestoreTest {
 
         val again = named("Vater")
         assertEquals(setOf(again, work), linkedWith(again))
-        assertEquals("the namesake stays alone", setOf(son), linkedWith(son))
+        assertEquals("the namesake keeps his own link", setOf(son, sonsWork), linkedWith(son))
         assertEquals(BulkResult(1, emptyList()), result)
-    }
-
-    /** If this fails, a new contact can also be linked with a namesake of its own Account, see `link` in [BulkActions]. */
-    @Test
-    fun androidDoesNotLinkNamesakesOfOneAccountByItself() {
-        repeat(2) { TestContacts.create("ZZ Test Hans", number("0421 1")) }
-
-        val contacts = rawsNamed("ZZ Test Hans").map { raw -> runBlocking { app.reader.loadByRaw(raw.id) }.contact!!.id }
-
-        assertEquals(2, contacts.distinct().size)
     }
 
     @Test

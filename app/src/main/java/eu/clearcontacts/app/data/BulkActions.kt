@@ -188,6 +188,8 @@ class BulkActions(
         suspend fun one(difference: Difference): Written {
             val hash = difference.photoThen
             val photo = if (hash == null) null else photo(difference.index, hash)
+            // Only what is linked before it is created can be told from what Android links with it by itself.
+            val linkedBefore = if (difference is Difference.Missing) linkedWithParts(difference) else null
             val written = when (difference) {
                 is Difference.Missing -> create(difference, photo)
                 is Difference.Changed -> change(difference, photo)
@@ -196,7 +198,7 @@ class BulkActions(
             rawIds[difference.index] = result.rawId
             if (written.hasNewPhoto && hash != null) remember(result.rawId, hash)
             val needsLink = difference is Difference.Missing || difference.link.with.isNotEmpty()
-            return Written(result, written.hasLostPhoto, hasLostLink = needsLink && !link(difference))
+            return Written(result, written.hasLostPhoto, hasLostLink = needsLink && !link(difference, linkedBefore))
         }
 
         /** The photo of the card at [index]; null if the copy holds another one there. */
@@ -262,14 +264,35 @@ class BulkActions(
             return Written(written.result, hasLostPhoto, hasNewPhoto = photoWrite != null && !hasLostPhoto)
         }
 
+        /** The Raw contacts on the phone that were linked with [difference] in the copy. */
+        private fun partsOf(difference: Difference): List<Long> = groups[now.cards[difference.index].card.meta?.linkGroup].orEmpty().mapNotNull { rawIds[it] }
+
+        /** All that are linked with the parts of the Contact of [difference]; null if that cannot be found out. */
+        private suspend fun linkedWithParts(difference: Difference): Set<Long>? {
+            var linked: Set<Long>? = null
+            attempt {
+                linked = partsOf(difference).flatMap { phone.linkedWith(it) }.toSet()
+                WriteResult.Done(0)
+            }
+            return linked
+        }
+
         /**
          * Links the parts of the Contact of [difference] that are on the phone by now. False if that failed, or if it would
          * pull in somebody whom the user has not seen in the preview.
+         *
+         * Android links a new Raw contact by itself with one of the same name and number, who can be somebody else. So
+         * if it was just created, it is separated from all who were not in [linkedBefore].
          */
-        private suspend fun link(difference: Difference): Boolean {
-            val parts = groups[now.cards[difference.index].card.meta?.linkGroup].orEmpty().mapNotNull { rawIds[it] }
+        private suspend fun link(difference: Difference, linkedBefore: Set<Long>?): Boolean {
+            val parts = partsOf(difference)
             if (parts.size < 2) return true
             val result = attempt {
+                if (linkedBefore != null) {
+                    val own = rawIds.getValue(difference.index)
+                    val strangers = phone.linkedWith(own) - parts.toSet() - linkedBefore
+                    if (strangers.isNotEmpty()) phone.separate(own, strangers).let { if (it !is WriteResult.Done) return@attempt it }
+                }
                 val linked = parts.map { phone.linkedWith(it) }
                 when {
                     linked.first().containsAll(parts) -> WriteResult.Done(parts.first())

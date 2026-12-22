@@ -93,6 +93,9 @@ interface RestoreAccess {
 
     suspend fun link(rawIds: List<Long>): WriteResult
 
+    /** Separates the Raw contact [rawId] from the [others], whose own Links stay. */
+    suspend fun separate(rawId: Long, others: Set<Long>): WriteResult
+
     /** The photo with the hash [hash] was written to the Raw contact [rawId]. */
     suspend fun photoWritten(rawId: Long, hash: String)
 }
@@ -151,6 +154,12 @@ class Restoring(
     override suspend fun update(raw: RawContact, changes: List<RowChange>, starred: Boolean?) = writer.update(raw, changes, starred)
 
     override suspend fun link(rawIds: List<Long>) = writer.setLinked(rawIds, linked = true)
+
+    override suspend fun separate(rawId: Long, others: Set<Long>): WriteResult {
+        // One by one: all at once would also separate them from each other.
+        for (other in others) writer.setLinked(listOf(rawId, other), linked = false).let { if (it !is WriteResult.Done) return it }
+        return WriteResult.Done(rawId)
+    }
 
     override suspend fun photoWritten(rawId: Long, hash: String) {
         val stored = load(rawId)?.let { reader.fullPhoto(it) }?.photoHash() ?: return
