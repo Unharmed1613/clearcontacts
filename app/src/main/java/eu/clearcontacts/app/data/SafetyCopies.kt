@@ -81,7 +81,7 @@ class SafetyCopies(
     private val turn = Mutex()
 
     /**
-     * Copies all Contacts and deletes the oldest copies, but never [keep] or the last one that is not empty. The copy has been read back and is
+     * Copies all Contacts and deletes the oldest copies, but never [keep]; see [deleteOld]. The copy has been read back and is
      * complete when this returns; if it fails or is cancelled, the older ones are as they were.
      *
      * [onRead] gets the Contacts before any of them is written, and once more if they have to be read again: what it got
@@ -132,12 +132,15 @@ class SafetyCopies(
         // The copy itself is safe, and renaming has worked.
     }
 
-    /** Leaves the newest copies, [keep], and the newest one that is not empty: it may be all there is to go back to. */
+    /**
+     * Leaves [keep] and the newest copies that are not empty. An empty one is nothing to go back to, so it takes no place of
+     * those, and only stays as long as it is the newest of all.
+     */
     private fun deleteOld(keep: Collection<SafetyCopy>) {
         val copies = list()
-        val filled = copies.firstOrNull { it.contacts > 0 }
-        val names = keep.map { it.file.name }.toSet()
-        copies.drop(KEPT).filter { it.file.name !in names && it != filled }.forEach { it.file.delete() }
+        val staying = copies.take(1) + copies.filter { it.contacts > 0 }.take(KEPT) + keep
+        val names = staying.map { it.file.name }.toSet()
+        copies.filter { it.file.name !in names }.forEach { it.file.delete() }
     }
 
     /** All copies, the newest first. Reads only the names of the files. */

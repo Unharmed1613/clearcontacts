@@ -139,7 +139,7 @@
     <string name="crop_image">Section of the photo</string>
     <string name="crop_apply">Apply</string>
     <string name="safety_copies">Safety copies</string>
-    <string name="safety_hint">Before an import and before cleaning up, clearcontacts copies all contacts by itself; uninstalling the app deletes these copies.</string>
+    <string name="safety_hint">Before importing, merging, moving and restoring, clearcontacts copies all contacts by itself; uninstalling the app deletes these copies.</string>
     <string name="safety_empty">There are no safety copies yet.</string>
     <string name="safety_import">Before an import</string>
     <string name="safety_merge">Before merging</string>
@@ -368,14 +368,14 @@
     <string name="pair_title">The same person?</string>
     <string name="pair_link">Link</string>
     <string name="pair_link_hint">Both contacts stay as they are and appear as one.</string>
+    <string name="pair_link_hint_short">Both contacts then appear as one.</string>
+    <string name="pair_link_default_number">Both have a default number. When they are linked, Android keeps neither as the default; the numbers themselves stay.</string>
+    <string name="pair_link_default_email">Both have a default email address. When they are linked, Android keeps neither as the default; the addresses themselves stay.</string>
     <string name="pair_merge">Merge …</string>
     <string name="pair_dismiss">Not a duplicate</string>
     <string name="pair_dismissed">The pair is no longer suggested</string>
     <string name="pair_back">The pair is suggested again</string>
     <string name="pair_gone">One of the two contacts was deleted or hidden, or they are already linked.</string>
-    <string name="pair_link_hint_short">Both contacts then appear as one.</string>
-    <string name="pair_link_default_number">Both have a default number. When they are linked, Android keeps neither as the default; the numbers themselves stay.</string>
-    <string name="pair_link_default_email">Both have a default email address. When they are linked, Android keeps neither as the default; the addresses themselves stay.</string>
     <string name="pair_changed">One of the contacts has been changed in the meantime. Nothing was written. This is how they are now.</string>
     <string name="linked">Contacts linked</string>
     <string name="link_failed">The contacts could not be linked.</string>

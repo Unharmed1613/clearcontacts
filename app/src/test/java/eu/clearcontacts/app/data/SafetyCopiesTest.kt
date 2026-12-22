@@ -470,14 +470,29 @@ class SafetyCopiesTest {
     }
 
     @Test
-    fun `empty copies never push out the last one with contacts`() = runTest {
+    fun `empty copies push out none with contacts and only the newest of all stays`() = runTest {
         val copies = copies()
-        copies.create(Reason.IMPORT).getOrThrow()
-        val good = copies.create(Reason.MERGE).getOrThrow()
+        val good = List(4) { copies.create(Reason.MERGE).getOrThrow() }.takeLast(3)
+        val filled = contacts
         contacts = emptyList()
 
         val empty = List(5) { copies.create(Reason.IMPORT).getOrThrow() }
 
-        assertEquals(empty.takeLast(3).reversed() + good, copies.list())
+        assertEquals(listOf(empty.last()) + good.reversed(), copies.list())
+
+        contacts = filled
+        val next = copies.create(Reason.MOVE).getOrThrow()
+        assertEquals("three with contacts", listOf(next) + good.drop(1).reversed(), copies.list())
+    }
+
+    @Test
+    fun `an empty copy that is still needed stays`() = runTest {
+        val copies = copies()
+        contacts = emptyList()
+        val used = copies.create(Reason.IMPORT).getOrThrow()
+
+        val newest = copies.create(Reason.RESTORE, keep = listOf(used)).getOrThrow()
+
+        assertEquals(listOf(newest, used), copies.list())
     }
 }

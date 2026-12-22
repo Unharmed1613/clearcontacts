@@ -138,7 +138,7 @@
     <string name="crop_image">Ausschnitt des Fotos</string>
     <string name="crop_apply">Übernehmen</string>
     <string name="safety_copies">Sicherungen</string>
-    <string name="safety_hint">Vor dem Import und vor dem Aufräumen sichert clearcontacts automatisch alle Kontakte; beim Deinstallieren der App werden die Sicherungen gelöscht.</string>
+    <string name="safety_hint">Vor dem Importieren, Zusammenführen, Verschieben und Wiederherstellen sichert clearcontacts automatisch alle Kontakte; beim Deinstallieren der App werden die Sicherungen gelöscht.</string>
     <string name="safety_empty">Es gibt noch keine Sicherungen.</string>
     <string name="safety_import">Vor dem Import</string>
     <string name="safety_merge">Vor dem Zusammenführen</string>
@@ -367,14 +367,14 @@
     <string name="pair_title">Dieselbe Person?</string>
     <string name="pair_link">Verknüpfen</string>
     <string name="pair_link_hint">Beide Kontakte bleiben, wie sie sind, und erscheinen als einer.</string>
+    <string name="pair_link_hint_short">Beide Kontakte erscheinen dann als einer.</string>
+    <string name="pair_link_default_number">Beide haben eine Standardnummer. Beim Verknüpfen behält Android keine davon als Standard; die Nummern selbst bleiben.</string>
+    <string name="pair_link_default_email">Beide haben eine Standard-E-Mail-Adresse. Beim Verknüpfen behält Android keine davon als Standard; die Adressen selbst bleiben.</string>
     <string name="pair_merge">Zusammenführen …</string>
     <string name="pair_dismiss">Kein Duplikat</string>
     <string name="pair_dismissed">Das Paar wird nicht mehr vorgeschlagen</string>
     <string name="pair_back">Das Paar wird wieder vorgeschlagen</string>
     <string name="pair_gone">Einer der beiden Kontakte wurde gelöscht oder ausgeblendet, oder sie sind schon verknüpft.</string>
-    <string name="pair_link_hint_short">Beide Kontakte erscheinen dann als einer.</string>
-    <string name="pair_link_default_number">Beide haben eine Standardnummer. Beim Verknüpfen behält Android keine davon als Standard; die Nummern selbst bleiben.</string>
-    <string name="pair_link_default_email">Beide haben eine Standard-E-Mail-Adresse. Beim Verknüpfen behält Android keine davon als Standard; die Adressen selbst bleiben.</string>
     <string name="pair_changed">Einer der Kontakte wurde inzwischen geändert. Es wurde nichts geschrieben. So sind sie jetzt.</string>
     <string name="linked">Kontakte verknüpft</string>
     <string name="link_failed">Die Kontakte ließen sich nicht verknüpfen.</string>
