@@ -1,5 +1,6 @@
 package eu.clearcontacts.app.data
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -7,6 +8,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.update
@@ -17,11 +19,13 @@ import kotlinx.coroutines.withTimeoutOrNull
  * Deletes Raw contacts with a delay in which nothing has happened yet, so undoing restores nothing.
  * If the app is killed in that time, they stay. Runs in [scope], which has to outlive the screens.
  *
- * [delete] returns once the contacts were read again: until then they stay [hidden].
+ * After [delete] has worked, [awaitReload] returns once the contacts were read again: until then the
+ * deleted ones stay [hidden]. It waits for as long as reading fails, and does not throw itself.
  */
 class PendingDelete(
     private val scope: CoroutineScope,
     val delayMs: Long = 8_000,
+    private val awaitReload: suspend () -> Unit = {},
     private val delete: suspend (List<Long>) -> WriteResult,
 ) {
     // Compared by reference: each request is its own, even for the same ids.
@@ -37,7 +41,10 @@ class PendingDelete(
 
     private val mutableFailures = MutableSharedFlow<WriteResult>()
 
-    /** Deletions that did not work; the contacts are shown again. Kept until there is somebody to tell. */
+    /**
+     * Deletions that did not work; the contacts are shown again. Kept until there is somebody to tell and
+     * nothing is pending, because telling would push away the offer to undo that.
+     */
     val failures: SharedFlow<WriteResult> = mutableFailures.asSharedFlow()
 
     /** Hides [rawIds] and deletes them after [delayMs]. An earlier request is carried out now. */
@@ -73,10 +80,17 @@ class PendingDelete(
 
     private fun carryOut(request: Request) {
         scope.launch {
-            val result = delete(request.rawIds.toList())
+            val result = try {
+                delete(request.rawIds.toList())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                WriteResult.Failed(e)
+            }
+            if (result is WriteResult.Done) awaitReload()
             mutableHidden.update { it - request.rawIds }
             if (result !is WriteResult.Done) {
-                mutableFailures.subscriptionCount.first { it > 0 }
+                combine(pending, mutableFailures.subscriptionCount) { pending, listeners -> pending == null && listeners > 0 }.first { it }
                 mutableFailures.emit(result)
             }
         }

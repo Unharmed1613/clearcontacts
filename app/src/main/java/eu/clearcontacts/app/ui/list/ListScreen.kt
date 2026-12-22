@@ -35,8 +35,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
@@ -81,7 +79,6 @@ fun ListScreen(
     menu: List<MenuEntry> = emptyList(),
     onAdd: (() -> Unit)? = null,
     onOpenContact: ((Contact) -> Unit)? = null,
-    snackbar: SnackbarHostState,
     viewModel: ListViewModel = viewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -92,7 +89,6 @@ fun ListScreen(
     Scaffold(
         containerColor = c.page,
         contentWindowInsets = WindowInsets.safeDrawing,
-        snackbarHost = { SnackbarHost(snackbar) },
         topBar = { SearchBar(viewModel.query, onQueryChange = { viewModel.query = it }, menu) },
         floatingActionButton = {
             if (onAdd != null) {

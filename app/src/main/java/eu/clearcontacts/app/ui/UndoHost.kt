@@ -11,6 +11,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import eu.clearcontacts.app.ClearContactsApp
 import eu.clearcontacts.app.R
+import eu.clearcontacts.app.data.WriteResult
+import eu.clearcontacts.app.data.logProblem
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.merge
@@ -21,7 +23,7 @@ private const val TOUCH_EXPLORATION_MS = 60_000L
 
 /**
  * Messages that outlive the screen they come from, with "Undo" if there is something to take back.
- * Belongs to the activity; every screen that shows [snackbar] can be the next one.
+ * Belongs to the activity; [MessageArea] shows [snackbar] below every screen.
  */
 class UndoHost(application: Application) : AndroidViewModel(application) {
     val snackbar = SnackbarHostState()
@@ -33,7 +35,10 @@ class UndoHost(application: Application) : AndroidViewModel(application) {
      * is visible: a message also times out unseen, and until then the failures wait.
      */
     suspend fun tellFailures() {
-        pendingDelete.failures.collect { tell(R.string.delete_failed, SnackbarDuration.Long) }
+        pendingDelete.failures.collect {
+            if (it is WriteResult.Failed) logProblem("Deleting failed", it.cause)
+            tell(R.string.delete_failed, SnackbarDuration.Long)
+        }
     }
 
     /** Shows [message] and runs [undo] if the user asks for it; [undo] returns the message that tells how it went. */

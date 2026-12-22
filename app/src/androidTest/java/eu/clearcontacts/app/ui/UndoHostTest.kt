@@ -134,6 +134,26 @@ class UndoHostTest {
     }
 
     @Test
+    fun aFailureDoesNotPushAwayTheUndoOfAnotherDeletion() {
+        val failing = create("ZZ Test Bleibt")
+        val other = create("ZZ Test Andere")
+        val visible = CoroutineScope(Job() + Dispatchers.Main)
+        visible.launch { host.tellFailures() }
+        // Refused for being too many before anything is written; besides, nobody has the other ids.
+        delete(failing.raws.map { it.id } + (1L..500L).map { Long.MAX_VALUE - it })
+
+        delete(other.raws.map { it.id })
+        waitUntil("the first one is back") { shown(failing.id) == failing }
+        runBlocking { delay(500) }
+        assertEquals(app.getString(R.string.deleting), message())
+
+        onMain { host.snackbar.currentSnackbarData!!.performAction() }
+        waitForMessage(R.string.delete_failed)
+        waitUntil("the second one is back") { shown(other.id) == other }
+        visible.cancel()
+    }
+
+    @Test
     fun theUndoOfAnEditStillRunsOnTap() {
         var ran = 0
         onMain {

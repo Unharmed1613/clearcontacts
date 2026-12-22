@@ -192,4 +192,89 @@ class PendingDeleteTest {
         runCurrent()
         assertEquals(3, ended)
     }
+
+    @Test
+    fun `a failure waits until a pending deletion is decided`() = runTest {
+        val told = mutableListOf<WriteResult>()
+        val pending = pendingDelete { failed }
+        backgroundScope.launch { pending.failures.collect { told += it } }
+        pending.request(listOf(1))
+
+        pending.request(listOf(2))
+        runCurrent()
+        assertEquals("the first one failed", setOf(2L), pending.hidden.value)
+        assertEquals("the undo of the second one stays visible", emptyList<WriteResult>(), told)
+
+        pending.undo()
+        runCurrent()
+        assertEquals(listOf(failed), told)
+    }
+
+    // --- Errors ---
+
+    private class Broken : Exception("no")
+
+    /** Reads that throw as long as [broken] is true. */
+    private inner class Reads(var broken: Boolean = false) {
+        var count = 0
+        val problems = mutableListOf<Exception>()
+        val reads = SerialRead(problems::add) {
+            count++
+            if (broken) throw Broken()
+        }
+    }
+
+    @Test
+    fun `a throwing delete counts as failed`() = runTest {
+        val told = mutableListOf<WriteResult>()
+        val pending = pendingDelete { throw Broken() }
+        backgroundScope.launch { pending.failures.collect { told += it } }
+        pending.request(listOf(1))
+
+        pending.commitNow()
+        runCurrent()
+
+        assertEquals(emptySet<Long>(), pending.hidden.value)
+        assertTrue((told.single() as WriteResult.Failed).cause is Broken)
+    }
+
+    @Test
+    fun `a throwing reload after success keeps the ids hidden until a later read succeeds`() = runTest {
+        val told = mutableListOf<WriteResult>()
+        val reads = Reads(broken = true)
+        val pending = PendingDelete(backgroundScope, awaitReload = reads.reads::untilRead) { WriteResult.Done(1) }
+        backgroundScope.launch { pending.failures.collect { told += it } }
+        pending.request(listOf(1))
+
+        pending.commitNow()
+        runCurrent()
+        assertEquals(1, reads.count)
+        assertEquals(setOf(1L), pending.hidden.value)
+
+        reads.reads.tryOnce()
+        runCurrent()
+        assertEquals("that one failed too", setOf(1L), pending.hidden.value)
+
+        reads.broken = false
+        reads.reads.tryOnce()
+        runCurrent()
+        assertEquals(emptySet<Long>(), pending.hidden.value)
+        assertEquals("the deletion itself worked", emptyList<WriteResult>(), told)
+        assertEquals(2, reads.problems.size)
+    }
+
+    @Test
+    fun `a throwing reload does not keep a failed deletion hidden or quiet`() = runTest {
+        val told = mutableListOf<WriteResult>()
+        val reads = Reads(broken = true)
+        val pending = PendingDelete(backgroundScope, awaitReload = reads.reads::untilRead) { failed }
+        backgroundScope.launch { pending.failures.collect { told += it } }
+        pending.request(listOf(1))
+
+        pending.commitNow()
+        runCurrent()
+
+        assertEquals(emptySet<Long>(), pending.hidden.value)
+        assertEquals(listOf(failed), told)
+    }
 }

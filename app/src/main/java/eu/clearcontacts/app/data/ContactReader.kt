@@ -22,13 +22,13 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /** What is known about the phone's contacts right now. */
 sealed interface ContactsState {
+    /** Not read yet, or never successfully. */
     data object Loading : ContactsState
     data object NoPermission : ContactsState
     data class Ready(val contacts: List<Contact>) : ContactsState
@@ -80,11 +80,11 @@ class ContactReader(context: Context, scope: CoroutineScope) {
         }
     }
     private var observing = false
-    private val reading = Mutex()
+    private val reads = SerialRead(onFailure = ::keepWhatIsKnown) { mutableState.value = readState() }
 
     init {
         scope.launch(Dispatchers.IO) {
-            for (request in requests) reload()
+            for (request in requests) reads.tryOnce()
         }
         scope.launch {
             for (change in changes) {
@@ -101,11 +101,11 @@ class ContactReader(context: Context, scope: CoroutineScope) {
         requests.trySend(Unit)
     }
 
-    /** Reads all contacts again and returns once [state] shows everything that was written before the call. */
-    suspend fun reload() = withContext(Dispatchers.IO) {
-        // One at a time, so that an older read never replaces a newer one.
-        reading.withLock { mutableState.value = readState() }
-    }
+    /**
+     * Reads all contacts again and returns once [state] shows everything that was written before the call.
+     * If reading fails, that is after the next change or app start for which it works.
+     */
+    suspend fun reload() = withContext(Dispatchers.IO) { reads.untilRead() }
 
     /** One Contact including its blobs; null if it is gone or may not be read. */
     suspend fun load(contactId: Long): Contact? = withContext(Dispatchers.IO) {
@@ -143,6 +143,12 @@ class ContactReader(context: Context, scope: CoroutineScope) {
             }
         }
         return current?.let { load(ContentUris.parseId(it)) }
+    }
+
+    /** Contacts that were read stay; otherwise nothing is known, not even that access is missing. */
+    private fun keepWhatIsKnown(problem: Exception) {
+        logProblem("Reading the contacts failed", problem)
+        mutableState.update { if (it is ContactsState.Ready) it else ContactsState.Loading }
     }
 
     private fun readState(): ContactsState = try {

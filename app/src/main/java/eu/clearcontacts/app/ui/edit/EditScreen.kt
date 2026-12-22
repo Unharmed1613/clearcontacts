@@ -19,7 +19,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
@@ -28,7 +27,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -52,7 +50,7 @@ import eu.clearcontacts.app.ui.theme.clearColors
 
 /** The form for the Raw contact [rawId], or for a new contact if that is null. */
 @Composable
-fun EditScreen(rawId: Long?, onBack: () -> Unit, onSaved: (SaveOutcome) -> Unit) {
+fun EditScreen(rawId: Long?, snackbar: SnackbarHostState, onBack: () -> Unit, onSaved: (SaveOutcome) -> Unit) {
     val context = LocalContext.current
     val activity = checkNotNull(LocalActivity.current)
     val app = context.applicationContext as Application
@@ -69,7 +67,6 @@ fun EditScreen(rawId: Long?, onBack: () -> Unit, onSaved: (SaveOutcome) -> Unit)
         }
     }
 
-    val snackbar = remember { SnackbarHostState() }
     val problem = state.problem?.let { stringResource(problemText(it)) }
     val openSettings = stringResource(R.string.permission_open_settings)
     LaunchedEffect(state.problem) {
@@ -96,7 +93,6 @@ fun EditScreen(rawId: Long?, onBack: () -> Unit, onSaved: (SaveOutcome) -> Unit)
         containerColor = c.page,
         // Includes the keyboard.
         contentWindowInsets = WindowInsets.safeDrawing,
-        snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             ClearTopBar(
                 stringResource(if (rawId == null) R.string.add_contact else R.string.edit),

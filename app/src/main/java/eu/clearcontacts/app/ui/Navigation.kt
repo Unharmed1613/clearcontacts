@@ -9,6 +9,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -49,58 +50,66 @@ fun ClearContactsNavHost(navController: NavHostController = rememberNavControlle
     val undoHost: UndoHost = viewModel()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(undoHost, lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { undoHost.tellFailures() } }
-    NavHost(navController = navController, startDestination = Route.Home) {
-        composable<Route.Home> {
-            val state by app.reader.state.collectAsStateWithLifecycle()
-            if (state == ContactsState.NoPermission) {
-                PermissionScreen(app.settings, onGranted = app.reader::refresh)
-            } else {
-                // Access is there again, so a later refusal starts counting anew.
-                if (state is ContactsState.Ready) LaunchedEffect(Unit) { app.settings.setContactsDenied(false) }
-                ListScreen(
-                    menu = listOf(MenuEntry(R.string.accounts) { navController.navigate(Route.Accounts) { launchSingleTop = true } }),
-                    onAdd = { navController.navigate(Route.Edit()) { launchSingleTop = true } },
-                    onOpenContact = {
-                        // A second tap during the transition must not open a second screen.
-                        navController.navigate(Route.Contact(it.id, it.lookupKey)) { launchSingleTop = true }
-                    },
+    MessageArea(undoHost.snackbar) {
+        NavHost(navController = navController, startDestination = Route.Home) {
+            composable<Route.Home> {
+                val state by app.reader.state.collectAsStateWithLifecycle()
+                if (state == ContactsState.NoPermission) {
+                    PermissionScreen(app.settings, onGranted = app.reader::refresh)
+                } else {
+                    // Access is there again, so a later refusal starts counting anew.
+                    if (state is ContactsState.Ready) LaunchedEffect(Unit) { app.settings.setContactsDenied(false) }
+                    ListScreen(
+                        menu = listOf(MenuEntry(R.string.accounts) { navController.navigate(Route.Accounts) { launchSingleTop = true } }),
+                        onAdd = { navController.navigate(Route.Edit()) { launchSingleTop = true } },
+                        onOpenContact = {
+                            // A second tap during the transition must not open a second screen.
+                            navController.navigate(Route.Contact(it.id, it.lookupKey)) { launchSingleTop = true }
+                        },
+                    )
+                }
+            }
+            composable<Route.Contact> { entry ->
+                val route = entry.toRoute<Route.Contact>()
+                ContactScreen(
+                    contactId = route.contactId,
+                    lookupKey = route.lookupKey,
                     snackbar = undoHost.snackbar,
+                    // By name, so that leaving twice does not close the list as well.
+                    onBack = { navController.popBackStack<Route.Contact>(inclusive = true) },
+                    // While it fades out a screen can still be tapped. A contact being deleted must not be edited
+                    // any more, and one being edited not be deleted.
+                    onEdit = { rawId -> if (navController.shows(entry)) navController.navigate(Route.Edit(rawId)) { launchSingleTop = true } },
+                    onDelete = { rawIds ->
+                        if (navController.shows(entry) && navController.popBackStack<Route.Contact>(inclusive = true)) undoHost.delete(rawIds)
+                    },
                 )
             }
-        }
-        composable<Route.Contact> { entry ->
-            val route = entry.toRoute<Route.Contact>()
-            ContactScreen(
-                contactId = route.contactId,
-                lookupKey = route.lookupKey,
-                snackbar = undoHost.snackbar,
-                // By name, so that leaving twice does not close the list as well.
-                onBack = { navController.popBackStack<Route.Contact>(inclusive = true) },
-                onEdit = { rawId -> navController.navigate(Route.Edit(rawId)) { launchSingleTop = true } },
-                // A second tap finds the screen closed.
-                onDelete = { rawIds -> if (navController.popBackStack<Route.Contact>(inclusive = true)) undoHost.delete(rawIds) },
-            )
-        }
-        composable<Route.Edit> { entry ->
-            val rawId = entry.toRoute<Route.Edit>().rawId.takeIf { it != Route.NEW }
-            EditScreen(
-                rawId = rawId,
-                onBack = { navController.popBackStack<Route.Edit>(inclusive = true) },
-                onSaved = { outcome ->
-                    // Only once, even if the form is drawn again while it is on its way out.
-                    if (navController.popBackStack<Route.Edit>(inclusive = true)) when (outcome) {
-                        is SaveOutcome.Created -> outcome.contact?.let { navController.navigate(Route.Contact(it.id, it.lookupKey)) }
-                        SaveOutcome.Unchanged -> Unit
-                        is SaveOutcome.Changed -> {
-                            val undo = outcome.undo
-                            if (undo == null) undoHost.tell(R.string.saved) else undoHost.offer(R.string.saved) { undo.run(app.writer) }
+            composable<Route.Edit> { entry ->
+                val rawId = entry.toRoute<Route.Edit>().rawId.takeIf { it != Route.NEW }
+                EditScreen(
+                    rawId = rawId,
+                    snackbar = undoHost.snackbar,
+                    onBack = { navController.popBackStack<Route.Edit>(inclusive = true) },
+                    onSaved = { outcome ->
+                        // Only once, even if the form is drawn again while it is on its way out.
+                        if (navController.popBackStack<Route.Edit>(inclusive = true)) when (outcome) {
+                            is SaveOutcome.Created -> outcome.contact?.let { navController.navigate(Route.Contact(it.id, it.lookupKey)) }
+                            SaveOutcome.Unchanged -> Unit
+                            is SaveOutcome.Changed -> {
+                                val undo = outcome.undo
+                                if (undo == null) undoHost.tell(R.string.saved) else undoHost.offer(R.string.saved) { undo.run(app.writer) }
+                            }
                         }
-                    }
-                },
-            )
-        }
-        composable<Route.Accounts> {
-            AccountsScreen(onBack = { navController.popBackStack<Route.Accounts>(inclusive = true) })
+                    },
+                )
+            }
+            composable<Route.Accounts> {
+                AccountsScreen(onBack = { navController.popBackStack<Route.Accounts>(inclusive = true) })
+            }
         }
     }
 }
+
+/** Whether [entry] is the current screen and not one on its way out. */
+private fun NavHostController.shows(entry: NavBackStackEntry): Boolean = currentBackStackEntry?.id == entry.id
