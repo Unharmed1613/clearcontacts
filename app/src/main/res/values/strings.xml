@@ -400,7 +400,7 @@
     <string name="merge_failed">Merging did not work. Nothing was changed.</string>
     <string name="pair_conflict">Nothing was changed: one of the contacts has been changed in the meantime.</string>
     <string name="pair_unreadable">The contacts cannot be read right now. Nothing was written. Please try again later.</string>
-    <string name="delete_merging">Not deleted: this contact is being merged right now.</string>
+    <string name="delete_merging">Not deleted: this contact is being merged or moved right now.</string>
     <string name="company_task">Job description</string>
     <string name="company_symbol">Company symbol</string>
     <string name="company_phonetic">Company, pronunciation</string>
@@ -410,4 +410,49 @@
     <string name="merge_voicemail_on">on for the contact that is deleted</string>
     <string name="merge_voicemail_off">off for the contact that is deleted</string>
     <string name="merge_calls_not_in_copy">These settings for calls are not in the safety copy either.</string>
+    <string name="move">Move</string>
+    <string name="move_reading">Reading the contact</string>
+    <string name="move_retry">Try again</string>
+    <string name="move_account">Where should the contact go?</string>
+    <string name="move_hint">The contact is created in the other account and compared. Only then is the original deleted. All contacts are saved in a safety copy first.</string>
+    <string name="move_impossible">This contact cannot be moved. The reason is given below.</string>
+    <string name="move_nowhere">There is no other account on this phone that it could be moved to.</string>
+    <string name="move_refused">Without access to your contacts nothing can be moved.</string>
+    <string name="move_from">From: %1$s</string>
+    <string name="move_to">Will be moved to: %1$s</string>
+    <string name="move_there_already">Stays, because it is already in this account.</string>
+    <string name="move_read_only">Stays, because its account allows no changes. It could not be deleted there.</string>
+    <string name="move_only_other_apps">Stays, because it holds only data of other apps.</string>
+    <string name="move_everything">Everything goes along.</string>
+    <string name="move_lost">Does not go along and will be gone:</string>
+    <plurals name="move_lost_groups">
+        <item quantity="one">Its membership in %1$d group</item>
+        <item quantity="other">Its membership in %1$d groups</item>
+    </plurals>
+    <plurals name="move_lost_other">
+        <item quantity="one">%1$d entry of another app</item>
+        <item quantity="other">%1$d entries of other apps</item>
+    </plurals>
+    <string name="move_lost_photos">Other photos, or details of the photo, that are not shown</string>
+    <string name="move_lost_extras">What another app keeps with these entries: %1$s</string>
+    <string name="move_stays_linked">The parts stay linked and still appear as one contact.</string>
+    <string name="move_start">Move now</string>
+    <string name="move_writing">The contact is being moved</string>
+    <string name="move_goes_on">You can leave this screen. Moving goes on, but Android may pause it while you use other apps.</string>
+    <string name="move_over">Moving has ended. You find the result under Move in the menu of any contact.</string>
+    <string name="move_other_running">Another change of many contacts is still running. Nothing was moved.</string>
+    <string name="move_no_copy">The safety copy could not be made, so nothing was moved. Please check whether there is enough free space on the phone.</string>
+    <plurals name="move_done">
+        <item quantity="one">%1$d contact moved</item>
+        <item quantity="other">%1$d contacts moved</item>
+    </plurals>
+    <plurals name="move_left">
+        <item quantity="one">%1$d more contact was not moved.</item>
+        <item quantity="other">%1$d more contacts were not moved.</item>
+    </plurals>
+    <string name="move_twice">This contact may now exist twice, because the new one could not be removed again. Please compare the two and delete one of them.</string>
+    <string name="result_twice">Now there twice (%1$d)</string>
+    <string name="result_without_default">Lost the mark for the default number or address (%1$d)</string>
+    <string name="failure_incomplete">The new contact was not exactly like the old one. The old one was kept.</string>
+    <string name="failure_unclear">Android did not say whether everything was saved. Please check whether this contact is there twice or incomplete.</string>
 </resources>

@@ -73,7 +73,7 @@ class MergePhone(dir: File, scope: CoroutineScope) : MergeAccess {
         create = { _, _, _ -> error("not used") },
         takesNew = { true },
         phone = FakePhone(),
-        merging = this,
+        merging = this, moving = FakePhone(),
         onProblem = { _, _ -> },
     )
 

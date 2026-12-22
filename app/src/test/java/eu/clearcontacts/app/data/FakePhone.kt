@@ -1,10 +1,12 @@
 package eu.clearcontacts.app.data
 
 import eu.clearcontacts.app.core.AccountRef
+import eu.clearcontacts.app.core.CallOptions
 import eu.clearcontacts.app.core.Contact
 import eu.clearcontacts.app.core.DataRow
 import eu.clearcontacts.app.core.MimeTypes
 import eu.clearcontacts.app.core.PhotoHash
+import eu.clearcontacts.app.core.PictureSize
 import eu.clearcontacts.app.core.RawContact
 import eu.clearcontacts.app.core.RowChange
 import eu.clearcontacts.app.core.SafetyCard
@@ -20,8 +22,8 @@ import java.time.Instant
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.asFlow
 
-/** A phone with contacts in memory, which behaves like Android as far as restoring is concerned. */
-class FakePhone : RestoreAccess {
+/** A phone with contacts in memory, which behaves like Android as far as restoring and moving are concerned. */
+class FakePhone : RestoreAccess, MoveAccess {
     val device = AccountRef(null, null)
     val cloud = AccountRef("me@example.org", "com.example")
     val readOnly = AccountRef("read", "com.readonly")
@@ -60,12 +62,26 @@ class FakePhone : RestoreAccess {
     var createResult: (List<DataRow>) -> WriteResult? = { null }
     var linkResult: WriteResult? = null
 
+    // --- What can go wrong when moving ---
+
+    /** What happens as soon as a Raw contact, which is given, was created. */
+    var afterCreate: (Long) -> Unit = {}
+    var readProblem: (Long) -> Exception? = { null }
+    var existsProblem: Exception? = null
+    var deleteResult: (RawContact) -> WriteResult? = { null }
+    var removeResult: WriteResult? = null
+    val hidden = mutableSetOf<Long>()
+    val protected = mutableSetOf<Long>()
+    val moved = mutableMapOf<Long, Long>()
+
+    var moreAccounts = emptyList<AccountInfo>()
+
     val accounts
         get() = listOf(
             AccountInfo(device, AccountKind.DEVICE, "Device", writable = true, acceptsNew = !isLocked),
             AccountInfo(cloud, AccountKind.SYNCED, "me", writable = true, acceptsNew = true),
             AccountInfo(readOnly, AccountKind.SYNCED, "read", writable = false, acceptsNew = false),
-        )
+        ) + moreAccounts
 
     fun name(name: String) = DataRow(0, MimeTypes.NAME, mapOf(1 to name))
     fun phone(number: String) = DataRow(0, MimeTypes.PHONE, mapOf(1 to number, 2 to "2"))
@@ -97,6 +113,19 @@ class FakePhone : RestoreAccess {
 
     private fun contacts() = raws.values.groupBy { contactOf.getValue(it.id) }.map { (id, raws) -> Contact(id, "", null, null, null, raws) }
     private suspend fun photoOf(raw: RawContact) = if (raw.shownPhoto == null) emptyMap() else mapOf(raw.id to photo(raw))
+
+    /**
+     * What Android does with the default marks of several contacts that become one, as far as known: two for the same kind
+     * cancel each other out, which counts as an edit.
+     */
+    private fun clearDefaults(rawIds: Collection<Long>) {
+        val marked = rawIds.flatMap { id -> raws.getValue(id).rows.filter { it.isSuperPrimary }.map { id to it.mimeType } }
+        val conflicts = marked.groupBy({ it.second }, { it.first }).filterValues { it.toSet().size > 1 }
+        for ((mimeType, ids) in conflicts) for (id in ids.toSet()) unmark(id, mimeType)
+    }
+
+    private fun unmark(id: Long, mimeType: String) =
+        edit(id) { raw -> raw.copy(rows = raw.rows.map { if (it.mimeType == mimeType) it.copy(isSuperPrimary = false) else it }) }
 
     /** Android never stores the bytes it gets. */
     private fun stored(row: DataRow) = if (row.blob == null) row else row.copy(blob = row.blob + 7)
@@ -136,7 +165,10 @@ class FakePhone : RestoreAccess {
         for (namesake in namesakes) {
             val present = contacts().first { contact -> contact.raws.any { it.id == id } }.raws.map { it.id }
             val joining = contactOf.filterValues { it == contactOf[namesake.id] }.keys.filter { it in raws }
-            if (present.none { a -> joining.any { b -> setOf(a, b) in apart } }) joining.forEach { contactOf[it] = contactOf.getValue(id) }
+            if (present.none { a -> joining.any { b -> setOf(a, b) in apart } }) {
+                joining.forEach { contactOf[it] = contactOf.getValue(id) }
+                clearDefaults((present + joining).toSet())
+            }
         }
     }
 
@@ -163,6 +195,10 @@ class FakePhone : RestoreAccess {
             }
             now.copy(rows = rows, starred = starred ?: now.starred)
         }
+        // There is only one default in a contact.
+        for (row in changes.mapNotNull { (it as? RowChange.Update)?.row }.filter { it.isSuperPrimary }) {
+            linkedWith(raw.id).filter { id -> id != raw.id && raws.getValue(id).rows.any { it.mimeType == row.mimeType && it.isSuperPrimary } }.forEach { unmark(it, row.mimeType) }
+        }
         return WriteResult.Done(raw.id)
     }
 
@@ -187,6 +223,65 @@ class FakePhone : RestoreAccess {
             if (contactOf[other] == contactOf[rawId]) contactOf[other] = contact
         }
         return WriteResult.Done(rawId)
+    }
+
+    // --- Moving ---
+
+    override suspend fun parts(rawId: Long): List<RawContact>? {
+        readProblem(rawId)?.let { throw it }
+        return linkedWith(rawId).filter { it !in hidden }.map(raws::getValue).ifEmpty { null }
+    }
+
+    override suspend fun read(rawId: Long): RawContact? {
+        readProblem(rawId)?.let { throw it }
+        return raws[rawId]?.takeIf { rawId !in hidden }
+    }
+
+    override suspend fun exists(rawId: Long): Boolean = existsProblem?.let { throw it } ?: (rawId in raws)
+    override suspend fun accounts(): List<AccountInfo> = accounts
+
+    /** [photo] has its seed in here, which stands for the size. */
+    override fun sizeOf(photo: ByteArray) = PictureSize(photo[5].toInt(), 1)
+
+    override suspend fun create(account: AccountRef, rows: List<DataRow>, starred: Boolean, calls: CallOptions): WriteResult {
+        val result = create(account, rows, starred)
+        if (result !is WriteResult.Done) return result
+        val new = raws.getValue(result.rawId)
+        // Android adds the international form of a number, and some accounts put everybody into a group.
+        val derived = new.rows.map { if (it.mimeType == MimeTypes.PHONE) it.copy(values = it.values + (4 to "+49")) else it }
+        raws[new.id] = new.copy(rows = derived + DataRow(nextId++, MimeTypes.GROUP, mapOf(1 to "1")), calls = calls)
+        afterCreate(new.id)
+        return result
+    }
+
+    override suspend fun deleteIfUnchanged(raw: RawContact): WriteResult {
+        log += "delete"
+        deleteResult(raw)?.let { return it }
+        if (raws[raw.id]?.version != raw.version) return WriteResult.Conflict
+        raws -= raw.id
+        return WriteResult.Done(raw.id)
+    }
+
+    override suspend fun remove(rawId: Long): WriteResult {
+        log += "remove"
+        removeResult?.let { return it }
+        raws -= rawId
+        return WriteResult.Done(rawId)
+    }
+
+    override suspend fun link(rawId: Long, others: Set<Long>): WriteResult = link(listOf(rawId) + others)
+
+    override suspend fun onMoved(from: Long, to: Long) {
+        moved[from] = to
+    }
+
+    override suspend fun <T> protect(rawIds: Set<Long>, block: suspend () -> T): T {
+        protected += rawIds
+        try {
+            return block()
+        } finally {
+            protected -= rawIds
+        }
     }
 
     override suspend fun photoWritten(rawId: Long, hash: String) {

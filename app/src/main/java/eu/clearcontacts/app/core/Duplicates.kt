@@ -73,4 +73,14 @@ fun duplicatesOnPhone(cards: List<Set<MatchKey>>, contacts: List<Contact>, count
  * each of the other. So it also holds after one of them was linked with a third.
  */
 fun dismissalKeys(a: Contact, b: Contact): Set<String> =
-    a.raws.flatMap { first -> b.raws.map { second -> "${minOf(first.id, second.id)}-${maxOf(first.id, second.id)}" } }.toSet()
+    a.raws.flatMap { first -> b.raws.map { second -> dismissalKey(first.id, second.id) } }.toSet()
+
+private fun dismissalKey(a: Long, b: Long) = "${minOf(a, b)}-${maxOf(a, b)}"
+
+/** [keys] after the Raw contact [new] has taken the place of [old]. */
+fun dismissalKeysWith(keys: Set<String>, old: Long, new: Long): Set<String> = keys.mapNotNullTo(mutableSetOf()) { key ->
+    val ids = key.split("-").map { it.toLongOrNull() }
+    if (old !in ids) return@mapNotNullTo key
+    val other = ids.firstOrNull { it != old }
+    if (other == null || other == new) null else dismissalKey(other, new)
+}

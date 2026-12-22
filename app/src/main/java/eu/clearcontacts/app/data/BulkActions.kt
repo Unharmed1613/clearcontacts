@@ -1,6 +1,7 @@
 package eu.clearcontacts.app.data
 
 import android.content.OperationApplicationException
+import android.os.RemoteException
 import android.os.TransactionTooLargeException
 import eu.clearcontacts.app.core.AccountRef
 import eu.clearcontacts.app.core.CallOptions
@@ -14,9 +15,13 @@ import eu.clearcontacts.app.core.RawContact
 import eu.clearcontacts.app.core.RowChange
 import eu.clearcontacts.app.core.allows
 import eu.clearcontacts.app.core.changedFrom
+import eu.clearcontacts.app.core.copiedTo
+import eu.clearcontacts.app.core.isSameAs
+import eu.clearcontacts.app.core.notCarried
 import eu.clearcontacts.app.core.photoHash
 import eu.clearcontacts.app.core.photoWrite
 import eu.clearcontacts.app.core.photos
+import eu.clearcontacts.app.core.rowsToMove
 import eu.clearcontacts.app.core.shownPhoto
 import eu.clearcontacts.app.core.titleOf
 import java.io.IOException
@@ -58,7 +63,8 @@ sealed interface BulkEnd {
 /**
  * What came of a Bulk change. [withoutPhoto] names those of [done] whose photo could not be used, [withoutLink] those
  * that could not be linked again. Android has linked those of [linkedToo] with somebody else as well, and perhaps those of
- * [maybeLinked] with a namesake.
+ * [maybeLinked] with a namesake. Those of [twice] could not be moved, and what was created for that could not be removed again.
+ * Those of [withoutDefault] have lost the mark for their default number or address.
  */
 data class BulkResult(
     val done: Int,
@@ -68,6 +74,8 @@ data class BulkResult(
     val withoutLink: List<String> = emptyList(),
     val linkedToo: List<String> = emptyList(),
     val maybeLinked: List<String> = emptyList(),
+    val twice: List<String> = emptyList(),
+    val withoutDefault: List<String> = emptyList(),
 )
 
 /** Nothing was changed, because another Bulk change is still running. */
@@ -140,14 +148,16 @@ class BulkActions(
     private val takesNew: suspend (AccountRef) -> Boolean,
     private val phone: RestoreAccess,
     private val merging: MergeAccess,
+    private val moving: MoveAccess,
     private val onProblem: (String, Exception) -> Unit = ::logProblem,
 ) {
-    constructor(copies: SafetyCopies, writer: ContactWriter, accounts: Accounts, phone: RestoreAccess, merging: MergeAccess) : this(
+    constructor(copies: SafetyCopies, writer: ContactWriter, accounts: Accounts, phone: RestoreAccess, merging: MergeAccess, moving: MoveAccess) : this(
         makeCopy = copies::create,
         create = writer::create,
         takesNew = { account -> accounts.all().any { it.ref == account && it.acceptsNew } },
         phone = phone,
         merging = merging,
+        moving = moving,
     )
 
     private val turn = Mutex()
@@ -253,6 +263,134 @@ class BulkActions(
         } finally {
             turn.unlock()
         }
+    }
+
+    /**
+     * Moves [raws], as the user has seen them, to [target]: creates each one there, reads that back and compares it, and only
+     * then deletes the original. What stays behind is told by [notCarried]. Whatever goes wrong before the original is gone
+     * leaves it as it is, and the new one is removed again; if that fails, [BulkResult.twice] names it. The new one takes
+     * over the Links of the old one. For the rest see [import].
+     */
+    suspend fun move(
+        raws: List<RawContact>,
+        target: AccountRef,
+        stop: StateFlow<Boolean> = MutableStateFlow(false),
+        onProgress: (Int) -> Unit = {},
+    ): Result<BulkResult> = afterCopy(Reason.MOVE, using = null, stop, onCopied = { onProgress(0) }) {
+        val round = Round(
+            stop, onProgress,
+            concernsAll = { it == WriteResult.DeviceLocked || it == WriteResult.Rejected && !stillTakesNew(target) },
+            concernsOne = { result, _ -> result == WriteResult.Conflict },
+        )
+        for (raw in raws) if (!round.add(raw.rows) { moving.protect(setOf(raw.id)) { moveOne(raw, target) } }) break
+        Result.success(round.result())
+    }
+
+    /** Moves [seen] while nobody can ask for deleting it. */
+    private suspend fun moveOne(seen: RawContact, target: AccountRef): Written {
+        var original = seen
+        var linked = emptySet<Long>()
+        val reading = attempt {
+            require(seen.account != target) { "It is there already" }
+            require(seen.rowsToMove.isNotEmpty()) { "Nothing to move" }
+            if (moving.accounts().none { it.ref == seen.account && it.writable }) return@attempt WriteResult.Failed(ReadOnlySourceException())
+            original = moving.read(seen.id)?.takeIf { it.isSameAs(seen) } ?: return@attempt WriteResult.Conflict
+            linked = phone.linkedWith(seen.id) - seen.id
+            WriteResult.Done(seen.id)
+        }
+        if (reading !is WriteResult.Done) return Written(reading)
+        // Two default marks of the same kind would cancel each other out if Android links the new one with the original.
+        val rows = original.rowsToMove.map { it.copy(isSuperPrimary = false) }
+        val created = attempt { moving.create(target, rows, original.starred, original.calls) }
+        if (created !is WriteResult.Done) return Written(if (created.isUnclear()) WriteResult.Failed(UnclearMoveException((created as WriteResult.Failed).cause)) else created)
+        return moving.protect(setOf(created.rawId)) { replace(original, created.rawId, linked) }
+    }
+
+    /** Has the Raw contact [new], just created as a copy of [original], take its place, also among those it is [linked] with. */
+    private suspend fun replace(original: RawContact, new: Long, linked: Set<Long>): Written {
+        // Before anything can fail, or a namesake could stay linked with the original through the new one.
+        separateFromNamesakes(new) { with -> with - linked - original.id }
+        val check = attempt {
+            val copy = moving.read(new)
+            if (copy == null || original.copiedTo(copy, moving::sizeOf) == null) WriteResult.Failed(IncompleteMoveException()) else WriteResult.Done(new)
+        }
+        if (check !is WriteResult.Done) return takeBack(original, new, check)
+        val deleted = attempt { moving.deleteIfUnchanged(original) }
+        // Somebody else can have deleted it as well. The new one is the only one then.
+        if (deleted !is WriteResult.Done && isThere(original.id) != false) return takeBack(original, new, deleted)
+
+        carefully("Remembering whom a moved contact replaces failed") { moving.onMoved(original.id, new) }
+        original.shownPhoto?.blob?.let { remember(new, it.photoHash()) }
+        val hasLostLink = linked.isNotEmpty() && !takeOverLinks(new, linked)
+        val isMaybeLinked = separateFromNamesakes(new) { with -> with - linked }
+        val hasLostDefault = original.rows.any { it.isSuperPrimary } && !takeOverDefaults(original, new)
+        return Written(WriteResult.Done(new), hasLostLink = hasLostLink, isMaybeLinked = isMaybeLinked, hasLostDefault = hasLostDefault)
+    }
+
+    /** Removes the Raw contact [new] because of [reason], but only if [original] surely is still there. */
+    private suspend fun takeBack(original: RawContact, new: Long, reason: WriteResult): Written {
+        val isOriginalThere = isThere(original.id)
+        if (isOriginalThere != true) {
+            return Written(WriteResult.Failed(UnclearMoveException((reason as? WriteResult.Failed)?.cause)), isTwice = isOriginalThere == null)
+        }
+        val removed = attempt { moving.remove(new) }
+        (removed as? WriteResult.Failed)?.let { onProblem("Removing the copy of a contact that was not moved failed", it.cause) }
+        return Written(reason, isTwice = removed !is WriteResult.Done && isThere(new) != false)
+    }
+
+    /** Null if that cannot be found out. */
+    private suspend fun isThere(rawId: Long): Boolean? = carefully("Looking for a contact failed") { moving.exists(rawId) }
+
+    /** Links the Raw contact [new] with each of [linked]. False if they do not belong together after that. */
+    private suspend fun takeOverLinks(new: Long, linked: Set<Long>): Boolean {
+        val result = attempt { moving.link(new, linked) }
+        (result as? WriteResult.Failed)?.let { onProblem("Linking a moved contact failed", it.cause) }
+        return carefully("Reading the links of a moved contact failed") { phone.linkedWith(new).containsAll(linked) } == true
+    }
+
+    /** Makes the same numbers and addresses the default ones in the Raw contact [new] as in [original]. False if that failed. */
+    private suspend fun takeOverDefaults(original: RawContact, new: Long): Boolean = carefully("Setting the default number of a moved contact failed") {
+        suspend fun copied() = moving.read(new)?.let { copy -> original.copiedTo(copy, moving::sizeOf)?.let { copy to it } }
+        val (copy, rows) = copied() ?: return@carefully false
+        if (rows.hasDefaults) return@carefully true
+        phone.update(copy, rows.defaults, starred = null) is WriteResult.Done && copied()?.second?.hasDefaults == true
+    } == true
+
+    /** What [block] gives, or null after a problem that is not worth more than being logged as [problem]. */
+    private suspend fun <T : Any> carefully(problem: String, block: suspend () -> T): T? = try {
+        block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        onProblem(problem, e)
+        null
+    }
+
+    /** Whether something may have been written, because the connection to Android's contacts broke down in the middle. */
+    private fun WriteResult.isUnclear() = this is WriteResult.Failed && cause is RemoteException && cause !is TransactionTooLargeException
+
+    /**
+     * Android links a new Raw contact by itself with one of the same name and number, who can be somebody else. Separates
+     * [own] from those that [pick] chooses among all it is linked with. True if one of them may still be linked with it.
+     */
+    private suspend fun separateFromNamesakes(own: Long, pick: suspend (with: Set<Long>) -> Set<Long>): Boolean {
+        var isLinked = false
+        val result = attempt {
+            val apart = pick(phone.linkedWith(own) - own)
+            isLinked = apart.isNotEmpty()
+            if (!isLinked) return@attempt WriteResult.Done(own)
+            val separated = phone.separate(own, apart)
+            if (separated is WriteResult.Done && phone.linkedWith(own).none { it in apart }) isLinked = false
+            separated
+        }
+        if (result is WriteResult.Failed) onProblem("Separating a contact from a namesake failed", result.cause)
+        // Without an answer, nobody knows.
+        return isLinked || result !is WriteResult.Done
+    }
+
+    /** The photo of the Raw contact [rawId] was made from the one with [hash]. */
+    private suspend fun remember(rawId: Long, hash: String) {
+        carefully("Reading a photo that was just written failed") { phone.photoWritten(rawId, hash) }
     }
 
     private suspend fun restoreAll(chosen: List<Difference>, using: SafetyCopy, now: Comparison, missingDeviceTarget: AccountRef?, round: Round) = coroutineScope {
@@ -375,30 +513,23 @@ class BulkActions(
         }
 
         /**
-         * Android links a new Raw contact by itself with one of the same name and number, who can be somebody else. The
-         * copy decides who belongs together: [own], just created for [difference], is separated from whoever stands for a
+         * The copy decides who belongs together: [own], just created for [difference], is separated from whoever stands for a
          * card outside its Link, together with all who were linked with that one already. Whoever the copy does not know
          * stays, because separating leaves a lasting mark, and so does whoever was linked with one of its parts before.
          */
         private suspend fun sortOut(difference: Difference, own: Long): Joined {
-            var joined = Joined()
-            val result = attempt {
-                val with = phone.linkedWith(own) - own
+            var isWithOthers = false
+            val isWithNamesake = separateFromNamesakes(own) { with ->
                 val parts = partsOf(difference).toSet()
                 val strangers = with.map { linked[it] ?: setOf(it) }.distinct().filter { contact -> contact.none { it in parts } }
                 val inCopy = if (strangers.isEmpty()) emptySet() else rawIds.values.toSet()
                 val (others, unknown) = strangers.partition { contact -> contact.any { it in inCopy } }
                 accepted += unknown.flatten()
                 val apart = others.flatten().toSet() intersect with
-                joined = Joined(withOthers = !(parts + difference.link.otherIds + apart).containsAll(with), withNamesake = apart.isNotEmpty())
-                if (apart.isEmpty()) return@attempt WriteResult.Done(own)
-                val separated = phone.separate(own, apart)
-                if (separated is WriteResult.Done && phone.linkedWith(own).none { it in apart }) joined = joined.copy(withNamesake = false)
-                separated
+                isWithOthers = !(parts + difference.link.otherIds + apart).containsAll(with)
+                apart
             }
-            if (result is WriteResult.Failed) onProblem("Separating a restored contact from a namesake failed", result.cause)
-            // Nobody knows then.
-            return if (result is WriteResult.Done) joined else joined.copy(withNamesake = true)
+            return Joined(isWithOthers, isWithNamesake)
         }
 
         /**
@@ -418,14 +549,6 @@ class BulkActions(
             }
             (result as? WriteResult.Failed)?.let { onProblem("Linking restored contacts failed", it.cause) }
             return result is WriteResult.Done
-        }
-
-        private suspend fun remember(rawId: Long, hash: String) = try {
-            phone.photoWritten(rawId, hash)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            onProblem("Reading a restored photo failed", e)
         }
     }
 
@@ -481,6 +604,8 @@ class BulkActions(
         val hasNewPhoto: Boolean = false,
         val isLinkedToo: Boolean = false,
         val isMaybeLinked: Boolean = false,
+        val hasLostDefault: Boolean = false,
+        val isTwice: Boolean = false,
     )
 
     /** Whom Android has linked a new Contact with by itself, and could not or should not be separated from it: see [BulkResult]. */
@@ -503,6 +628,8 @@ class BulkActions(
         private val withoutLink = mutableListOf<String>()
         private val linkedToo = mutableListOf<String>()
         private val maybeLinked = mutableListOf<String>()
+        private val twice = mutableListOf<String>()
+        private val withoutDefault = mutableListOf<String>()
         var end: BulkEnd = BulkEnd.Complete
 
         /** How many failed one after the other for the reason of [last]. */
@@ -518,6 +645,7 @@ class BulkActions(
             val title = titleOf(rows).orEmpty().take(MAX_TITLE)
             val written = write()
             val result = written.result
+            if (written.isTwice) twice += title
             if (result is WriteResult.Done) {
                 done++
                 inARow = 0
@@ -526,6 +654,7 @@ class BulkActions(
                 if (written.hasLostLink) withoutLink += title
                 if (written.isLinkedToo) linkedToo += title
                 if (written.isMaybeLinked) maybeLinked += title
+                if (written.hasLostDefault) withoutDefault += title
             } else {
                 if (result is WriteResult.Failed && result.cause is SecurityException || concernsAll(result)) {
                     end = BulkEnd.Refused(result)
@@ -543,7 +672,7 @@ class BulkActions(
             return end == BulkEnd.Complete
         }
 
-        fun result() = BulkResult(done, failed, withoutPhoto, end, withoutLink, linkedToo, maybeLinked)
+        fun result() = BulkResult(done, failed, withoutPhoto, end, withoutLink, linkedToo, maybeLinked, twice, withoutDefault)
     }
 
     /** Creates a Contact from [card], if necessary without its photo. */

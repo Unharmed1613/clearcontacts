@@ -45,7 +45,7 @@ class BulkActionsTest {
         },
         takesNew = { accountsProblem?.let { throw it } ?: takesNew },
         phone = FakePhone(),
-        merging = NoMerging,
+        merging = NoMerging, moving = FakePhone(),
         onProblem = { _, _ -> },
     )
 

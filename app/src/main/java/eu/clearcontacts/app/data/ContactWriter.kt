@@ -19,6 +19,7 @@ import android.provider.ContactsContract.DisplayPhoto
 import android.provider.ContactsContract.RawContacts
 import android.provider.ContactsContract.RawContactsEntity
 import eu.clearcontacts.app.core.AccountRef
+import eu.clearcontacts.app.core.CallOptions
 import eu.clearcontacts.app.core.DataRow
 import eu.clearcontacts.app.core.MimeTypes
 import eu.clearcontacts.app.core.RawContact
@@ -62,7 +63,7 @@ class ContactWriter(private val resolver: ContentResolver, private val accounts:
      * of several photos only the primary or else the first is kept, as a Raw contact shows just one.
      * If all of it is too much for one transaction, the photo is compressed more, once.
      */
-    suspend fun create(account: AccountRef, rows: List<DataRow>, starred: Boolean = false): WriteResult = write {
+    suspend fun create(account: AccountRef, rows: List<DataRow>, starred: Boolean = false, calls: CallOptions = CallOptions()): WriteResult = write {
         // Android would accept an unknown Account and drop its Contacts the next time it checks the Accounts.
         val kind = accounts.kindOf(account) ?: return@write WriteResult.Rejected
         if (kind == AccountKind.SYNCED && !accounts.sendsBack(account)) return@write WriteResult.Rejected
@@ -70,13 +71,13 @@ class ContactWriter(private val resolver: ContentResolver, private val accounts:
         val photo = (photos.firstOrNull { it.isPrimary } ?: photos.firstOrNull())?.let(::withFittingPhoto)
         val kept = others + listOfNotNull(photo)
         try {
-            insert(account, kind, kept, starred)
+            insert(account, kind, kept, starred, calls)
         } catch (e: TransactionTooLargeException) {
-            insert(account, kind, kept.map(::withLighterPhoto).also { if (it == kept) throw e }, starred)
+            insert(account, kind, kept.map(::withLighterPhoto).also { if (it == kept) throw e }, starred, calls)
         }
     }
 
-    private fun insert(account: AccountRef, kind: AccountKind, rows: List<DataRow>, starred: Boolean): WriteResult {
+    private fun insert(account: AccountRef, kind: AccountKind, rows: List<DataRow>, starred: Boolean, calls: CallOptions): WriteResult {
         val operations = mutableListOf(
             ContentProviderOperation.newInsert(RawContacts.CONTENT_URI)
                 // Always explicit, even if null: otherwise Android picks the Account.
@@ -84,6 +85,10 @@ class ContactWriter(private val resolver: ContentResolver, private val accounts:
                 .withValue(RawContacts.ACCOUNT_TYPE, account.type)
                 .withValue(RawContacts.DATA_SET, account.dataSet)
                 .withValue(RawContacts.STARRED, if (starred) 1 else 0)
+                .apply {
+                    if (calls.ringtone != null) withValue(RawContacts.CUSTOM_RINGTONE, calls.ringtone)
+                    if (calls.toVoicemail) withValue(RawContacts.SEND_TO_VOICEMAIL, 1)
+                }
                 .build(),
         )
         rows.forEach { addInsert(operations, it) { withValueBackReference(Data.RAW_CONTACT_ID, 0) } }
@@ -157,6 +162,11 @@ class ContactWriter(private val resolver: ContentResolver, private val accounts:
         WriteResult.Done(rawIds.first())
     }
 
+    /** Deletes [raw] if it still is as it was read. */
+    suspend fun deleteIfUnchanged(raw: RawContact): WriteResult = write {
+        applyIfExisting(listOf(assertUnchanged(raw), ContentProviderOperation.newDelete(rawUri(raw.id)).build()), raw.id)
+    }
+
     /** Makes the Contact a Favorite or not, with all its Raw contacts. */
     suspend fun setStarred(contactId: Long, starred: Boolean): WriteResult = write {
         val rawId = firstRawId(contactId) ?: return@write WriteResult.Conflict
@@ -210,7 +220,7 @@ class ContactWriter(private val resolver: ContentResolver, private val accounts:
         return resolver.applyBatch(ContactsContract.AUTHORITY, ArrayList(operations))
     }
 
-    /** [apply] for operations of which only the [assertExists] can fail. */
+    /** [apply] for operations of which only an [assertExists] or [assertUnchanged] can fail. */
     private fun applyIfExisting(operations: List<ContentProviderOperation>, rawId: Long): WriteResult = try {
         apply(operations)
         WriteResult.Done(rawId)

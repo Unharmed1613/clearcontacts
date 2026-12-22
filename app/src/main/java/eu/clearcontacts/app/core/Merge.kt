@@ -143,7 +143,7 @@ private val LABELLED = setOf(
 private val EXTRAS = mapOf(MimeTypes.NAME to PHONETIC_NAME.toList(), MimeTypes.EMAIL to listOf(4), MimeTypes.ORGANIZATION to (4..9).toList())
 
 /** Columns that Android fills by itself from the others of a row. */
-private val DERIVED = mapOf(
+internal val DERIVED = mapOf(
     MimeTypes.NAME to ((1..6) + 10 + 11).toSet(), MimeTypes.PHONE to setOf(4), MimeTypes.ADDRESS to ((4..10) + 1).toSet(), MimeTypes.ORGANIZATION to setOf(10),
 )
 

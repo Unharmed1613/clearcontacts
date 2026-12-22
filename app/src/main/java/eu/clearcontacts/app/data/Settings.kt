@@ -13,6 +13,7 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import eu.clearcontacts.app.core.AccountRef
 import eu.clearcontacts.app.core.NameOrder
+import eu.clearcontacts.app.core.dismissalKeysWith
 import java.io.File
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -65,6 +66,11 @@ class Settings(private val store: DataStore<Preferences>, private val phone: Dat
 
     /** Suggests the pairs with [keys] again. */
     suspend fun restorePairs(keys: Set<String>) { phone.edit { it[DISMISSED_PAIRS] = it[DISMISSED_PAIRS].orEmpty() - keys } }
+
+    /** The Raw contact [new] has taken the place of [old]. */
+    suspend fun replaceRawId(old: Long, new: Long) {
+        phone.edit { prefs -> prefs[DISMISSED_PAIRS]?.let { prefs[DISMISSED_PAIRS] = dismissalKeysWith(it, old, new) } }
+    }
 
     suspend fun setSortOrder(order: NameOrder) { store.edit { it[SORT_ORDER] = order.name } }
 

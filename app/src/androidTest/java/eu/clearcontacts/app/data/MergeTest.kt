@@ -51,7 +51,7 @@ class MergeTest {
     private val phone = Restoring(copies, app.reader, app.writer, app.accounts, PhotoOrigins(File(dir, "origins"))) { "49" }
     private val pairs = Pairs(app.reader::loadByRaw, app.reader::forMerging, app.accounts::all, { app.pendingDelete.hidden.value }, { "49" })
     private val merging = Merging(pairs, app.writer, app.pendingDelete)
-    private val bulk = BulkActions(copies, app.writer, app.accounts, phone, merging)
+    private val bulk = BulkActions(copies, app.writer, app.accounts, phone, merging, app.moving)
 
     @Before
     fun clean() {
@@ -193,7 +193,7 @@ class MergeTest {
         val plan = read(ids).plan!!
         val failing = SafetyCopies(dir, load = { throw IOException("cannot be read") }, withThumbnails = { it }, fullPhoto = { null })
 
-        val result = BulkActions(failing, app.writer, app.accounts, phone, merging).merge(plan, emptyMap(), CleanupSession())
+        val result = BulkActions(failing, app.writer, app.accounts, phone, merging, app.moving).merge(plan, emptyMap(), CleanupSession())
 
         assertTrue("$result", result is WriteResult.Failed && result.cause is NoSafetyCopyException)
         assertEquals(listOf(plan.keep.version, plan.remove.version), listOf(raw(ids.first).version, raw(ids.second).version))

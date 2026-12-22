@@ -73,6 +73,13 @@ class DuplicatesTest {
     }
 
     @Test
+    fun `a dismissed pair stays one after a move`() {
+        val keys = setOf("3-7", "7-20", "4-5", "17-70")
+        assertEquals(setOf("3-12", "12-20", "4-5", "17-70"), dismissalKeysWith(keys, old = 7, new = 12))
+        assertEquals("nothing with itself", setOf("4-5"), dismissalKeysWith(setOf("4-5", "7-12"), old = 7, new = 12))
+    }
+
+    @Test
     fun `a dismissed pair stays away also if one of them is linked with a third`() {
         val (a, b, c) = List(3) { raw("Anna") }
         val dismissed = dismissalKeys(contact(a), contact(b))

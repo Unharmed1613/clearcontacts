@@ -54,7 +54,7 @@ class ImportsTest {
                 },
                 takesNew = { true },
                 phone = FakePhone(),
-                merging = NoMerging,
+                merging = NoMerging, moving = FakePhone(),
                 onProblem = { _, _ -> },
             ),
             freeSpace = { freeSpace },

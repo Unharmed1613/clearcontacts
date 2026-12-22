@@ -81,4 +81,13 @@ class SettingsTest {
         assertEquals("after a restart", setOf("4-5"), Settings(backedUp, phone).dismissedPairs.first())
         assertEquals("another phone has other ids", emptyPreferences(), backedUp.data.value)
     }
+
+    @Test
+    fun `a moved contact takes its dismissed pairs along`() = test { settings ->
+        settings.replaceRawId(1, 9)
+        assertEquals(emptySet<String>(), settings.dismissedPairs.first())
+        settings.dismissPairs(setOf("1-2", "3-4"))
+        settings.replaceRawId(1, 9)
+        assertEquals(setOf("2-9", "3-4"), settings.dismissedPairs.first())
+    }
 }

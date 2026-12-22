@@ -24,6 +24,9 @@ import eu.clearcontacts.app.R
 import eu.clearcontacts.app.data.AccountGoneException
 import eu.clearcontacts.app.data.BulkEnd
 import eu.clearcontacts.app.data.BulkResult
+import eu.clearcontacts.app.data.IncompleteMoveException
+import eu.clearcontacts.app.data.ReadOnlySourceException
+import eu.clearcontacts.app.data.UnclearMoveException
 import eu.clearcontacts.app.data.WriteResult
 import eu.clearcontacts.app.ui.theme.clearColors
 
@@ -36,6 +39,9 @@ fun failureText(reason: WriteResult): Int = when {
     reason is WriteResult.Failed && reason.cause is AccountGoneException -> R.string.failure_account_gone
     reason is WriteResult.Failed && reason.cause is SecurityException -> R.string.failure_no_access
     reason is WriteResult.Failed && reason.cause is TransactionTooLargeException -> R.string.failure_too_large
+    reason is WriteResult.Failed && reason.cause is ReadOnlySourceException -> R.string.move_read_only
+    reason is WriteResult.Failed && reason.cause is IncompleteMoveException -> R.string.failure_incomplete
+    reason is WriteResult.Failed && reason.cause is UnclearMoveException -> R.string.failure_unclear
     else -> R.string.failure_other
 }
 
@@ -54,9 +60,11 @@ fun endText(end: BulkEnd): Int? = when (end) {
 
 /** The Contacts that [result] names, one row each, so that a list of thousands stays usable. */
 fun LazyListScope.namedContacts(result: BulkResult) {
+    namedContacts(R.string.result_twice, result.twice.map { it to null })
     namedContacts(R.string.result_failed, result.failed.map { it.title to failureText(it.reason) })
     namedContacts(R.string.result_without_photo, result.withoutPhoto.map { it to null })
     namedContacts(R.string.result_without_link, result.withoutLink.map { it to null })
+    namedContacts(R.string.result_without_default, result.withoutDefault.map { it to null })
     namedContacts(R.string.result_linked_too, result.linkedToo.map { it to null })
     namedContacts(R.string.result_maybe_linked, result.maybeLinked.map { it to null })
 }

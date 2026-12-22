@@ -24,7 +24,7 @@ class RestoreBulkTest {
         create = phone::create,
         takesNew = { true },
         phone = phone,
-        merging = NoMerging,
+        merging = NoMerging, moving = phone,
         onProblem = { _, _ -> },
     )
 

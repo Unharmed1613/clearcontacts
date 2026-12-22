@@ -58,7 +58,7 @@ class ImportTest {
     private val dir = File(app.cacheDir, "import-test")
     private val copies = SafetyCopies(File(dir, "safety"), app.reader)
     private val phone = Restoring(copies, app.reader, app.writer, app.accounts, PhotoOrigins(File(dir, "origins"))) { "49" }
-    private val bulk = BulkActions(copies, app.writer, app.accounts, phone, app.merging)
+    private val bulk = BulkActions(copies, app.writer, app.accounts, phone, app.merging, app.moving)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val device = AccountRef(null, null)
 
@@ -111,7 +111,7 @@ class ImportTest {
         val before = rawCount()
         val failing = SafetyCopies(File(dir, "safety"), { throw IOException("no space") }, { it }, { null })
 
-        val result = BulkActions(failing, app.writer, app.accounts, phone, app.merging).import(file(card("ZZ Test Nie")).cards(), device) {}
+        val result = BulkActions(failing, app.writer, app.accounts, phone, app.merging, app.moving).import(file(card("ZZ Test Nie")).cards(), device) {}
 
         assertTrue(result.isFailure)
         assertEquals(before, rawCount())
@@ -207,6 +207,7 @@ class ImportTest {
             takesNew = { true },
             phone = phone,
             merging = app.merging,
+            moving = app.moving,
         )
         val file = file(card("ZZ Test Einmal"))
         val first = async(Dispatchers.Default) { slow.import(file.cards(), device) {} }

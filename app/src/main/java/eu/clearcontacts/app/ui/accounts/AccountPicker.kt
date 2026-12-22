@@ -9,12 +9,12 @@ import eu.clearcontacts.app.ui.ChoiceDialog
 import eu.clearcontacts.app.ui.ChoiceRow
 import eu.clearcontacts.app.ui.contact.accountLabel
 
-/** Asks in which Account new Contacts are to be stored; one that takes none says why. */
+/** Asks in which of the [offered] Accounts, out of all [accounts], Contacts are to be stored; one that takes none says why. */
 @Composable
-fun AccountPicker(title: String, accounts: List<AccountInfo>, onDismiss: () -> Unit, onChoose: (AccountRef) -> Unit) {
+fun AccountPicker(title: String, accounts: List<AccountInfo>, onDismiss: () -> Unit, onChoose: (AccountRef) -> Unit, offered: List<AccountInfo> = accounts) {
     val device = stringResource(R.string.account_device)
     ChoiceDialog(title, onDismiss) {
-        accounts.forEach { account ->
+        offered.forEach { account ->
             val reason = when (refusal(account, accounts)) {
                 null -> null
                 Refusal.LOCKED -> R.string.account_locked

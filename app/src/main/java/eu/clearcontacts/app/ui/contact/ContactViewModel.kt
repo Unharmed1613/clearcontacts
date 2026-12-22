@@ -74,13 +74,19 @@ class ContactViewModel(
         if (rawIds.size > 1) app.scope.launch(Dispatchers.Main.immediate) { onDone(app.writer.setLinked(rawIds, linked = false), rawIds) }
     }
 
+    /** The Contact after this app has moved it; null if it has not. Its old id and key lead nowhere, or to a namesake. */
+    private suspend fun moved(): Contact? = shown?.contact?.raws.orEmpty().firstNotNullOfOrNull { raw ->
+        val newId = generateSequence(raw.id) { app.moving.newIds[it] }.last()
+        if (newId == raw.id) null else (reader.loadByRaw(newId) as? ContactRead.Found)?.contact
+    }
+
     /** What was shown last; stays if the Contact cannot be read for a while. */
     private var shown: ContactScreenState.Shown? = null
 
     /** Shows the Contact in [contacts], or wherever Android has it by now. */
     private suspend fun follow(contacts: List<Contact>, displayOrder: NameOrder): ContactScreenState {
         val contact = contacts.firstOrNull { it.id == id } ?: run {
-            val found = when (val read = reader.find(id, key)) {
+            val found = moved() ?: when (val read = reader.find(id, key)) {
                 is ContactRead.Found -> read.contact
                 ContactRead.Gone -> return ContactScreenState.Gone
                 ContactRead.Failed -> shown?.contact ?: return ContactScreenState.Unreadable

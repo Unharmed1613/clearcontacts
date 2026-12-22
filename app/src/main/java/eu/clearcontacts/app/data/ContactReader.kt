@@ -148,6 +148,11 @@ class ContactReader(context: Context, scope: CoroutineScope) {
         contactId?.let { read(it).firstOrNull() }
     }
 
+    /** Whether Android still has the Raw contact [rawId]. Throws if that cannot be found out. */
+    suspend fun exists(rawId: Long): Boolean = withContext(Dispatchers.IO) {
+        query(RawContacts.CONTENT_URI, arrayOf(RawContacts._ID), RawContacts._ID, rawId, "${RawContacts.DELETED}=0") { it.moveToFirst() }
+    }
+
     private suspend fun readOne(block: () -> Contact?): ContactRead = withContext(Dispatchers.IO) {
         try {
             block()?.let(ContactRead::Found) ?: ContactRead.Gone

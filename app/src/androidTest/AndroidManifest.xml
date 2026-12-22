@@ -7,5 +7,37 @@
             android:name="eu.clearcontacts.app.OtherAppFiles"
             android:authorities="eu.clearcontacts.test.files"
             android:exported="true" />
+
+        <!-- Accounts of the tests' own types: one with a sync adapter that claims to send contacts on, and one without. -->
+        <service
+            android:name="eu.clearcontacts.app.TestAuthenticator"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.accounts.AccountAuthenticator" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accounts.AccountAuthenticator"
+                android:resource="@xml/test_authenticator" />
+        </service>
+        <service
+            android:name="eu.clearcontacts.app.TestAuthenticator$Silent"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.accounts.AccountAuthenticator" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accounts.AccountAuthenticator"
+                android:resource="@xml/test_authenticator_silent" />
+        </service>
+        <service
+            android:name="eu.clearcontacts.app.TestSyncAdapter"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.content.SyncAdapter" />
+            </intent-filter>
+            <meta-data
+                android:name="android.content.SyncAdapter"
+                android:resource="@xml/test_sync_adapter" />
+        </service>
     </application>
 </manifest>

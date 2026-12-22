@@ -399,7 +399,7 @@
     <string name="merge_failed">Zusammenführen hat nicht geklappt. Es wurde nichts geändert.</string>
     <string name="pair_conflict">Es wurde nichts geändert: Einer der Kontakte wurde inzwischen woanders geändert.</string>
     <string name="pair_unreadable">Die Kontakte lassen sich gerade nicht lesen. Es wurde nichts geschrieben. Bitte versuche es später noch einmal.</string>
-    <string name="delete_merging">Nicht gelöscht: Dieser Kontakt wird gerade zusammengeführt.</string>
+    <string name="delete_merging">Nicht gelöscht: Dieser Kontakt wird gerade zusammengeführt oder verschoben.</string>
     <string name="company_task">Stellenbeschreibung</string>
     <string name="company_symbol">Firmenkürzel</string>
     <string name="company_phonetic">Firma, Aussprache</string>
@@ -409,4 +409,49 @@
     <string name="merge_voicemail_on">an bei dem Kontakt, der gelöscht wird</string>
     <string name="merge_voicemail_off">aus bei dem Kontakt, der gelöscht wird</string>
     <string name="merge_calls_not_in_copy">Diese Einstellungen für Anrufe stehen auch nicht in der Sicherung.</string>
+    <string name="move">Verschieben</string>
+    <string name="move_reading">Kontakt wird gelesen</string>
+    <string name="move_retry">Noch einmal versuchen</string>
+    <string name="move_account">Wohin soll der Kontakt?</string>
+    <string name="move_hint">Der Kontakt wird im anderen Konto angelegt und verglichen. Erst dann wird der alte gelöscht. Vorher werden alle Kontakte gesichert.</string>
+    <string name="move_impossible">Dieser Kontakt lässt sich nicht verschieben. Der Grund steht weiter unten.</string>
+    <string name="move_nowhere">Auf diesem Handy gibt es kein anderes Konto, in das er verschoben werden könnte.</string>
+    <string name="move_refused">Ohne Zugriff auf deine Kontakte lässt sich nichts verschieben.</string>
+    <string name="move_from">Aus: %1$s</string>
+    <string name="move_to">Wird verschoben nach: %1$s</string>
+    <string name="move_there_already">Bleibt, weil er schon in diesem Konto liegt.</string>
+    <string name="move_read_only">Bleibt, weil sein Konto keine Änderungen erlaubt. Er ließe sich dort nicht löschen.</string>
+    <string name="move_only_other_apps">Bleibt, weil er nur Daten anderer Apps enthält.</string>
+    <string name="move_everything">Alles geht mit.</string>
+    <string name="move_lost">Geht nicht mit und ist danach weg:</string>
+    <plurals name="move_lost_groups">
+        <item quantity="one">Die Zugehörigkeit zu %1$d Gruppe</item>
+        <item quantity="other">Die Zugehörigkeit zu %1$d Gruppen</item>
+    </plurals>
+    <plurals name="move_lost_other">
+        <item quantity="one">%1$d Eintrag einer anderen App</item>
+        <item quantity="other">%1$d Einträge anderer Apps</item>
+    </plurals>
+    <string name="move_lost_photos">Weitere Fotos oder Angaben zum Foto, die nicht angezeigt werden</string>
+    <string name="move_lost_extras">Was eine andere App bei diesen Angaben abgelegt hat: %1$s</string>
+    <string name="move_stays_linked">Die Teile bleiben verknüpft und erscheinen weiter als ein Kontakt.</string>
+    <string name="move_start">Jetzt verschieben</string>
+    <string name="move_writing">Kontakt wird verschoben</string>
+    <string name="move_goes_on">Du kannst diesen Bildschirm verlassen. Das Verschieben läuft weiter, Android kann es aber anhalten, während du andere Apps benutzt.</string>
+    <string name="move_over">Das Verschieben ist beendet. Das Ergebnis findest du im Menü jedes Kontakts unter „Verschieben“.</string>
+    <string name="move_other_running">Es läuft noch eine andere Änderung an vielen Kontakten. Es wurde nichts verschoben.</string>
+    <string name="move_no_copy">Die Sicherung ließ sich nicht erstellen, deshalb wurde nichts verschoben. Bitte prüfe, ob auf dem Handy genug Speicher frei ist.</string>
+    <plurals name="move_done">
+        <item quantity="one">%1$d Kontakt verschoben</item>
+        <item quantity="other">%1$d Kontakte verschoben</item>
+    </plurals>
+    <plurals name="move_left">
+        <item quantity="one">%1$d weiterer Kontakt wurde nicht verschoben.</item>
+        <item quantity="other">%1$d weitere Kontakte wurden nicht verschoben.</item>
+    </plurals>
+    <string name="move_twice">Diesen Kontakt gibt es jetzt vielleicht doppelt, weil sich der neue nicht wieder entfernen ließ. Bitte vergleiche die beiden und lösche einen davon.</string>
+    <string name="result_twice">Jetzt doppelt vorhanden (%1$d)</string>
+    <string name="result_without_default">Ohne die Markierung für Standardnummer oder Standardadresse (%1$d)</string>
+    <string name="failure_incomplete">Der neue Kontakt war nicht genau wie der alte. Der alte wurde behalten.</string>
+    <string name="failure_unclear">Android hat nicht gemeldet, ob alles gespeichert wurde. Bitte prüfe, ob es diesen Kontakt doppelt gibt oder ob etwas fehlt.</string>
 </resources>
