@@ -33,6 +33,11 @@ val LIBRARIES = listOf(
     Library("kotlinx.coroutines, kotlinx.serialization, AtomicFU", "JetBrains Team", License.APACHE),
     Library("Okio", "Square, Inc.", License.APACHE),
     Library("vinnie", "Copyright (c) 2016 Michael Angstadt", License.VINNIE),
+    Library(
+        "vinnie: Apache Commons Codec",
+        "This product includes software developed at The Apache Software Foundation (https://www.apache.org/).",
+        License.APACHE,
+    ),
 )
 
 private val LIST_ITEM = Regex("""(\*|\d+\.|\([a-z]\)) .*""")

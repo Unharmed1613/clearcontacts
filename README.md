@@ -2,7 +2,7 @@
 
 A plain address book for Android. It works directly on the contacts that are already on the phone and keeps no address book of its own. No ads, no account, no tracking, no internet permission.
 
-**Status:** version 1 is built. It has not been released. Many checks on real devices are still open, among them syncing with a real Google or DAVx⁵ account and Android 8 to 15, so do not trust it with your only copy of your contacts yet.
+**Status:** version 1 is built. It has not been released. So far, import, export, safety copies, duplicates and moving have been tested in an emulator with Android 16, with made-up contacts, up to 2,000 at a time. What went wrong there has been changed since, but not all of it tested again. Still open are accounts that really sync, such as Google or DAVx⁵, other Android versions, SIM cards and real phones, so do not trust it with your only copy of your contacts yet.
 
 ## What version 1 can do
 
@@ -41,9 +41,9 @@ Before every import, merge, move and restore, clearcontacts writes a copy of all
 
 The limits:
 
-- Only the last three copies are kept, a few more while you clean up duplicates.
+- Only the last three copies with contacts in them are kept, a few more while you clean up duplicates.
 - They are in the app's own storage. **Uninstalling the app deletes them**, and Android's backup leaves them out. They do not replace a backup elsewhere.
-- There is no copy before you edit or delete a single contact. That can be undone only for a moment.
+- There is no copy before you edit or delete a single contact. A deletion can be taken back for a moment, and usually an edit as well; the app says when it cannot.
 - Not in them: groups, data that other apps keep with a contact, ringtones, the setting for sending calls to voicemail, the SIM card chosen for a number, the protection of entries against changes, and a few rare details such as the office location of a company.
 - A photo that cannot be read in full is only in them as a small image, or missing.
 - Restoring creates deleted contacts anew. Contacts added since then stay as they are.

@@ -135,7 +135,7 @@ Kennengelernt: Messe Bremen
 
 ### Sicherung und Wiederherstellen
 
-- Eine vCard-Datei je Sicherung im App-Speicher, mit Fotos, die letzten 3 bleiben. [Timo] Zusätzliche `X-CLEARCONTACTS-`Zeilen halten Konto, Favorit und Verknüpfung fest.
+- Eine vCard-Datei je Sicherung im App-Speicher, mit Fotos, die letzten 3 mit Kontakten bleiben. [Timo] Zusätzliche `X-CLEARCONTACTS-`Zeilen halten Konto, Favorit und Verknüpfung fest.
 - Die Datei wird fertig geschrieben und gegengelesen, bevor die Aktion startet. Klappt das nicht, etwa weil Speicher fehlt, startet die Aktion nicht.
 - **Eine Sicherung je Aufräumrunde:** Bei Duplikaten entsteht sie vor dem ersten Zusammenführen und gilt, bis man den Bildschirm verlässt. Sonst hätte man nach vier Paaren den Stand vom Anfang schon verloren. ADR 0002 ist entsprechend angepasst.
 - Wiederherstellen zeigt fehlende und geänderte Kontakte, man wählt aus. Neuere Kontakte werden nie gelöscht. [Timo] Vorher entsteht eine neue Sicherung; die gerade benutzte wird dabei nicht verdrängt.

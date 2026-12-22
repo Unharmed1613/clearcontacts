@@ -31,7 +31,7 @@ class LibrariesTest {
     fun `everything in the release build has an entry`() {
         assertTrue("$modules", "com.googlecode.ez-vcard:ez-vcard" in modules && modules.size > 50)
         assertEquals(emptyList<String>(), modules.filter { entryOf(it) == null })
-        val own = LIBRARIES.map { it.name } - setOf("ez-vcard: Apache Commons Codec", "Kotlin: ThreeTen")
+        val own = LIBRARIES.map { it.name } - setOf("ez-vcard: Apache Commons Codec", "vinnie: Apache Commons Codec", "Kotlin: ThreeTen")
         assertEquals(modules.mapNotNull(::entryOf).toSet(), own.toSet())
     }
 
