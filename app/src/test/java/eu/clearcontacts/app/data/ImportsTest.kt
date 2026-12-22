@@ -217,6 +217,24 @@ class ImportsTest {
     }
 
     @Test
+    fun `a small file can be opened although little space is free`() = runBlocking {
+        freeSpace = 1_000_000
+
+        open(card("Anna"))
+
+        assertEquals(1, await<ImportState.Preview>().count.contacts)
+    }
+
+    @Test
+    fun `a large file leaves the reserve free`() = runBlocking {
+        freeSpace = 150_000_000
+
+        open(card("Anna") + "x".repeat(6_000_000))
+
+        assertTrue(await<ImportState.Unusable>().isTooLarge)
+    }
+
+    @Test
     fun `a file that would fill the phone is not copied to the end`() = runBlocking {
         freeSpace = 0
         var isReadOn = false

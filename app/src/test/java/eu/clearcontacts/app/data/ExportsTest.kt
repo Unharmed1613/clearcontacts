@@ -288,4 +288,15 @@ class ExportsTest {
         withTimeout(10_000) { while (!new.isDeleted) delay(5) }
         assertFalse(existing.isDeleted || existing.isOpened)
     }
+
+    @Test
+    fun `only a document that is surely new or surely in use is called so`() {
+        val asked = 1_000_000L
+
+        assertEquals(true, isNewDocument(size = 0, changed = asked - 1_000, asked))
+        assertEquals(false, isNewDocument(size = 1, changed = asked + 1_000, asked))
+        assertNull("empty, but older", isNewDocument(size = 0, changed = asked - 60_000, asked))
+        assertNull(isNewDocument(size = null, changed = asked, asked))
+        assertNull(isNewDocument(size = 0, changed = null, asked))
+    }
 }

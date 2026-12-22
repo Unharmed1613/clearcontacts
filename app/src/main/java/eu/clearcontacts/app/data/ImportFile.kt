@@ -21,6 +21,9 @@ data class ImportCount(val contacts: Int, val broken: Int)
 /** Copying ends while this much is still free, as Android and other apps need room too. */
 private const val RESERVE_BYTES = 200L * 1024 * 1024
 
+/** A file of up to this size is no danger to the others, so it may take the last space there is. */
+private const val SMALL_BYTES = 5L * 1024 * 1024
+
 /** The file to import does not fit on the phone. */
 class NoSpaceException : IOException("Not enough free space")
 
@@ -31,11 +34,13 @@ class ImportFile(private val file: File, private val freeSpace: (File) -> Long =
         file.parentFile?.mkdirs()
         file.outputStream().use { out ->
             val buffer = ByteArray(1 shl 16)
+            var copied = 0L
             while (true) {
                 ensureActive()
                 val size = input.read(buffer)
                 if (size < 0) break
-                if (freeSpace(file) < RESERVE_BYTES + size) throw NoSpaceException()
+                copied += size
+                if (freeSpace(file) < size + if (copied > SMALL_BYTES) RESERVE_BYTES else 0) throw NoSpaceException()
                 out.write(buffer, 0, size)
             }
         }

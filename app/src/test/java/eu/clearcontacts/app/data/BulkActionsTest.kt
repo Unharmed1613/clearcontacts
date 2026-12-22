@@ -205,19 +205,30 @@ class BulkActionsTest {
     @Test
     fun `contacts that fail for a reason of their own do not end it`() = runTest {
         listOf(WriteResult.Rejected, WriteResult.Failed(TransactionTooLargeException())).forEach { reason ->
-            val result = bulk { if (it.first().values[1] == "60") WriteResult.Done(1) else reason }.import(cards(60), target) {}.getOrThrow()
+            val result = bulk { if (it.first().values[1] in setOf("1", "60")) WriteResult.Done(1) else reason }.import(cards(60), target) {}.getOrThrow()
 
-            assertEquals(1, result.done)
-            assertEquals(59, result.failed.size)
+            assertEquals(2, result.done)
+            assertEquals(58, result.failed.size)
             assertEquals(BulkEnd.Complete, result.end)
         }
+    }
+
+    @Test
+    fun `an account that has not taken a single contact is given up`() = runTest {
+        val result = bulk { WriteResult.Rejected }.import(cards(1_000), target) {}.getOrThrow()
+
+        assertEquals(BulkEnd.Refused(WriteResult.Rejected), result.end)
+        assertEquals(20, result.failed.size)
     }
 
     @Test
     fun `contacts that fail for a reason of their own do not hide one that concerns all`() = runTest {
         val broken = WriteResult.Failed(IllegalStateException())
 
-        val result = bulk { if (it.first().values.getValue(1).toInt() % 10 == 0) WriteResult.Rejected else broken }.import(cards(1_000), target) {}.getOrThrow()
+        val result = bulk {
+            val number = it.first().values.getValue(1).toInt()
+            if (number == 1) WriteResult.Done(1) else if (number % 10 == 0) WriteResult.Rejected else broken
+        }.import(cards(1_000), target) {}.getOrThrow()
 
         assertEquals(BulkEnd.Refused(broken), result.end)
         assertEquals(22, result.failed.size)

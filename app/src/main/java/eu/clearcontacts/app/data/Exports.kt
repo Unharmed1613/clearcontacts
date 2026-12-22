@@ -111,19 +111,22 @@ fun ExportState.fileToOffer(own: ExportRequest?): File? = (this as? ExportState.
 /** Clocks of two parts of the same phone do not differ by more, and some file systems only keep every other second. */
 private const val CLOCK_TOLERANCE_MS = 2_000L
 
+/** Whether a document was made after [askedAt], as its [size] and the time it was [changed] tell; null if they do not. */
+internal fun isNewDocument(size: Long?, changed: Long?, askedAt: Long): Boolean? = when {
+    size != null && size > 0 -> false
+    size == null || changed == null -> null
+    changed >= askedAt - CLOCK_TOLERANCE_MS -> true
+    // One that the user had, or a new one in a place that keeps other times.
+    else -> null
+}
+
 /** The document [uri] from Android's dialog for that, which was opened at the time [askedAt]. The user may have chosen an existing file there. */
 class DocumentTarget(private val resolver: ContentResolver, private val uri: Uri, private val askedAt: Long) : ExportTarget {
     override fun isNew(): Boolean? = try {
         resolver.query(uri, arrayOf(Document.COLUMN_SIZE, Document.COLUMN_LAST_MODIFIED), null, null, null)?.use {
             fun long(column: String) = it.getColumnIndex(column).takeIf { index -> index >= 0 && !it.isNull(index) }?.let(it::getLong)
             if (!it.moveToFirst()) return null
-            val size = long(Document.COLUMN_SIZE)
-            val changed = long(Document.COLUMN_LAST_MODIFIED)
-            when {
-                size != null && size > 0 -> false
-                size == null || changed == null -> null
-                else -> changed >= askedAt - CLOCK_TOLERANCE_MS
-            }
+            isNewDocument(long(Document.COLUMN_SIZE), long(Document.COLUMN_LAST_MODIFIED), askedAt)
         }
     } catch (_: Exception) {
         // Every app that offers files has its own way to refuse.

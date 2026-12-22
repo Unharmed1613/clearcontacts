@@ -143,7 +143,8 @@ class BulkActions(
                     end = BulkEnd.Refused(result)
                     return false
                 }
-                if (!result.concernsOne()) {
+                // Until something has worked, a refusal may well be meant for all.
+                if (!result.concernsOne() || result == WriteResult.Rejected && done == 0) {
                     inARow = if (last?.isLike(result) == true) inARow + 1 else 1
                     last = result
                 }
