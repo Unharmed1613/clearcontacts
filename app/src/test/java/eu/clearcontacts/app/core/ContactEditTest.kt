@@ -17,7 +17,10 @@ class ContactEditTest {
     private val email = DataRow(4, MimeTypes.EMAIL, mapOf(1 to "a@example.org", 2 to "1", 4 to "Anna"))
     private val address = DataRow(
         5, MimeTypes.ADDRESS,
-        mapOf(1 to "Hauptstr. 1\n28195 Bremen", 2 to "1", 4 to "Hauptstr. 1", 7 to "Bremen", 9 to "28195", 12 to "kept"),
+        mapOf(
+            1 to "Hauptstr. 1\nPF 12\nMitte\n28195 Bremen", 2 to "1",
+            4 to "Hauptstr. 1", 5 to "PF 12", 6 to "Mitte", 7 to "Bremen", 9 to "28195", 12 to "kept",
+        ),
     )
     private val website = DataRow(6, MimeTypes.WEBSITE, mapOf(1 to "https://example.org", 2 to "0", 3 to "Shop"))
     private val company = DataRow(7, MimeTypes.ORGANIZATION, mapOf(1 to "Messe", 2 to "1", 4 to "Leitung", 5 to "Einkauf"))
@@ -44,7 +47,7 @@ class ContactEditTest {
         assertEquals(listOf("Dr.", "Anna", "", "Muster", ""), listOf(form.namePrefix, form.firstName, form.middleName, form.lastName, form.nameSuffix))
         assertEquals("Messe" to "Leitung", form.company to form.jobTitle)
         assertEquals(listOf(FormRow(2, "0151 1", 2, ""), FormRow(3, "0421 2", 0, "Werkstatt")), form.phones)
-        assertEquals(listOf(FormRow(5, "Hauptstr. 1\n28195 Bremen", 1, "")), form.addresses)
+        assertEquals(listOf(FormRow(5, "", 1, "", AddressParts("Hauptstr. 1", "28195", "Bremen"))), form.addresses)
         assertEquals("19850503", form.birthday)
         assertEquals("Hallo\nWelt\nohne Feld", form.note)
         assertEquals(listOf(CustomField("Nr", "12")), form.fields)
@@ -98,14 +101,70 @@ class ContactEditTest {
         assertEquals(update(company, 4 to null), edit(full) { it.copy(jobTitle = "") })
     }
 
+    // --- Addresses ---
+
+    private fun editAddress(raw: RawContact, change: (FormRow) -> FormRow) =
+        edit(raw) { it.copy(addresses = it.addresses.map(change)) }
+
+    private fun FormRow.parts(change: (AddressParts) -> AddressParts) = copy(parts = change(parts!!))
+
     @Test
-    fun `changed address drops the parts that no longer fit`() {
+    fun `changed part of an address writes only that part`() {
+        // Column 1 stays as it was read, so it is not written and Android composes it anew.
+        assertEquals(update(address, 4 to "Hauptstr. 2"), editAddress(full) { row -> row.parts { it.copy(street = " Hauptstr. 2 ") } })
         assertEquals(
-            update(address, 1 to "Am Markt 2\nBremen", 4 to null, 7 to null, 9 to null),
-            edit(full) { it.copy(addresses = it.addresses.map { row -> row.copy(value = "Am Markt 2\nBremen") }) },
+            update(address, 9 to null, 8 to "Bremen", 10 to "Deutschland"),
+            editAddress(full) { row -> row.parts { it.copy(postcode = "", region = "Bremen", country = "Deutschland") } },
         )
-        // Its type alone leaves them.
-        assertEquals(update(address, 2 to "2"), edit(full) { it.copy(addresses = it.addresses.map { row -> row.copy(type = 2) }) })
+        assertEquals(update(address, 2 to "2"), editAddress(full) { it.copy(type = 2) })
+    }
+
+    @Test
+    fun `unchanged address is not written`() {
+        assertEquals(emptyList<RowChange>(), editAddress(full) { it })
+        assertEquals(emptyList<RowChange>(), editAddress(full) { row -> row.parts { it.copy(street = "Hauptstr. 1 ") } })
+        // With spaces, or a full text that does not match its parts.
+        val odd = address.copy(values = mapOf(1 to "c/o Muster", 4 to " Hauptstr. 1 ", 7 to "Bremen"))
+        assertEquals(emptyList<RowChange>(), editAddress(raw(odd)) { it })
+        assertEquals(update(odd, 7 to "Verden"), editAddress(raw(odd)) { row -> row.parts { it.copy(city = "Verden") } })
+    }
+
+    @Test
+    fun `emptied address deletes its row, unless something unseen is left`() {
+        val empty: (FormRow) -> FormRow = { it.copy(parts = AddressParts(street = " ")) }
+        val plain = address.copy(values = address.values - 5 - 6)
+        val boxOnly = address.copy(values = mapOf(1 to "PF 12", 2 to "1", 5 to "PF 12"))
+
+        assertEquals(listOf(RowChange.Delete(5)), editAddress(raw(plain), empty))
+        assertEquals(update(address, 4 to null, 7 to null, 9 to null), editAddress(full, empty))
+        assertEquals("removing it is another matter", listOf(RowChange.Delete(5)), edit(full) { it.copy(addresses = emptyList()) })
+        assertEquals("nothing to see is no reason to delete", emptyList<RowChange>(), editAddress(raw(boxOnly)) { it })
+        assertEquals(update(boxOnly, 7 to "Bremen"), editAddress(raw(boxOnly)) { row -> row.parts { it.copy(city = "Bremen") } })
+    }
+
+    @Test
+    fun `address without parts stays one text`() {
+        val whole = DataRow(5, MimeTypes.ADDRESS, mapOf(1 to "Hauptstr. 1\nBremen", 2 to "1", 4 to " "))
+
+        assertEquals(listOf(FormRow(5, "Hauptstr. 1\nBremen", 1, "")), raw(whole).toForm().addresses)
+        assertEquals(emptyList<RowChange>(), editAddress(raw(whole)) { it })
+        assertEquals(update(whole, 1 to "Am Markt 2"), editAddress(raw(whole)) { it.copy(value = "Am Markt 2") })
+        assertEquals(listOf(RowChange.Delete(5)), editAddress(raw(whole)) { it.copy(value = "") })
+    }
+
+    @Test
+    fun `address that has parts but no full text is shown`() {
+        assertEquals(AddressParts(city = "Bremen"), raw(DataRow(5, MimeTypes.ADDRESS, mapOf(7 to "Bremen"))).toForm().addresses.single().parts)
+    }
+
+    @Test
+    fun `new address is written by its parts`() {
+        val typed = listOf(FormRow(-1, "", 1, "", AddressParts("Am Markt 2", "28195", " Bremen ")), FormRow(-2, "", 1, "", AddressParts()))
+
+        assertEquals(
+            listOf(RowChange.Insert(DataRow(0, MimeTypes.ADDRESS, mapOf(2 to "1", 4 to "Am Markt 2", 7 to "Bremen", 9 to "28195")))),
+            edit(raw()) { it.copy(addresses = typed) },
+        )
     }
 
     @Test
@@ -329,8 +388,38 @@ class ContactEditTest {
         val rebased = rebase(base, form, raw())
 
         assertEquals(listOf("9", "5"), rebased.form.phones.map { it.value })
+        assertEquals("the untouched one is just gone", listOf(Overlap(FormField.NUMBER, "")), rebased.overlaps)
         assertEquals(2, rebased.form.phones.map { it.id }.filter { it < 0 }.toSet().size)
         assertEquals(2, changes(raw(), rebased.form).count { it is RowChange.Insert })
+    }
+
+    @Test
+    fun `parts of an address changed on both sides come together`() {
+        val base = raw(address)
+        fun now(vararg values: Pair<Int, String>) = raw(address.copy(values = address.values + values))
+        val form = base.toForm().let { it.copy(addresses = it.addresses.map { row -> row.parts { p -> p.copy(street = "Hauptstr. 2") } }) }
+
+        val apart = rebase(base, form, now(9 to "28199", 5 to "PF 13", 2 to "2"))
+        assertEquals(emptyList<Overlap>(), apart.overlaps)
+        assertEquals(listOf(FormRow(5, "", 2, "", AddressParts("Hauptstr. 2", "28199", "Bremen"))), apart.form.addresses)
+
+        val same = rebase(base, form, now(4 to "Hauptstr. 3", 9 to "28199"))
+        assertEquals(listOf(Overlap(FormField.ADDRESS, "Hauptstr. 3\n28199 Bremen")), same.overlaps)
+        assertEquals(listOf(AddressParts("Hauptstr. 2", "28199", "Bremen")), same.form.addresses.map { it.parts })
+    }
+
+    @Test
+    fun `address deleted elsewhere comes back with what was typed`() {
+        val base = raw(address)
+        val form = base.toForm().let { it.copy(addresses = it.addresses.map { row -> row.parts { p -> p.copy(street = "Hauptstr. 2") } }) }
+
+        val rebased = rebase(base, form, raw())
+
+        assertEquals(listOf(Overlap(FormField.ADDRESS, "")), rebased.overlaps)
+        assertEquals(
+            listOf(RowChange.Insert(DataRow(0, MimeTypes.ADDRESS, mapOf(2 to "1", 4 to "Hauptstr. 2", 7 to "Bremen", 9 to "28195")))),
+            changes(raw(), rebased.form),
+        )
     }
 
     @Test

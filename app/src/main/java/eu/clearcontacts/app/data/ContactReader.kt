@@ -58,6 +58,7 @@ private val RAW_COLUMNS = arrayOf(
     RawContacts.Entity.DATA_ID,
     Data.MIMETYPE,
     Data.IS_PRIMARY,
+    Data.IS_SUPER_PRIMARY,
 ) + VALUE_COLUMNS.values
 
 /** Reads Android's contacts and keeps [state] up to date until [scope] ends. */
@@ -226,6 +227,7 @@ class ContactReader(context: Context, scope: CoroutineScope) {
             values = values,
             isPrimary = cursor.getInt(cursor.getColumnIndexOrThrow(Data.IS_PRIMARY)) != 0,
             blob = if (blobColumn >= 0 && cursor.getType(blobColumn) == Cursor.FIELD_TYPE_BLOB) cursor.getBlob(blobColumn) else null,
+            isSuperPrimary = cursor.getInt(cursor.getColumnIndexOrThrow(Data.IS_SUPER_PRIMARY)) != 0,
         )
     }
 

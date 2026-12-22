@@ -69,6 +69,7 @@
     <string name="account_takes_no_new">This account takes no new contacts.</string>
     <string name="account_read_only">This account does not allow changes.</string>
     <string name="account_hidden">This account is hidden, so the contact will not appear in the list.</string>
+    <string name="account_stands_in">The account you chose takes no new contacts right now. %1$s is used instead.</string>
     <string name="choose_account">Where should new contacts be stored?</string>
     <string name="choose_part">Which part do you want to edit?</string>
     <string name="field_name_prefix">Title</string>
@@ -81,6 +82,11 @@
     <string name="field_number">Number</string>
     <string name="field_email">Email address</string>
     <string name="field_address">Address</string>
+    <string name="field_street">Street and number</string>
+    <string name="field_postcode">Postcode</string>
+    <string name="field_city">City</string>
+    <string name="field_region">Region</string>
+    <string name="field_country">Country</string>
     <string name="field_birthday">Birthday</string>
     <string name="field_label">Label</string>
     <string name="field_value">Value</string>

@@ -16,6 +16,9 @@ enum class Refusal {
 fun accountForNew(chosen: AccountRef?, default: AccountRef?, accounts: List<AccountInfo>): AccountInfo? =
     listOfNotNull(chosen, default).firstNotNullOfOrNull { ref -> accounts.firstOrNull { it.ref == ref && it.acceptsNew } }
 
+/** Whether [used] stands in for the Account [chosen] by the user, who has to be told. */
+fun standsIn(used: AccountRef?, chosen: AccountRef?): Boolean = used != null && chosen != null && used != chosen
+
 /** Why [account], one of [accounts], takes no new Contacts; null if it does. */
 fun refusal(account: AccountInfo, accounts: List<AccountInfo>): Refusal? = when {
     account.acceptsNew -> null

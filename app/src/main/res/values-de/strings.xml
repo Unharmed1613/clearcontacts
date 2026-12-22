@@ -68,6 +68,7 @@
     <string name="account_takes_no_new">Dieses Konto nimmt keine neuen Kontakte an.</string>
     <string name="account_read_only">Dieses Konto erlaubt keine Änderungen.</string>
     <string name="account_hidden">Dieses Konto ist ausgeblendet, der Kontakt erscheint also nicht in der Liste.</string>
+    <string name="account_stands_in">Das gewählte Konto nimmt zurzeit keine neuen Kontakte an. Stattdessen wird %1$s verwendet.</string>
     <string name="choose_account">Wo sollen neue Kontakte gespeichert werden?</string>
     <string name="choose_part">Welchen Teil möchtest du bearbeiten?</string>
     <string name="field_name_prefix">Titel</string>
@@ -80,6 +81,11 @@
     <string name="field_number">Nummer</string>
     <string name="field_email">E-Mail-Adresse</string>
     <string name="field_address">Adresse</string>
+    <string name="field_street">Straße und Hausnummer</string>
+    <string name="field_postcode">Postleitzahl</string>
+    <string name="field_city">Ort</string>
+    <string name="field_region">Region</string>
+    <string name="field_country">Land</string>
     <string name="field_birthday">Geburtstag</string>
     <string name="field_label">Bezeichnung</string>
     <string name="field_value">Wert</string>

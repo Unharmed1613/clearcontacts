@@ -71,6 +71,21 @@ object TestContacts {
         resolver.update(ContentUris.withAppendedId(Contacts.CONTENT_URI, id), values, null, null)
     }
 
+    /** Makes the row [rowId] of a test contact the default one of its whole Contact. */
+    fun makeDefault(rowId: Long) {
+        val values = ContentValues().apply { put(Data.IS_SUPER_PRIMARY, 1) }
+        check(resolver.update(ContentUris.withAppendedId(Data.CONTENT_URI, rowId), values, null, null) == 1)
+    }
+
+    /** The values in column 1 of the rows of kind [mimeType] that are the default one of the whole Contact. */
+    fun defaults(rawId: Long, mimeType: String): List<String> = resolver.query(
+        Data.CONTENT_URI,
+        arrayOf(Data.DATA1),
+        "${Data.RAW_CONTACT_ID}=? AND ${Data.MIMETYPE}=? AND ${Data.IS_SUPER_PRIMARY}=1",
+        arrayOf(rawId.toString(), mimeType),
+        null,
+    )!!.use { cursor -> buildList { while (cursor.moveToNext()) add(cursor.getString(0)) } }
+
     /** Removes every Device contact whose name starts with "ZZ Test". */
     fun deleteAll() {
         val uri = RawContacts.CONTENT_URI.buildUpon()

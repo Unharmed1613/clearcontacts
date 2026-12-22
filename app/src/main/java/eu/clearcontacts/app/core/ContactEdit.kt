@@ -3,9 +3,25 @@ package eu.clearcontacts.app.core
 /**
  * A number, email address, postal address or website in the form. [id] is that of its data row, or
  * negative for a new one. [type] is Android's (data2), null if there is none; [label] is the user's
- * own word for it and only counts with [CUSTOM_TYPE].
+ * own word for it and only counts with [CUSTOM_TYPE]. An address consists of [parts] and has no
+ * [value], unless its row holds nothing but the whole text.
  */
-data class FormRow(val id: Long, val value: String, val type: Int?, val label: String)
+data class FormRow(val id: Long, val value: String, val type: Int?, val label: String, val parts: AddressParts? = null) {
+    /** All of it as one text, empty if nothing is filled in. */
+    val text: String get() = if (parts == null) value.trim() else parts.text
+}
+
+/** The parts of an address that the form shows. Its row can hold a PO box and a neighbourhood as well. */
+data class AddressParts(
+    val street: String = "",
+    val postcode: String = "",
+    val city: String = "",
+    val region: String = "",
+    val country: String = "",
+) {
+    val text: String
+        get() = listOf(street, "${postcode.trim()} ${city.trim()}", region, country).map { it.trim() }.filter { it.isNotEmpty() }.joinToString("\n")
+}
 
 /** The type whose name the user wrote, the same for all kinds of rows. */
 const val CUSTOM_TYPE = 0
@@ -59,15 +75,23 @@ private val COMPANY = TextKind(
     content = listOf(1) + (4..9),
 )
 
-/** Street to country, which Android derives from the whole address in column 1. */
+/** Columns of the parts in the form. Android composes the whole text in column 1 when one of them is written without it. */
+private val ADDRESS = mapOf<Int, (AddressParts) -> String>(
+    4 to AddressParts::street, 7 to AddressParts::city, 8 to AddressParts::region, 9 to AddressParts::postcode, 10 to AddressParts::country,
+)
+
+/** Columns of all parts, with the PO box and the neighbourhood. */
 private val ADDRESS_PARTS = 4..10
 
 fun RawContact.toForm(): EditForm {
     val name = nameValues(row(MimeTypes.NAME))
     val company = row(MimeTypes.ORGANIZATION)?.values.orEmpty()
     val note = NoteBlock.parse(row(MimeTypes.NOTE)?.values?.get(1).orEmpty())
-    fun list(mimeType: String) = rows.filter { it.mimeType == mimeType && !it.values[1].isNullOrBlank() }
-        .map { FormRow(it.id, it.values.getValue(1), it.values[2]?.toIntOrNull(), it.values[3].orEmpty()) }
+    fun list(mimeType: String) = rows.filter { it.mimeType == mimeType }.mapNotNull { row ->
+        val parts = row.addressParts()
+        val value = if (parts == null) row.values[1].orEmpty() else ""
+        if (parts == null && value.isBlank()) null else FormRow(row.id, value, row.values[2]?.toIntOrNull(), row.values[3].orEmpty(), parts)
+    }
     return EditForm(
         namePrefix = name[4].orEmpty(),
         firstName = name[2].orEmpty(),
@@ -118,7 +142,8 @@ fun isResultOf(before: RawContact, changes: List<RowChange>, after: RawContact):
     }
     val known = before.rows.mapTo(mutableSetOf()) { it.id }
     // Android makes another row primary when the primary one is deleted.
-    fun untouched(raw: RawContact) = raw.rows.filter { it.id in known && it.id !in written }.map { it.copy(isPrimary = false) }
+    fun untouched(raw: RawContact) = raw.rows.filter { it.id in known && it.id !in written }
+        .map { it.copy(isPrimary = false, isSuperPrimary = false) }
     return untouched(before) == untouched(after) && after.rows.count { it.id !in known } == changes.count { it is RowChange.Insert }
 }
 
@@ -150,7 +175,7 @@ fun rebase(base: RawContact, form: EditForm, now: RawContact): Rebased {
         }
     }
     fun text(field: FormField, get: (EditForm) -> String) = merged(field, get) { it }
-    fun list(kind: ListKind) = rebaseRows(kind.get(old), kind.get(form), kind.get(new)) { overlaps += Overlap(kind.field, it.value) }
+    fun list(kind: ListKind) = rebaseRows(kind.get(old), kind.get(form), kind.get(new)) { overlaps += Overlap(kind.field, it) }
 
     return Rebased(
         EditForm(
@@ -173,7 +198,7 @@ fun rebase(base: RawContact, form: EditForm, now: RawContact): Rebased {
     )
 }
 
-private fun rebaseRows(old: List<FormRow>, typed: List<FormRow>, now: List<FormRow>, onOverlap: (FormRow) -> Unit): List<FormRow> {
+private fun rebaseRows(old: List<FormRow>, typed: List<FormRow>, now: List<FormRow>, onOverlap: (String) -> Unit): List<FormRow> {
     val known = old.mapTo(mutableSetOf()) { it.id }
     val added = now.filterTo(mutableListOf()) { it.id !in known }
     var newId = newRowId(typed)
@@ -185,15 +210,40 @@ private fun rebaseRows(old: List<FormRow>, typed: List<FormRow>, now: List<FormR
         when {
             input == row -> if (current != null) result += current
             // Deleted elsewhere, but typed in here.
-            current == null -> if (input != null) result += input.copy(id = newId--)
+            current == null -> if (input != null) {
+                result += input.copy(id = newId--)
+                onOverlap("")
+            }
+            row.parts != null && input?.parts != null && current.parts != null ->
+                result += rebaseAddress(row, input, current, row.parts, input.parts, current.parts, onOverlap)
             else -> {
                 if (input != null) result += input.copy(id = current.id)
                 val theirs = current.copy(id = row.id)
-                if (theirs != row && theirs != input) onOverlap(current)
+                if (theirs != row && theirs != input) onOverlap(current.text)
             }
         }
     }
     return result + added + typed.filter { it.id !in known }
+}
+
+/** Like [rebase] for one address, part by part: [typed] of what was [old] and is [now]. */
+private fun rebaseAddress(
+    old: FormRow, typed: FormRow, now: FormRow,
+    oldParts: AddressParts, typedParts: AddressParts, nowParts: AddressParts,
+    onOverlap: (String) -> Unit,
+): FormRow {
+    var overlap = false
+    fun <T> merged(old: T, typed: T, now: T): T {
+        if (typed != old && now != old && now != typed) overlap = true
+        return if (typed == old) now else typed
+    }
+    fun part(get: (AddressParts) -> String) = merged(get(oldParts), get(typedParts), get(nowParts))
+    val (type, label) = merged(old.type to old.label, typed.type to typed.label, now.type to now.label)
+    val parts = AddressParts(
+        part(AddressParts::street), part(AddressParts::postcode), part(AddressParts::city), part(AddressParts::region), part(AddressParts::country),
+    )
+    if (overlap) onOverlap(now.text)
+    return FormRow(now.id, "", type, label, parts)
 }
 
 /** An id for a new row that none of [rows] has. */
@@ -208,6 +258,13 @@ private fun RawContact.row(mimeType: String): DataRow? {
     }
     val candidates = rows.filter { it.mimeType == mimeType && (mimeType != MimeTypes.EVENT || it.values[2] == MimeTypes.EVENT_TYPE_BIRTHDAY) }
     return candidates.firstOrNull { it.hasAny(content) } ?: candidates.firstOrNull()
+}
+
+/** The parts of an address; null for another kind of row and for an address that is only one text. */
+private fun DataRow.addressParts(): AddressParts? {
+    if (mimeType != MimeTypes.ADDRESS || !hasAny(ADDRESS_PARTS)) return null
+    fun part(column: Int) = values[column].orEmpty()
+    return AddressParts(street = part(4), postcode = part(9), city = part(7), region = part(8), country = part(10))
 }
 
 private fun DataRow.hasAny(columns: Iterable<Int>) = columns.any { !values[it].isNullOrBlank() }
@@ -225,7 +282,7 @@ private fun textChange(raw: RawContact, kind: TextKind, old: EditForm, form: Edi
     val row = raw.row(kind.mimeType)
     val values = (if (kind === NAME) nameValues(row) else row?.values.orEmpty()).toMutableMap()
     changed.forEach { (column, get) -> values.putText(column, get(form)) }
-    val after = DataRow(row?.id ?: 0, kind.mimeType, values, row?.isPrimary ?: false, row?.blob)
+    val after = row?.copy(values = values) ?: DataRow(0, kind.mimeType, values)
     val isEmpty = !after.hasAny(kind.content)
     return when {
         row == null -> if (isEmpty) null else RowChange.Insert(after)
@@ -241,24 +298,31 @@ private fun MutableMap<Int, String>.putText(column: Int, text: String) {
 
 private fun listChanges(raw: RawContact, kind: ListKind, oldForm: EditForm, form: EditForm): List<RowChange> {
     val old = kind.get(oldForm)
-    val new = kind.get(form).filter { it.value.isNotBlank() }
+    val new = kind.get(form)
     val known = old.mapTo(mutableSetOf()) { it.id }
     val rows = raw.rows.associateBy { it.id }
     return old.mapNotNull { before ->
         val row = rows.getValue(before.id)
         val after = new.firstOrNull { it.id == before.id } ?: return@mapNotNull RowChange.Delete(before.id)
-        row.edited(before, after, kind).takeIf { it != row }?.let { RowChange.Update(it) }
-    } + new.filter { it.id !in known }.map { RowChange.Insert(DataRow(0, kind.mimeType, emptyMap()).edited(null, it, kind)) }
+        val edited = row.edited(before, after, kind)
+        when {
+            if (after.parts == null) after.value.isBlank() else !edited.hasAny(ADDRESS_PARTS) -> RowChange.Delete(before.id)
+            edited != row -> RowChange.Update(edited)
+            else -> null
+        }
+    } + new.filter { it.id !in known && it.text.isNotEmpty() }.map { RowChange.Insert(DataRow(0, kind.mimeType, emptyMap()).edited(null, it, kind)) }
 }
 
 /** This row with what differs between [before] and [after]; the other columns stay. */
 private fun DataRow.edited(before: FormRow?, after: FormRow, kind: ListKind): DataRow {
     val values = values.toMutableMap()
-    val value = after.value.trim()
-    if (after.value != before?.value && value != before?.value?.trim()) {
-        values[1] = value
-        // Android splits the new address itself if no parts are given.
-        if (mimeType == MimeTypes.ADDRESS) values -= ADDRESS_PARTS.toSet()
+    if (after.parts != null) {
+        ADDRESS.forEach { (column, get) ->
+            val part = get(after.parts)
+            if (part.trim() != before?.parts?.let(get).orEmpty().trim()) values.putText(column, part)
+        }
+    } else if (after.value.trim() != before?.value?.trim()) {
+        values[1] = after.value.trim()
     }
     // A label that is not in use may be left over in either of them.
     fun FormRow.usedLabel() = if (type == CUSTOM_TYPE) label else null

@@ -128,7 +128,10 @@ fun ContactScreen(contactId: Long, lookupKey: String, snackbar: SnackbarHostStat
                 navigationIcon = { BackButton(onBack) },
                 actions = {
                     if (editable.isNotEmpty()) {
-                        IconButton(onClick = { if (editable.size == 1) onEdit(editable.single().id) else choosingPart = true }) {
+                        IconButton(onClick = {
+                            // With several parts the user has to see which one it is, even if only one can be edited.
+                            if (shown?.contact?.raws?.size == 1) onEdit(editable.single().id) else choosingPart = true
+                        }) {
                             Icon(Icons.Filled.Edit, contentDescription = stringResource(R.string.edit))
                         }
                     }

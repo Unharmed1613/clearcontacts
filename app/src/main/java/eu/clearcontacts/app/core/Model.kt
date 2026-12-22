@@ -36,17 +36,20 @@ data class DataRow(
     val values: Map<Int, String>,
     val isPrimary: Boolean = false,
     val blob: ByteArray? = null,
+    /** Whether it is the default one of its kind in the whole Contact, not only in its Raw contact. */
+    val isSuperPrimary: Boolean = false,
 ) {
     // Written out because a data class compares arrays by reference.
     override fun equals(other: Any?): Boolean = this === other ||
         other is DataRow && id == other.id && mimeType == other.mimeType && values == other.values &&
-        isPrimary == other.isPrimary && blob.contentEquals(other.blob)
+        isPrimary == other.isPrimary && isSuperPrimary == other.isSuperPrimary && blob.contentEquals(other.blob)
 
     override fun hashCode(): Int {
         var result = id.hashCode()
         result = 31 * result + mimeType.hashCode()
         result = 31 * result + values.hashCode()
         result = 31 * result + isPrimary.hashCode()
+        result = 31 * result + isSuperPrimary.hashCode()
         return 31 * result + blob.contentHashCode()
     }
 }

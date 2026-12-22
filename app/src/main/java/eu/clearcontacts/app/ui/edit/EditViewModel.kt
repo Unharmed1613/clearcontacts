@@ -25,6 +25,7 @@ import eu.clearcontacts.app.data.AccountInfo
 import eu.clearcontacts.app.data.ContactWriter
 import eu.clearcontacts.app.data.WriteResult
 import eu.clearcontacts.app.ui.accounts.accountForNew
+import eu.clearcontacts.app.ui.accounts.standsIn
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -39,6 +40,16 @@ sealed interface SaveOutcome {
 
     /** [undo] is null if somebody else wrote at the same time, whose changes it would take back as well. */
     data class Changed(val undo: EditUndo?) : SaveOutcome
+}
+
+/** What happens when the user wants to leave the form. */
+enum class Leaving {
+    /** Nothing yet: it is being saved, and whether that worked decides. */
+    WAIT,
+
+    /** The input would be lost. */
+    ASK,
+    GO,
 }
 
 /** Takes an edit back that turned [before] into [after]. */
@@ -59,6 +70,8 @@ data class EditState(
     val accounts: List<AccountInfo> = emptyList(),
     /** Where the contact is or will be stored; null until the user has chosen. */
     val account: AccountRef? = null,
+    /** [account] is not the one the user has chosen, because that takes no new Contacts right now. */
+    val accountStandsIn: Boolean = false,
     val hiddenAccounts: Set<String> = emptySet(),
     val pickingAccount: Boolean = false,
     /** Stays true after saving until the screen is left, so that a second tap cannot write again. */
@@ -94,13 +107,15 @@ class EditViewModel(application: Application, private val rawId: Long?) : Androi
 
     private suspend fun startNew() {
         val accounts = app.accounts.all()
-        val account = accountForNew(app.settings.newContactAccount.first(), app.accounts.defaultForNew(), accounts)
+        val chosen = app.settings.newContactAccount.first()
+        val account = accountForNew(chosen, app.accounts.defaultForNew(), accounts)
         val form = EditForm(phones = listOf(FormRow(-1, "", 2, "")), emails = listOf(FormRow(-1, "", 1, "")))
         state = EditState(
             form = form,
             initialForm = form,
             accounts = accounts,
             account = account?.ref,
+            accountStandsIn = standsIn(account?.ref, chosen),
             hiddenAccounts = app.settings.hiddenAccounts.first(),
             pickingAccount = account == null,
         )
@@ -124,8 +139,15 @@ class EditViewModel(application: Application, private val rawId: Long?) : Androi
         if (!state.saving) state = state.copy(form = state.form?.let(change))
     }
 
-    /** Whether leaving would lose something, more precisely than [EditState.isTouched]. */
-    fun hasChanges(): Boolean = state.isTouched && state.form?.let { changes(base, it) }.orEmpty().isNotEmpty()
+    /** What leaving the form means right now. */
+    fun leaving(): Leaving = when {
+        state.saving -> Leaving.WAIT
+        hasChanges() -> Leaving.ASK
+        else -> Leaving.GO
+    }
+
+    /** More precise than [EditState.isTouched]. */
+    private fun hasChanges(): Boolean = state.isTouched && state.form?.let { changes(base, it) }.orEmpty().isNotEmpty()
 
     fun pickAccount() {
         state = state.copy(pickingAccount = true)
@@ -137,7 +159,7 @@ class EditViewModel(application: Application, private val rawId: Long?) : Androi
 
     /** Stores the new contact in [account], and further ones too. */
     fun chooseAccount(account: AccountRef) {
-        state = state.copy(account = account, pickingAccount = false)
+        state = state.copy(account = account, accountStandsIn = false, pickingAccount = false)
         viewModelScope.launch { app.settings.setNewContactAccount(account) }
     }
 

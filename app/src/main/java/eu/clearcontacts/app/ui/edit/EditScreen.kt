@@ -94,8 +94,14 @@ fun EditScreen(rawId: Long?, onBack: () -> Unit, onSaved: (SaveOutcome) -> Unit)
     }
 
     var confirmDiscard by rememberSaveable { mutableStateOf(false) }
-    val leave = { if (viewModel.hasChanges()) confirmDiscard = true else onBack() }
-    BackHandler(enabled = state.isTouched, onBack = leave)
+    val leave = {
+        when (viewModel.leaving()) {
+            Leaving.WAIT -> Unit
+            Leaving.ASK -> confirmDiscard = true
+            Leaving.GO -> onBack()
+        }
+    }
+    BackHandler(enabled = state.isTouched || state.saving, onBack = leave)
 
     Scaffold(
         containerColor = c.page,

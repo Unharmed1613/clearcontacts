@@ -243,6 +243,7 @@ class ContactWriter(private val resolver: ContentResolver, private val accounts:
     private fun insertValues(row: DataRow) = ContentValues().apply {
         put(Data.MIMETYPE, row.mimeType)
         if (row.isPrimary) put(Data.IS_PRIMARY, 1)
+        if (row.isSuperPrimary) put(Data.IS_SUPER_PRIMARY, 1)
         // The other columns of a photo point to a file of the provider.
         if (row.mimeType != MimeTypes.PHOTO) row.values.forEach { (number, value) -> put(column(number), value) }
         row.blob?.let { put(Data.DATA15, it) }
@@ -253,13 +254,14 @@ class ContactWriter(private val resolver: ContentResolver, private val accounts:
         require(before.mimeType == after.mimeType) { "A row keeps its kind" }
         if (after.mimeType != MimeTypes.PHOTO) {
             val changed = (before.values.keys + after.values.keys).filterTo(mutableSetOf()) { before.values[it] != after.values[it] }
-            // Column 1 alone would make Android derive the parts of a name or address from it.
+            // Column 1 alone would make Android split a name anew, or put a whole address into its street.
             val written = if (1 in changed) before.values.keys + after.values.keys else changed
             // Column 4 of a phone number is its international form; Android derives it unless it is given.
             val stale = if (after.mimeType == MimeTypes.PHONE && 4 !in changed) setOf(4) else emptySet()
             (written - stale).forEach { put(column(it), after.values[it]) }
         }
         if (before.isPrimary != after.isPrimary) put(Data.IS_PRIMARY, if (after.isPrimary) 1 else 0)
+        if (before.isSuperPrimary != after.isSuperPrimary) put(Data.IS_SUPER_PRIMARY, if (after.isSuperPrimary) 1 else 0)
         if (after.blob != null && !after.blob.contentEquals(before.blob)) {
             if (after.mimeType == MimeTypes.PHOTO) requirePicture(after.blob)
             put(Data.DATA15, after.blob)

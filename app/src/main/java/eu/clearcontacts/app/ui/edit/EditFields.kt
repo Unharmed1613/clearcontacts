@@ -54,6 +54,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import eu.clearcontacts.app.R
+import eu.clearcontacts.app.core.AddressParts
 import eu.clearcontacts.app.core.Birthday
 import eu.clearcontacts.app.core.CUSTOM_TYPE
 import eu.clearcontacts.app.core.CustomField
@@ -151,6 +152,9 @@ fun AccountCard(state: EditState, onPick: (() -> Unit)?) {
                 style = MaterialTheme.typography.bodyLarge,
                 color = c.heading,
             )
+            if (state.accountStandsIn && label != null) {
+                Text(stringResource(R.string.account_stands_in, label), style = MaterialTheme.typography.bodyMedium, color = c.heading)
+            }
             if (onPick != null && state.account?.key in state.hiddenAccounts) {
                 Text(stringResource(R.string.account_hidden), style = MaterialTheme.typography.bodySmall, color = c.body)
             }
@@ -233,9 +237,17 @@ private fun RowsCard(
             fun change(change: (FormRow) -> FormRow) = onChange { all -> all.map { if (it.id == row.id) change(it) else it } }
             key(row.id) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    TextInput(row.value, label, Modifier.weight(1f), singleLine, keyboard) { v -> change { it.copy(value = v) } }
-                    RemoveButton(row.value.ifBlank { stringResource(label) }) { onChange { all -> all.filter { it.id != row.id } } }
+                    if (row.parts == null) {
+                        TextInput(row.value, label, Modifier.weight(1f), singleLine, keyboard) { v -> change { it.copy(value = v) } }
+                    } else {
+                        // Other apps may have put a whole address into the street.
+                        TextInput(row.parts.street, R.string.field_street, Modifier.weight(1f), singleLine = false) { v ->
+                            change { it.copy(parts = it.parts?.copy(street = v)) }
+                        }
+                    }
+                    RemoveButton(row.text.ifEmpty { stringResource(label) }) { onChange { all -> all.filter { it.id != row.id } } }
                 }
+                if (row.parts != null) MoreAddressInputs(row.parts) { part -> change { it.copy(parts = it.parts?.let(part)) } }
                 if (types.size > 1) {
                     TypeChoice(mimeType, row, types) { type -> change { it.copy(type = type) } }
                     if (row.type == CUSTOM_TYPE) {
@@ -246,8 +258,20 @@ private fun RowsCard(
                 }
             }
         }
-        AddButton(add) { onChange { it + FormRow(newRowId(it), "", types.first(), "") } }
+        AddButton(add) { onChange { it + FormRow(newRowId(it), "", types.first(), "", AddressParts().takeIf { mimeType == MimeTypes.ADDRESS }) } }
     }
+}
+
+/** The parts of an address below its street. */
+@Composable
+private fun MoreAddressInputs(parts: AddressParts, onChange: ((AddressParts) -> AddressParts) -> Unit) {
+    // Not a number everywhere.
+    TextInput(parts.postcode, R.string.field_postcode, keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Characters)) { v ->
+        onChange { it.copy(postcode = v) }
+    }
+    TextInput(parts.city, R.string.field_city) { v -> onChange { it.copy(city = v) } }
+    TextInput(parts.region, R.string.field_region) { v -> onChange { it.copy(region = v) } }
+    TextInput(parts.country, R.string.field_country) { v -> onChange { it.copy(country = v) } }
 }
 
 @Composable
@@ -327,7 +351,8 @@ private fun BirthdayInput(value: String, onChange: (String) -> Unit) {
     }
     if (picking) {
         val today = LocalDate.now()
-        val initial = birthday?.let { LocalDate.of(it.year ?: 2000, it.month, it.day) }
+        // If a year is wanted but not known, the user has to give a whole date; none is made up.
+        val initial = birthday?.takeIf { it.year != null || !withYear }?.let { LocalDate.of(it.year ?: 2000, it.month, it.day) }
         val picker = rememberDatePickerState(
             initialSelectedDateMillis = initial?.toUtcMillis(),
             initialDisplayedMonthMillis = (initial ?: today).toUtcMillis(),
@@ -358,7 +383,7 @@ private fun BirthdayInput(value: String, onChange: (String) -> Unit) {
                 // Material's own headline is cut off while nothing is picked.
                 headline = {
                     Text(
-                        picked?.let { dateText(it, locale) } ?: label,
+                        (picked ?: birthday)?.let { dateText(it, locale) } ?: label,
                         style = MaterialTheme.typography.headlineSmall,
                         modifier = Modifier.padding(start = 24.dp, end = 12.dp, bottom = 12.dp),
                     )

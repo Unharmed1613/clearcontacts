@@ -9,6 +9,7 @@ import eu.clearcontacts.app.DefaultAccountRule
 import eu.clearcontacts.app.R
 import eu.clearcontacts.app.TestContacts
 import eu.clearcontacts.app.core.AccountRef
+import eu.clearcontacts.app.core.AddressParts
 import eu.clearcontacts.app.core.CustomField
 import eu.clearcontacts.app.core.DataRow
 import eu.clearcontacts.app.core.EditForm
@@ -79,7 +80,7 @@ class EditViewModelTest {
             it.copy(
                 middleName = "", lastName = "Neu", company = "Neue Messe", birthday = "--05-03", note = "Neu",
                 phones = it.phones.drop(1) + FormRow(-1, "0421 3", 1, ""),
-                addresses = it.addresses.map { row -> row.copy(value = "Am Markt 2\nBremen") },
+                addresses = it.addresses.map { row -> row.copy(parts = AddressParts("Am Markt 2", city = "Bremen")) },
             )
         }
         val undo = (form.saved() as SaveOutcome.Changed).undo
@@ -96,6 +97,58 @@ class EditViewModelTest {
         assertEquals(R.string.undone, runBlocking { undo!!.run(app.writer) })
 
         assertEquals(before.content(), raw(before.id).content())
+    }
+
+    /** Every part but the neighbourhood, whose place in the formatted text differs between countries. */
+    private val fullAddress = mapOf(
+        2 to "1", 4 to "Hauptstr. 1", 5 to "Postfach 12", 7 to "Bremen", 8 to "Land Bremen", 9 to "28195", 10 to "Deutschland",
+    )
+
+    @Test
+    fun aNewHouseNumberLeavesTheRestOfTheAddress() {
+        val before = create("ZZ Test Adresse", DataRow(0, MimeTypes.ADDRESS, fullAddress))
+        val old = before.only(MimeTypes.ADDRESS)
+        assertTrue("Android composes the text", listOf("Hauptstr. 1", "Postfach 12", "28195", "Bremen").all { it in old.values[1]!! })
+        val form = open(before.id)
+
+        form.edit { it.copy(addresses = it.addresses.map { row -> row.copy(parts = row.parts!!.copy(street = "Hauptstr. 27")) }) }
+        val undo = (form.saved() as SaveOutcome.Changed).undo!!
+
+        val new = raw(before.id).only(MimeTypes.ADDRESS)
+        assertEquals(fullAddress + (4 to "Hauptstr. 27"), new.values - 1)
+        assertEquals(old.values[1]!!.replace("Hauptstr. 1", "Hauptstr. 27"), new.values[1])
+
+        assertEquals(R.string.undone, runBlocking { undo.run(app.writer) })
+        assertEquals(before.content(), raw(before.id).content())
+    }
+
+    @Test
+    fun aNewAddressIsComposedOfItsParts() {
+        val before = create("ZZ Test Adresse")
+        val form = open(before.id)
+
+        form.edit { it.copy(addresses = listOf(FormRow(-1, "", 1, "", AddressParts("Am Markt 2", "28195", "Bremen")))) }
+        form.saved()
+
+        val new = raw(before.id).only(MimeTypes.ADDRESS)
+        assertEquals(mapOf(2 to "1", 4 to "Am Markt 2", 7 to "Bremen", 9 to "28195"), new.values - 1)
+        assertTrue(listOf("Am Markt 2", "28195", "Bremen").all { it in new.values[1]!! })
+    }
+
+    @Test
+    fun aDeletedDefaultNumberIsTheDefaultAgainAfterUndo() {
+        val rawId = create("ZZ Test Standard", phone("0421 1"), phone("0421 2")).id
+        TestContacts.makeDefault(raw(rawId).rows.first { it.values[1] == "0421 1" }.id)
+        val before = raw(rawId)
+        val form = open(rawId)
+        form.edit { it.copy(phones = it.phones.filter { row -> row.value != "0421 1" }) }
+        val undo = (form.saved() as SaveOutcome.Changed).undo!!
+        assertEquals(emptyList<String>(), TestContacts.defaults(rawId, MimeTypes.PHONE))
+
+        assertEquals(R.string.undone, runBlocking { undo.run(app.writer) })
+
+        assertEquals(listOf("0421 1"), TestContacts.defaults(rawId, MimeTypes.PHONE))
+        assertEquals(before.content(), raw(rawId).content())
     }
 
     @Test
@@ -118,7 +171,7 @@ class EditViewModelTest {
         val form = open(before.id)
         assertFalse(form.state.isTouched)
         form.edit { it.copy(fields = it.fields + CustomField("", "")) }
-        assertFalse(main { form.hasChanges() })
+        assertEquals(Leaving.GO, main { form.leaving() })
 
         assertEquals(SaveOutcome.Unchanged, form.saved())
 
@@ -212,9 +265,11 @@ class EditViewModelTest {
         main { form.chooseAccount(device) }
         form.edit { it.copy(firstName = "ZZ Test", lastName = "Doppelt", phones = listOf(FormRow(-1, "0421 1", 2, ""))) }
 
+        assertEquals(Leaving.ASK, main { form.leaving() })
         main {
             form.save()
             form.save()
+            assertEquals("Back does nothing while it is being saved", Leaving.WAIT, form.leaving())
         }
         waitFor { form.state.outcome != null }
         // A third one, after it is done. Then time for whatever should not have been started.
@@ -269,7 +324,13 @@ class EditViewModelTest {
         assertEquals("ZZ Test Gesperrt", form.state.form!!.firstName)
         assertFalse("the picker shows it as locked now", form.state.accounts.first { it.ref == device }.acceptsNew)
         assertEquals(0, TestContacts.count())
-        assertFalse("a new form starts with the default account instead", openNew().state.account == device)
+
+        val next = openNew()
+        assertFalse("a new form starts with the default account instead", next.state.account == device)
+        assertTrue("and says so", next.state.accountStandsIn)
+        assertEquals("the choice stays", device, runBlocking { app.settings.newContactAccount.first() })
+        main { next.chooseAccount(next.state.account!!) }
+        assertFalse(next.state.accountStandsIn)
     }
 
     // --- Helpers ---

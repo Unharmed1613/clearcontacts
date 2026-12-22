@@ -5,7 +5,9 @@ import eu.clearcontacts.app.core.RawContact
 import eu.clearcontacts.app.data.AccountInfo
 import eu.clearcontacts.app.data.AccountKind
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AccountLogicTest {
@@ -29,6 +31,14 @@ class AccountLogicTest {
         assertEquals(cloud, accountForNew(null, default = cloud.ref, listOf(device, cloud)))
         assertEquals(cloud, accountForNew(device.ref, default = cloud.ref, listOf(locked, cloud)))
         assertEquals(cloud, accountForNew(other.ref, default = cloud.ref, listOf(device, cloud)))
+    }
+
+    @Test
+    fun `an account that stands in for the chosen one is named`() {
+        assertTrue(standsIn(used = cloud.ref, chosen = device.ref))
+        assertFalse(standsIn(used = device.ref, chosen = device.ref))
+        assertFalse("nothing was chosen", standsIn(used = cloud.ref, chosen = null))
+        assertFalse("the user is asked instead", standsIn(used = null, chosen = device.ref))
     }
 
     @Test
