@@ -143,14 +143,14 @@ fun ClearContactsNavHost(
     }
     val interrupted by app.interruptedMove.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-    interrupted?.let { (move, isSure) ->
+    interrupted?.let { found ->
         InterruptedMoveDialog(
-            isSure = isSure,
-            onClose = { app.hasSeen(move) },
+            found = found,
+            onClose = { app.hasSeen(found.move) },
             onShow = {
-                app.hasSeen(move)
+                app.hasSeen(found.move)
                 scope.launch {
-                    val contact = (app.reader.loadByRaw(move.from) as? ContactRead.Found)?.contact
+                    val contact = (app.reader.loadByRaw(found.move.from) as? ContactRead.Found)?.contact
                     if (contact == null) undoHost.tell(R.string.contact_gone) else navController.navigate(Route.Contact(contact.id, contact.lookupKey)) { launchSingleTop = true }
                 }
             },

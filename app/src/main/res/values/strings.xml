@@ -458,7 +458,7 @@
         <item quantity="one">%1$d more contact was not moved.</item>
         <item quantity="other">%1$d more contacts were not moved.</item>
     </plurals>
-    <string name="move_twice">This contact may now exist twice, because the new one could not be removed again. Please compare the two and delete one of them.</string>
+    <string name="move_twice">This contact may now exist twice, because the new one could not be removed again. Please compare the two and delete one of them. If they appear as one contact, choose “%1$s” in its menu first, or both will be deleted.</string>
     <string name="result_twice">Now there twice (%1$d)</string>
     <string name="result_without_default">Lost the mark for the default number or address (%1$d)</string>
     <string name="failure_incomplete">The new contact was not exactly like the old one. This was different: %1$s. The old one was kept.</string>
@@ -467,7 +467,7 @@
     <string name="move_lost_lock">The protection against changes of these entries: %1$s</string>
     <string name="move_photo_unreadable">Stays, because its photo cannot be read right now.</string>
     <string name="move_unreadable">Stays, because not everything about it can be read right now.</string>
-    <string name="move_maybe_twice">This contact may now exist twice: the app did not find the new one again, which can happen after a sync. Please look for it and delete one of the two.</string>
+    <string name="move_maybe_twice">This contact may now exist twice: the app did not find the new one again, which can happen after a sync. Please look for it and delete one of the two. If they appear as one contact, choose “%1$s” in its menu first, or both will be deleted.</string>
     <string name="result_maybe_twice">Possibly there twice (%1$d)</string>
     <string name="failure_photo_unreadable">Its photo cannot be read right now, so it was left as it is.</string>
     <string name="failure_unreadable">Not everything about it can be read right now, so it was left as it is.</string>
@@ -480,12 +480,14 @@
     <string name="merge_sim_lost">The SIM card that is chosen for calls to it</string>
     <string name="merge_lock_lost">The protection against changes</string>
     <string name="move_interrupted_title">Moving was interrupted</string>
-    <string name="move_interrupted">A contact was being moved when the app was closed. It now exists twice. Please compare the two and delete one of them.</string>
+    <string name="move_interrupted">A contact was being moved when the app was closed. It now exists twice.</string>
+    <string name="move_interrupted_apart">Please compare the two and delete one of them.</string>
+    <string name="move_interrupted_linked">Android has linked the two, so they appear as one contact. Please open it, choose “%1$s” in the menu first and then delete one of the two.</string>
     <string name="move_interrupted_show">Show contact</string>
     <string name="move_interrupted_close">Close</string>
     <string name="locks_unknown">Android does not tell whether entries are protected against changes; such a protection would be lost.</string>
     <string name="merge_not_locked">They can only be linked: something of the contact that would stay is protected against changes.</string>
-    <string name="move_interrupted_maybe">A contact was being moved when the app was closed. It may now exist twice. Please compare the two and delete one of them.</string>
+    <string name="move_interrupted_maybe">A contact was being moved when the app was closed. It may now exist twice.</string>
     <string name="move_defaults_unchecked">Android did not answer, so the app could not check whether other contacts have lost the mark for their default number or address.</string>
     <string name="birthdays">Birthdays</string>
     <string name="birthdays_reading">Reading birthdays</string>

@@ -90,7 +90,7 @@ fun MoveScreen(rawId: Long, onBack: () -> Unit, viewModel: MoveViewModel = viewM
             // Always in reach, however much there is to read, which must not show through.
             if (targets.isNotEmpty()) {
                 Column(Modifier.background(clearColors.page).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))) {
-                    if (target == null) MainButton(stringResource(R.string.choose_account)) { pickingAccount = true }
+                    if (target == null) MainButton(stringResource(R.string.move_account)) { pickingAccount = true }
                     else MainButton(stringResource(R.string.move_start), onClick = start)
                 }
             }
@@ -155,7 +155,12 @@ private fun LazyListScope.preview(now: MoveState.Preview, target: AccountRef?, t
         )
     }
     if (targets.isNotEmpty()) item {
-        AccountCard(target, now.accounts, standsIn = false, hiddenNote = if (isHidden) stringResource(R.string.account_hidden) else null, onPick = onPick)
+        AccountCard(
+            target, now.accounts, standsIn = false,
+            hiddenNote = if (isHidden) stringResource(R.string.account_hidden) else null,
+            onPick = onPick,
+            question = R.string.move_account,
+        )
     }
     items(now.parts, key = { it.id }) { raw ->
         Part(raw, now.accounts, target, plan.staying.firstOrNull { it.first.id == raw.id }?.second, isOneOfSeveral = now.parts.size > 1)
@@ -215,8 +220,8 @@ private fun Result(finished: MoveState.Finished) = finished.result.fold(
             pluralStringResource(R.plurals.move_done, result.done, result.done),
             finished.title.ifBlank { stringResource(R.string.no_name) },
             // What the user has to look after comes first.
-            if (result.twice.isNotEmpty()) stringResource(R.string.move_twice) else null,
-            if (result.maybeTwice.isNotEmpty()) stringResource(R.string.move_maybe_twice) else null,
+            if (result.twice.isNotEmpty()) stringResource(R.string.move_twice, stringResource(R.string.unlink)) else null,
+            if (result.maybeTwice.isNotEmpty()) stringResource(R.string.move_maybe_twice, stringResource(R.string.unlink)) else null,
             if (result.failed.isNotEmpty()) pluralStringResource(R.plurals.import_failed, result.failed.size, result.failed.size) else null,
             if (result.hasUncheckedDefaults) stringResource(R.string.move_defaults_unchecked) else null,
             endText(result.end)?.let { stringResource(it) },

@@ -1,5 +1,6 @@
 package eu.clearcontacts.app.ui.accounts
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -27,11 +28,18 @@ import eu.clearcontacts.app.ui.contact.accountLabel
 import eu.clearcontacts.app.ui.theme.clearColors
 
 /**
- * Names the [account] that something is stored in, or asks for one if it is null; [onPick] if it can be changed.
+ * Names the [account] that something is stored in, or asks for one with the [question] if it is null; [onPick] if it can be changed.
  * [standsIn] tells that it is not the one the user has chosen, [hiddenNote] what it means that it is hidden.
  */
 @Composable
-fun AccountCard(account: AccountRef?, accounts: List<AccountInfo>, standsIn: Boolean, hiddenNote: String?, onPick: (() -> Unit)?) {
+fun AccountCard(
+    account: AccountRef?,
+    accounts: List<AccountInfo>,
+    standsIn: Boolean,
+    hiddenNote: String?,
+    onPick: (() -> Unit)?,
+    @StringRes question: Int = R.string.choose_account,
+) {
     val c = clearColors
     val label = account?.let { accountLabel(it, accounts, stringResource(R.string.account_device)) }
     Row(
@@ -47,7 +55,7 @@ fun AccountCard(account: AccountRef?, accounts: List<AccountInfo>, standsIn: Boo
     ) {
         Column(Modifier.weight(1f)) {
             Text(
-                if (label == null) stringResource(R.string.choose_account) else stringResource(R.string.account, label),
+                if (label == null) stringResource(question) else stringResource(R.string.account, label),
                 style = MaterialTheme.typography.bodyLarge,
                 color = c.heading,
             )

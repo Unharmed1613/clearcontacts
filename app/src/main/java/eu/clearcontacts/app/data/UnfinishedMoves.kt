@@ -12,8 +12,11 @@ import java.nio.file.StandardCopyOption
 /** The Raw contact [from] was being created again in an Account of the type [targetType]; [to] is the new one, once it is known. */
 data class UnfinishedMove(val from: Long, val to: Long?, val targetType: String?)
 
-/** [move] has left a Contact there twice; not [isSure] if the second one was only recognized by what it holds. */
-data class FoundTwice(val move: UnfinishedMove, val isSure: Boolean)
+/**
+ * [move] has left a Contact there twice; not [isSure] if the second one was only recognized by what it holds. If the two
+ * [areLinked], deleting what the app shows as one Contact would delete both.
+ */
+data class FoundTwice(val move: UnfinishedMove, val isSure: Boolean, val areLinked: Boolean)
 
 private val LINE = Regex("(\\d{1,18}) (\\d{1,18}|-) (.*)")
 
@@ -50,16 +53,18 @@ class UnfinishedMoves(private val file: File) {
      */
     suspend fun findTwice(load: suspend () -> List<Contact>): FoundTwice? {
         val moves = all().ifEmpty { return null }
-        val raws = load().flatMap { it.raws }
-        return moves.firstNotNullOfOrNull { move -> raws.findTwice(move).also { if (it == null) forget(move) } }
+        val contacts = load()
+        return moves.firstNotNullOfOrNull { move -> contacts.findTwice(move).also { if (it == null) forget(move) } }
     }
 
-    private fun List<RawContact>.findTwice(move: UnfinishedMove): FoundTwice? {
-        val original = firstOrNull { it.id == move.from } ?: return null
+    private fun List<Contact>.findTwice(move: UnfinishedMove): FoundTwice? {
+        val contact = firstOrNull { contact -> contact.raws.any { it.id == move.from } } ?: return null
+        val original = contact.raws.first { it.id == move.from }
+        val raws = flatMap { it.raws }
         // The app can have been killed before it knew the id, and a sync can have given it another one.
-        if (any { it.id == move.to }) return FoundTwice(move, isSure = true)
-        val isMaybeTwice = any { it.account != original.account && it.account.type == move.targetType && original.hasSameTexts(it) }
-        return if (isMaybeTwice) FoundTwice(move, isSure = false) else null
+        if (raws.any { it.id == move.to }) return FoundTwice(move, isSure = true, areLinked = contact.raws.any { it.id == move.to })
+        val alike = raws.filter { it.account != original.account && it.account.type == move.targetType && original.hasSameTexts(it) }
+        return if (alike.isEmpty()) null else FoundTwice(move, isSure = false, areLinked = alike.any { it in contact.raws })
     }
 
     /** Photos and what applies to calls are not read for all. */

@@ -68,7 +68,7 @@ class UnfinishedMovesTest {
         moves().onCreated(from, to)
 
         val found = twice()!!
-        assertEquals(FoundTwice(UnfinishedMove(from, to, "com.example"), isSure = true), found)
+        assertEquals(FoundTwice(UnfinishedMove(from, to, "com.example"), isSure = true, areLinked = false), found)
         assertEquals("told again until it was seen", found, twice())
         assertEquals("nothing is deleted", 2, phone.raws.size)
         moves().forget(found.move)
@@ -120,4 +120,25 @@ class UnfinishedMovesTest {
 
     @Test
     fun `without a note nothing is read`() = runTest { assertNull(moves().findTwice { error("not needed") }) }
+
+    @Test
+    fun `tells whether android has linked the two`() = runTest {
+        val from = phone.add(phone.name("Anna"), phone.phone("0421 1"))
+        val other = phone.add(phone.name("Ben"))
+        phone.join(from, other)
+        val to = phone.add(phone.name("Anna"), phone.phone("0421 1"), account = phone.cloud)
+
+        for (isSure in listOf(true, false)) {
+            phone.contactOf[to] = to
+            moves().begin(from, "com.example")
+            if (isSure) moves().onCreated(from, to)
+            val apart = twice()!!
+            assertEquals(isSure, apart.isSure)
+            assertFalse("linked with somebody else only", apart.areLinked)
+
+            phone.join(from, to)
+            assertTrue(twice()!!.areLinked)
+            moves().forget(apart.move)
+        }
+    }
 }

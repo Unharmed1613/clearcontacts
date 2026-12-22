@@ -457,7 +457,7 @@
         <item quantity="one">%1$d weiterer Kontakt wurde nicht verschoben.</item>
         <item quantity="other">%1$d weitere Kontakte wurden nicht verschoben.</item>
     </plurals>
-    <string name="move_twice">Diesen Kontakt gibt es jetzt vielleicht doppelt, weil sich der neue nicht wieder entfernen ließ. Bitte vergleiche die beiden und lösche einen davon.</string>
+    <string name="move_twice">Diesen Kontakt gibt es jetzt vielleicht doppelt, weil sich der neue nicht wieder entfernen ließ. Bitte vergleiche die beiden und lösche einen davon. Erscheinen sie als ein Kontakt, wähle in seinem Menü zuerst „%1$s“, sonst werden beide gelöscht.</string>
     <string name="result_twice">Jetzt doppelt vorhanden (%1$d)</string>
     <string name="result_without_default">Ohne die Markierung für Standardnummer oder Standardadresse (%1$d)</string>
     <string name="failure_incomplete">Der neue Kontakt war nicht genau wie der alte. Das war anders: %1$s. Der alte wurde behalten.</string>
@@ -466,7 +466,7 @@
     <string name="move_lost_lock">Der Schutz vor Änderungen bei diesen Angaben: %1$s</string>
     <string name="move_photo_unreadable">Bleibt, weil sich sein Foto gerade nicht lesen lässt.</string>
     <string name="move_unreadable">Bleibt, weil sich gerade nicht alles von ihm lesen lässt.</string>
-    <string name="move_maybe_twice">Diesen Kontakt gibt es jetzt vielleicht doppelt: Die App hat den neuen nicht wiedergefunden, was nach einer Synchronisierung vorkommen kann. Bitte suche nach ihm und lösche einen der beiden.</string>
+    <string name="move_maybe_twice">Diesen Kontakt gibt es jetzt vielleicht doppelt: Die App hat den neuen nicht wiedergefunden, was nach einer Synchronisierung vorkommen kann. Bitte suche nach ihm und lösche einen der beiden. Erscheinen sie als ein Kontakt, wähle in seinem Menü zuerst „%1$s“, sonst werden beide gelöscht.</string>
     <string name="result_maybe_twice">Vielleicht doppelt vorhanden (%1$d)</string>
     <string name="failure_photo_unreadable">Sein Foto lässt sich gerade nicht lesen, deshalb blieb er, wie er ist.</string>
     <string name="failure_unreadable">Gerade lässt sich nicht alles von ihm lesen, deshalb blieb er, wie er ist.</string>
@@ -479,12 +479,14 @@
     <string name="merge_sim_lost">Die SIM-Karte, die für Anrufe dorthin gewählt ist</string>
     <string name="merge_lock_lost">Der Schutz vor Änderungen</string>
     <string name="move_interrupted_title">Verschieben unterbrochen</string>
-    <string name="move_interrupted">Ein Kontakt wurde gerade verschoben, als die App beendet wurde. Es gibt ihn jetzt doppelt. Bitte vergleiche die beiden und lösche einen davon.</string>
+    <string name="move_interrupted">Ein Kontakt wurde gerade verschoben, als die App beendet wurde. Es gibt ihn jetzt doppelt.</string>
+    <string name="move_interrupted_apart">Bitte vergleiche die beiden und lösche einen davon.</string>
+    <string name="move_interrupted_linked">Android hat die beiden verknüpft, deshalb erscheinen sie als ein Kontakt. Bitte öffne ihn, wähle im Menü zuerst „%1$s“ und lösche dann einen der beiden.</string>
     <string name="move_interrupted_show">Kontakt anzeigen</string>
     <string name="move_interrupted_close">Schließen</string>
     <string name="locks_unknown">Android verrät nicht, ob Angaben vor Änderungen geschützt sind; ein solcher Schutz ginge verloren.</string>
     <string name="merge_not_locked">Hier geht nur Verknüpfen: Etwas von dem Kontakt, der bleiben würde, ist vor Änderungen geschützt.</string>
-    <string name="move_interrupted_maybe">Ein Kontakt wurde gerade verschoben, als die App beendet wurde. Es gibt ihn jetzt vielleicht doppelt. Bitte vergleiche die beiden und lösche einen davon.</string>
+    <string name="move_interrupted_maybe">Ein Kontakt wurde gerade verschoben, als die App beendet wurde. Es gibt ihn jetzt vielleicht doppelt.</string>
     <string name="move_defaults_unchecked">Android hat nicht geantwortet. Deshalb konnte die App nicht prüfen, ob andere Kontakte die Markierung für ihre Standardnummer oder Standardadresse verloren haben.</string>
     <string name="birthdays">Geburtstage</string>
     <string name="birthdays_reading">Geburtstage werden gelesen</string>
