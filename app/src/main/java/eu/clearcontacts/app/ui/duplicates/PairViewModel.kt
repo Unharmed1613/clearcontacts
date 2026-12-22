@@ -27,7 +27,12 @@ data class PairState(
     val hasChanged: Boolean = false,
     /** Why the last attempt to link or merge did not work. */
     @param:StringRes val problem: Int? = null,
+    /** The last attempt to read them again has failed. */
+    val isUnreadable: Boolean = false,
 ) {
+    /** All that there is to say about what has not worked. */
+    val problems: List<Int> get() = listOfNotNull(problem, if (isUnreadable) R.string.pair_unreadable else null).distinct()
+
     val found: PairRead.Found? get() = pair as? PairRead.Found
 
     /** For [eu.clearcontacts.app.core.MergePlan.changesWith]. */
@@ -74,14 +79,14 @@ class PairViewModel(private val read: suspend () -> PairRead, private val displa
             val displayOrder = displayOrder()
             val pair = read()
             // What was read before is still worth showing, but nobody knows whether it has changed.
-            if (pair == PairRead.Failed && state.value.found != null) return@launch tell(R.string.pair_unreadable)
+            if (pair == PairRead.Failed && state.value.found != null) return@launch mutableState.update { it.copy(isUnreadable = true) }
             val wasRefused = isRefused
             isRefused = false
             mutableState.update { known ->
-                val before = if (known.problem == R.string.pair_unreadable) known.copy(problem = null) else known
                 when {
-                    before.pair == pair -> before.copy(hasChanged = before.hasChanged || wasRefused)
-                    else -> PairState(pair, displayOrder, hasChanged = before.found != null)
+                    known.pair == pair -> known.copy(hasChanged = known.hasChanged || wasRefused, isUnreadable = false)
+                    // Why the last attempt was refused is still worth knowing.
+                    else -> PairState(pair, displayOrder, hasChanged = known.found != null, problem = known.problem)
                 }
             }
         }

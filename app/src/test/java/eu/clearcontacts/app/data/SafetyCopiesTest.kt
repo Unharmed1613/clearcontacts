@@ -85,10 +85,10 @@ class SafetyCopiesTest {
         val copies = copies()
         val old = List(3) { copies.create(Reason.MOVE).getOrThrow() }
 
-        val new = copies.create(Reason.RESTORE, keep = old[0]).getOrThrow()
+        val new = copies.create(Reason.RESTORE, keep = listOf(old[0])).getOrThrow()
         assertEquals(listOf(new, old[2], old[1], old[0]), copies.list())
 
-        val next = copies.create(Reason.RESTORE, keep = old[0]).getOrThrow()
+        val next = copies.create(Reason.RESTORE, keep = listOf(old[0])).getOrThrow()
         assertEquals(listOf(next, new, old[2], old[0]), copies.list())
 
         val last = copies.create(Reason.IMPORT).getOrThrow()

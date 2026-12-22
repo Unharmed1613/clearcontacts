@@ -14,6 +14,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -186,7 +187,7 @@ class DuplicatesViewModelTest {
         phone.isUnreadable = true
         refresh()
         assertEquals(before, pair.state.value.pair)
-        assertEquals(R.string.pair_unreadable, pair.state.value.problem)
+        assertEquals(listOf(R.string.pair_unreadable), pair.state.value.problems)
         assertFalse(pair.state.value.hasChanged)
 
         // Refused, but why can only be told later.
@@ -195,8 +196,45 @@ class DuplicatesViewModelTest {
         assertFalse(pair.state.value.hasChanged)
         phone.isUnreadable = false
         refresh()
-        assertNull(pair.state.value.problem)
+        assertEquals(emptyList<Int>(), pair.state.value.problems)
         assertTrue(pair.state.value.hasChanged)
+    }
+
+    @Test
+    fun `why a merge was refused stays until the next attempt`() = test {
+        for (reason in listOf(R.string.merge_no_copy, R.string.pair_unreadable)) {
+            pair.onResult(WriteResult.Failed(IOException()), reason)
+            refresh()
+            assertEquals("read again", listOf(reason), pair.state.value.problems)
+
+            phone.edit(b) { it.copy(starred = !it.starred) }
+            refresh()
+            assertEquals("something else has changed", listOf(reason), pair.state.value.problems)
+
+            phone.isUnreadable = true
+            refresh()
+            assertEquals("and cannot be read now", setOf(reason, R.string.pair_unreadable), pair.state.value.problems.toSet())
+            assertEquals(pair.state.value.problems.distinct(), pair.state.value.problems)
+            phone.isUnreadable = false
+            refresh()
+            assertEquals(listOf(reason), pair.state.value.problems)
+
+            pair.tell(null)
+            assertEquals(emptyList<Int>(), pair.state.value.problems)
+        }
+    }
+
+    @Test
+    fun `the copies of a visit are only kept until it ends`() = test {
+        merge()
+        settle()
+        val copy = phone.copies.list().single()
+        repeat(4) { phone.bulk.import(emptyFlow(), phone.account) {} }
+        assertTrue(copy in phone.copies.list())
+
+        visit.clear()
+        phone.bulk.import(emptyFlow(), phone.account) {}
+        assertFalse(copy in phone.copies.list())
     }
 
     @Test

@@ -308,6 +308,16 @@ class MergeTest {
     }
 
     @Test
+    fun `what is blank in the other one overwrites nothing`() {
+        val name = row(MimeTypes.NAME, 1 to "", 12 to "x")
+        val note = row(MimeTypes.NOTE, 1 to " ", 5 to "y")
+        val plan = plan(full(name, note), raw(row(MimeTypes.NAME, 1 to "Anna", 12 to " "), row(MimeTypes.NOTE, 1 to "Eins", 5 to "")))
+        val merged = plan.merged(emptyMap()).rows
+        assertEquals("x", merged.single { it.id == name.id }.values[12])
+        assertEquals(mapOf(1 to "Eins", 5 to "y"), merged.single { it.id == note.id }.values)
+    }
+
+    @Test
     fun `different accounts throw IllegalArgumentException`() {
         assertThrows(IllegalArgumentException::class.java) { plan(raw(name("A")), raw(name("A"), account = AccountRef(null, null))) }
         val same = raw(name("A"))

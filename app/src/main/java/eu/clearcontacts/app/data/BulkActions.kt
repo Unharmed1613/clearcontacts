@@ -81,26 +81,32 @@ class NoSafetyCopyException(cause: Throwable) : IOException("The safety copy can
 
 /**
  * One round of merging, from opening the screen with the Duplicates until it is left. It has one Safety copy, made before
- * the first merge, and further ones only if somebody else changes the contacts in the meantime.
+ * the first merge, and further ones only if somebody else changes the contacts in the meantime. All of them stay until
+ * [close], also if others are made in the meantime.
  */
 class CleanupSession {
-    /** The first one, with the state from the beginning. */
-    private var first: SafetyCopy? = null
-    private var latest: SafetyCopy? = null
+    private val made = mutableListOf<SafetyCopy>()
+
+    @Volatile
+    private var isOver = false
 
     /** What the latest copy holds, and what became of that by merging. */
     private val covered = mutableMapOf<Long, RawContact>()
 
     /** What must not be deleted for a new copy. */
-    internal val keep: SafetyCopy? get() = first?.takeIf { it.file.exists() }
+    internal val keep: List<SafetyCopy> get() = if (isOver) emptyList() else made
+
+    /** The visit is over, and its copies may go like all others. */
+    fun close() {
+        isOver = true
+    }
 
     /** Whether each of [raws], as it was read, could be brought back from the copy. */
-    internal fun covers(vararg raws: RawContact) = latest?.file?.exists() == true && raws.all { covered[it.id] == it.asCopied() }
+    internal fun covers(vararg raws: RawContact) = made.lastOrNull()?.file?.exists() == true && raws.all { covered[it.id] == it.asCopied() }
 
     /** [copy] was made of [contacts], which were read before it was written. */
     internal fun onCopied(copy: SafetyCopy, contacts: List<Contact>) {
-        if (keep == null) first = copy
-        latest = copy
+        made += copy
         covered.clear()
         contacts.flatMap { it.raws }.associateByTo(covered, { it.id }) { it.asCopied() }
     }
@@ -126,10 +132,10 @@ private const val MAX_TITLE = 200
 
 /**
  * The Bulk changes, each with a Safety copy first and only one at a time; so there may only be one object of this.
- * [makeCopy] keeps the copy that is given to it, [takesNew] tells whether an Account accepts new Contacts right now.
+ * [makeCopy] keeps the copies that are given to it, [takesNew] tells whether an Account accepts new Contacts right now.
  */
 class BulkActions(
-    private val makeCopy: suspend (Reason, keep: SafetyCopy?, onRead: (List<Contact>) -> Unit) -> Result<SafetyCopy>,
+    private val makeCopy: suspend (Reason, keep: Collection<SafetyCopy>, onRead: (List<Contact>) -> Unit) -> Result<SafetyCopy>,
     private val create: suspend (AccountRef, List<DataRow>, starred: Boolean) -> WriteResult,
     private val takesNew: suspend (AccountRef) -> Boolean,
     private val phone: RestoreAccess,
@@ -146,6 +152,15 @@ class BulkActions(
 
     private val turn = Mutex()
 
+    /** Those that have made Safety copies. Only to be used by whoever has the [turn]. */
+    private val sessions = mutableSetOf<CleanupSession>()
+
+    /** Every Safety copy is made here, so that none pushes out one that is still needed: [using], or one of a [CleanupSession]. */
+    private suspend fun copy(reason: Reason, using: SafetyCopy? = null, onRead: (List<Contact>) -> Unit = {}): Result<SafetyCopy> {
+        sessions.removeAll { it.keep.isEmpty() }
+        return makeCopy(reason, listOfNotNull(using) + sessions.flatMap { it.keep }, onRead)
+    }
+
     /**
      * Creates a Contact in [target] for each of [cards], of which only the rows count: what a card claims about its
      * Account, Favorite or Link is not to be trusted. [onProgress] gets the number of cards that were tried, and 0 as soon as
@@ -158,7 +173,7 @@ class BulkActions(
         target: AccountRef,
         stop: StateFlow<Boolean> = MutableStateFlow(false),
         onProgress: (Int) -> Unit,
-    ): Result<BulkResult> = afterCopy(Reason.IMPORT, keep = null, stop, onCopied = { onProgress(0) }) {
+    ): Result<BulkResult> = afterCopy(Reason.IMPORT, using = null, stop, onCopied = { onProgress(0) }) {
         val round = Round(
             stop, onProgress,
             // Android gives the same answer for a single Contact that it does not like.
@@ -191,7 +206,7 @@ class BulkActions(
         stop: StateFlow<Boolean> = MutableStateFlow(false),
         onComparing: () -> Unit = {},
         onProgress: (Int) -> Unit = {},
-    ): Result<BulkResult> = afterCopy(Reason.RESTORE, keep = using, stop, onCopied = onComparing) {
+    ): Result<BulkResult> = afterCopy(Reason.RESTORE, using, stop, onCopied = onComparing) {
         try {
             Result.success(phone.compare(using, withPhotos = false))
         } catch (e: CancellationException) {
@@ -223,8 +238,9 @@ class BulkActions(
                 merging.check(plan)?.let { return@attempt it }
                 if (!session.covers(plan.keep, plan.remove)) {
                     var read = emptyList<Contact>()
-                    val copy = makeCopy(Reason.MERGE, session.keep) { read = it }.getOrElse { return@attempt WriteResult.Failed(NoSafetyCopyException(it)) }
+                    val copy = copy(Reason.MERGE) { read = it }.getOrElse { return@attempt WriteResult.Failed(NoSafetyCopyException(it)) }
                     session.onCopied(copy, read)
+                    sessions += session
                 }
                 merging.protect(setOf(plan.keep.id, plan.remove.id)) {
                     // Making the copy takes a while.
@@ -423,14 +439,14 @@ class BulkActions(
     /** Runs [change] after the Safety copy is made, unless another Bulk change is running or [stop] comes first. */
     private suspend fun afterCopy(
         reason: Reason,
-        keep: SafetyCopy?,
+        using: SafetyCopy?,
         stop: StateFlow<Boolean>,
         onCopied: () -> Unit,
         change: suspend () -> Result<BulkResult>,
     ): Result<BulkResult> {
         if (!turn.tryLock()) return Result.failure(BulkChangeRunningException())
         try {
-            val copy = copyUnlessStopped(stop) { makeCopy(reason, keep) {} } ?: return Result.success(BulkResult(0, emptyList(), end = BulkEnd.Stopped))
+            val copy = copyUnlessStopped(stop) { copy(reason, using) } ?: return Result.success(BulkResult(0, emptyList(), end = BulkEnd.Stopped))
             copy.onFailure { return Result.failure(it) }
             onCopied()
             return change()

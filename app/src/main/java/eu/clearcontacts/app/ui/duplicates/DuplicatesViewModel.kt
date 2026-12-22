@@ -61,6 +61,8 @@ class DuplicatesViewModel(
 
     private val session = CleanupSession()
 
+    override fun onCleared() = session.close()
+
     val state: StateFlow<DuplicatesState> = found.stateIn(viewModelScope, SharingStarted.Lazily, DuplicatesState.Searching)
 
     private val mutableIsBusy = MutableStateFlow(false)

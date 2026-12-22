@@ -233,8 +233,8 @@ private fun DataRow.filledFrom(other: DataRow): DataRow {
 /** Whether this row, which has no value yet, can take those of [other] without losing what it has. */
 private fun DataRow.isFreeFor(other: DataRow) = !hasContent && meaningfulColumns.all { !other.has(it) || text(it) == other.text(it) }
 
-/** This row with the values of [other]; see [isFreeFor]. */
-private fun DataRow.filledWith(other: DataRow) = copy(values = values.filterKeys(::has) + other.values)
+/** This row with the values of [other], of which blank ones count for nothing; see [isFreeFor]. */
+private fun DataRow.filledWith(other: DataRow) = copy(values = values.filterKeys(::has) + other.values.filterKeys(other::has))
 
 private class Merger(private val keep: RawContact, private val remove: RawContact, private val countryCode: String) {
     /** What [keep] becomes; new rows have the id 0. */

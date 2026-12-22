@@ -50,7 +50,7 @@ data class SafetyContent(val cards: List<SafetyCard>, val broken: Int)
 /** Somebody changed the contacts while they were being copied. */
 class ContactsChangedException : IOException("The contacts have changed")
 
-/** The newest copies that stay. One that is being restored stays in addition, and so does the newest one that is not empty. */
+/** The newest copies that stay. Those that are still needed stay in addition, and so does the newest one that is not empty. */
 private const val KEPT = 3
 
 private const val UNFINISHED = ".tmp"
@@ -88,7 +88,7 @@ class SafetyCopies(
      * [onRead] gets the Contacts before any of them is written, and once more if they have to be read again: what it got
      * last is in the copy, as it was then or newer.
      */
-    suspend fun create(reason: Reason, keep: SafetyCopy? = null, onRead: (List<Contact>) -> Unit = {}): Result<SafetyCopy> = withContext(Dispatchers.IO) {
+    suspend fun create(reason: Reason, keep: Collection<SafetyCopy> = emptyList(), onRead: (List<Contact>) -> Unit = {}): Result<SafetyCopy> = withContext(Dispatchers.IO) {
         turn.withLock {
             try {
                 deleteUnfinished()
@@ -134,10 +134,11 @@ class SafetyCopies(
     }
 
     /** Leaves the newest copies, [keep], and the newest one that is not empty: it may be all there is to go back to. */
-    private fun deleteOld(keep: SafetyCopy?) {
+    private fun deleteOld(keep: Collection<SafetyCopy>) {
         val copies = list()
         val filled = copies.firstOrNull { it.contacts > 0 }
-        copies.drop(KEPT).filter { it.file.name != keep?.file?.name && it != filled }.forEach { it.file.delete() }
+        val names = keep.map { it.file.name }.toSet()
+        copies.drop(KEPT).filter { it.file.name !in names && it != filled }.forEach { it.file.delete() }
     }
 
     /** All copies, the newest first. Reads only the names of the files. */

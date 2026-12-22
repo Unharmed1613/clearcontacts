@@ -118,6 +118,25 @@ class UndoHostTest {
     }
 
     @Test
+    fun aRefusedDeletionIsToldBeforeWhatComesNext() {
+        val contact = create("ZZ Test Belegt")
+
+        runBlocking {
+            app.pendingDelete.protect(setOf(ownPart(contact))) {
+                onMain {
+                    host.delete(listOf(ownPart(contact)))
+                    host.tell(R.string.merged, isLong = true)
+                }
+            }
+        }
+
+        waitForMessage(R.string.delete_merging)
+        onMain { host.snackbar.currentSnackbarData!!.dismiss() }
+        waitForMessage(R.string.merged)
+        assertNotNull(shown(contact.id))
+    }
+
+    @Test
     fun aFailedDeletionIsToldAndTheContactIsBack() {
         val contact = create("ZZ Test Bleibt")
         // Refused for being too many before anything is written; besides, nobody has the other ids.

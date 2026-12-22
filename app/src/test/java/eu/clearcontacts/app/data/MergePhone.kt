@@ -22,7 +22,7 @@ class MergePhone(dir: File, scope: CoroutineScope) : MergeAccess {
     private val contactOf = mutableMapOf<Long, Long>()
     private var nextId = 1L
     val log = mutableListOf<String>()
-    val kept = mutableListOf<SafetyCopy?>()
+    val kept = mutableListOf<List<SafetyCopy>>()
 
     /** Steps in which something can happen elsewhere. */
     var afterReadForCopy: suspend () -> Unit = {}
@@ -64,7 +64,7 @@ class MergePhone(dir: File, scope: CoroutineScope) : MergeAccess {
     )
     val bulk = BulkActions(
         makeCopy = { reason, keep, onRead ->
-            kept += keep
+            kept += keep.toList()
             copies.create(reason, keep, onRead).also {
                 log += if (it.isSuccess) "copy" else "no copy"
                 afterCopy()

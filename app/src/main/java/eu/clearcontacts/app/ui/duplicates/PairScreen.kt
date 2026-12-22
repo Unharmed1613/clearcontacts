@@ -130,7 +130,7 @@ fun PairScreen(
     }
     val list = rememberLazyListState()
     // What there is to say stands at the top, but the buttons at the end.
-    LaunchedEffect(state.problem, state.hasChanged, state.pair, showsMerge) { list.scrollToItem(0) }
+    LaunchedEffect(state.problems, state.hasChanged, state.pair, showsMerge) { list.scrollToItem(0) }
 
     Scaffold(
         containerColor = clearColors.page,
@@ -144,7 +144,7 @@ fun PairScreen(
     ) { padding ->
         LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = padding) {
             if (state.pair == PairRead.Failed) item { Unreadable() }
-            state.problem?.let { problem -> item(key = "problem") { Notice(stringResource(problem), isProblem = true) } }
+            state.problems.forEach { problem -> item(key = "problem $problem") { Notice(stringResource(problem), isProblem = true) } }
             if (state.hasChanged) item(key = "changed") { Notice(stringResource(R.string.pair_changed), isProblem = true) }
             if (pair == null) return@LazyColumn
             if (showsMerge) {

@@ -86,7 +86,7 @@ class UndoHost(application: Application) : AndroidViewModel(application) {
 
     /** Deletes the Raw contacts [rawIds] unless the user takes it back, which is offered for exactly as long as it is possible. */
     fun delete(rawIds: List<Long>) {
-        if (!pendingDelete.request(rawIds, timeToReact(pendingDelete.delayMs))) return tell(R.string.delete_merging, isLong = true)
+        if (!pendingDelete.request(rawIds, timeToReact(pendingDelete.delayMs))) return refuse(R.string.delete_merging)
         val offer = Message(R.string.deleting, SnackbarDuration.Indefinite) {
             // Says nothing if the deletion was faster. What has waited so long is more important than this.
             if (pendingDelete.undo()) messages.update { it.copy(latest = it.latest ?: Message(R.string.contact_kept)) }
@@ -98,6 +98,9 @@ class UndoHost(application: Application) : AndroidViewModel(application) {
             messages.update { it.without(offer) }
         }
     }
+
+    /** Nothing that comes after [message], such as what has become of the contact instead, may replace it. */
+    private fun refuse(@StringRes message: Int) = messages.update { it.copy(failure = Message(message, SnackbarDuration.Long)) }
 
     /** Shows [message] until it is over or cancelled for a more important one. */
     private suspend fun show(message: Message) {

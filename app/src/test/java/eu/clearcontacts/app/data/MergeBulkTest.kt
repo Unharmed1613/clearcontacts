@@ -12,6 +12,7 @@ import java.io.File
 import kotlin.random.Random
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -70,8 +71,6 @@ class MergeBulkTest {
         val d = phone.add(phone.name("Anna"))
         val session = CleanupSession()
         phone.mergeTwo(a, b, session)
-        val first = phone.copies.list().single()
-
         phone.edit(c) { it.copy(rows = it.rows + phone.phone("0421 555555")) }
         phone.mergeTwo(c, d, session)
         assertEquals("edited", 2, phone.log.count { it == "copy" })
@@ -79,7 +78,7 @@ class MergeBulkTest {
         val (e, f) = List(2) { phone.add(phone.name("Neu")) }
         phone.mergeTwo(e, f, session)
         assertEquals("created", 3, phone.log.count { it == "copy" })
-        assertEquals("the state from the beginning stays", listOf(null, first, first), phone.kept.map { it?.copy(contacts = first.contacts) })
+        assertEquals("each one of the visit stays", listOf(0, 1, 2), phone.kept.map { it.size })
 
         val (g, h) = phone.raws.keys.toList()
         phone.mergeTwo(g, h, session)
@@ -134,6 +133,42 @@ class MergeBulkTest {
         phone.afterReadForCopy = {}
         assertTrue(phone.mergeTwo(a, b, session) is WriteResult.Done)
         assertEquals("not covered by the first copy", 2, phone.log.count { it == "copy" })
+    }
+
+    /** Merges two that no copy holds yet, which makes one. */
+    private suspend fun MergePhone.mergeNew(session: CleanupSession): SafetyCopy {
+        mergeTwo(add(name("Neu")), add(name("Neu")), session)
+        return copies.list().first()
+    }
+
+    private suspend fun MergePhone.import() = bulk.import(emptyFlow(), account) {}.getOrThrow()
+
+    @Test
+    fun `no copy of a visit goes while it lasts, also not for that of another bulk change`() = runTest {
+        val phone = phone()
+        val session = CleanupSession()
+
+        val made = List(5) { phone.mergeNew(session) }
+        repeat(4) { phone.import() }
+        assertTrue("$made", phone.copies.list().containsAll(made))
+
+        session.close()
+        phone.import()
+        assertEquals("the usual limit", 3, phone.copies.list().size)
+        assertTrue(phone.copies.list().all { it.reason == Reason.IMPORT })
+    }
+
+    @Test
+    fun `a merge that is still running when its visit ends does not prolong it`() = runTest {
+        val phone = phone()
+        val session = CleanupSession()
+        phone.afterCopy = { session.close() }
+        phone.mergeNew(session)
+        phone.afterCopy = {}
+
+        repeat(4) { phone.import() }
+
+        assertEquals(3, phone.copies.list().size)
     }
 
     @Test
