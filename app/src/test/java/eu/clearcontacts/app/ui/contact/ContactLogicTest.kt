@@ -64,6 +64,14 @@ class ContactLogicTest {
     }
 
     @Test
+    fun `a URL or time in the block is shown as note text`() {
+        assertEquals(
+            listOf(Entry("A", "1"), Entry(null, "https://a.de\nMeeting 10:30")),
+            entriesOf("[clearcontacts]\nhttps://a.de\nA: 1\nMeeting 10:30"),
+        )
+    }
+
+    @Test
     fun `other rows are one entry with their own label`() {
         assertEquals(listOf(Entry(null, "A: 1")), entries(DataRow(1, MimeTypes.PHONE, mapOf(1 to "A: 1"))))
     }

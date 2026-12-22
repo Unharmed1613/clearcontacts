@@ -128,6 +128,7 @@ Kennengelernt: Messe Bremen
 ```
 
 - Der Block beginnt mit der Zeile `[clearcontacts]` und reicht bis zum Ende. Die Markierung ist in allen Sprachen gleich. Getrennt wird am ersten Doppelpunkt, Bezeichnung und Wert sind einzeilig, die Bezeichnung enthält keinen Doppelpunkt.
+- Eine Zeile, deren erster Doppelpunkt direkt von `//` gefolgt wird oder direkt zwischen zwei Ziffern steht, ist Notiztext und kein Feld, damit Webadressen und Uhrzeiten unverändert bleiben.
 - Zeilen ohne Doppelpunkt zeigt die App als normalen Notiztext und behält sie beim Speichern. Fehlt die Markierung, ist alles Notiz.
 - Unveränderte Notizen werden nie neu geschrieben. Ohne eigene Felder gibt es keinen Block.
 - Das Format steht erst fest, wenn der Weg über Google und DAVx⁵ geprüft ist.

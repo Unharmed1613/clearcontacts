@@ -122,6 +122,14 @@ class ContactSearchTest {
     }
 
     @Test
+    fun `a URL or time in the block is found as written`() {
+        val anna = contact(1, "Anna", row(MimeTypes.NOTE, "[clearcontacts]\nhttps://a.de\nMeeting 10:30"))
+
+        assertEquals("https://a.de", find("a.de", anna).single().foundIn)
+        assertEquals("Meeting 10:30", find("10:30", anna).single().foundIn)
+    }
+
+    @Test
     fun `technical values are not found`() {
         val anna = contact(1, "Anna", row(MimeTypes.PHONE, "2", column = 2), row("vnd.android.cursor.item/group_membership", "2"))
 

@@ -32,6 +32,38 @@ class NoteBlockTest {
     }
 
     @Test
+    fun `colon of a URL or a time does not make a field`() {
+        for (line in listOf("https://a.de", "Meeting 10:30", "12:00: Treffen", "see https://a.de: good")) {
+            assertEquals(parsed(line), NoteBlock.parse("[clearcontacts]\n$line"))
+        }
+    }
+
+    @Test
+    fun `only the first colon tells whether a line is text`() {
+        assertEquals(
+            parsed(
+                "",
+                field("Web", "https://a.de"),
+                field("Web", "https://a.de"),
+                field("B", "2"),
+                field("Termin", "10:30"),
+                field("Haus 1", "2"),
+            ),
+            NoteBlock.parse("[clearcontacts]\nWeb: https://a.de\nWeb:https://a.de\nB:2\nTermin: 10:30\nHaus 1: 2"),
+        )
+    }
+
+    @Test
+    fun `a written field is never read as text`() {
+        val fields = listOf(field("Haus 1", "2"), field("Netz", "//server/a"), field("Raum 7", ""))
+
+        val written = NoteBlock.write("", fields)
+
+        assertEquals("[clearcontacts]\nHaus 1: 2\nNetz: //server/a\nRaum 7:", written)
+        assertEquals(ParsedNote("", fields), NoteBlock.parse(written))
+    }
+
+    @Test
     fun `line with an empty label is note text`() {
         assertEquals(parsed(": x\n  : y"), NoteBlock.parse("[clearcontacts]\n: x\n  : y"))
     }
@@ -102,6 +134,25 @@ class NoteBlockTest {
             NoteBlock.write("Hallo", listOf(field("", "lose"), field("A", "1"), field(" ", " "))),
         )
         assertEquals("lose", NoteBlock.write("", listOf(field(":", "lose"))))
+    }
+
+    @Test
+    fun `value with a blank label that reads like the marker is left out`() {
+        assertEquals("Hallo\n", NoteBlock.write("Hallo\n", listOf(field("", " [clearcontacts] "))))
+        assertEquals("[clearcontacts]\nA: 1", NoteBlock.write("", listOf(field("", NoteBlock.MARKER), field("A", "1"))))
+    }
+
+    @Test
+    fun `a damaged note stays the same once written`() {
+        val damaged = "Hallo\r\n\r\n[clearcontacts]\r\nA:1\r\nlose Zeile\r\n[clearcontacts]\r\nhttps://a.de\r\nB : 2\r\n"
+
+        val first = NoteBlock.parse(damaged)
+        val written = NoteBlock.write(first.text, first.fields)
+        val second = NoteBlock.parse(written)
+
+        assertEquals(parsed("Hallo\nlose Zeile\nhttps://a.de", field("A", "1"), field("B", "2")), first)
+        assertEquals(first, second)
+        assertEquals(written, NoteBlock.write(second.text, second.fields))
     }
 
     @Test
