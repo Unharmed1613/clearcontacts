@@ -68,7 +68,7 @@ class UnfinishedMovesTest {
         moves().onCreated(from, to)
 
         val found = twice()!!
-        assertEquals(FoundTwice(UnfinishedMove(from, to, "com.example"), isSure = true, areLinked = false), found)
+        assertEquals(FoundTwice(UnfinishedMove(from, to, "com.example"), isSure = true, areLinked = false, isLinkedElsewhere = false), found)
         assertEquals("told again until it was seen", found, twice())
         assertEquals("nothing is deleted", 2, phone.raws.size)
         moves().forget(found.move)
@@ -135,10 +135,32 @@ class UnfinishedMovesTest {
             val apart = twice()!!
             assertEquals(isSure, apart.isSure)
             assertFalse("linked with somebody else only", apart.areLinked)
+            assertTrue("the original is linked with somebody else", apart.isLinkedElsewhere)
 
             phone.join(from, to)
             assertTrue(twice()!!.areLinked)
             moves().forget(apart.move)
+        }
+    }
+
+    @Test
+    fun `tells whether the new one is linked with somebody else`() = runTest {
+        val from = phone.add(phone.name("Anna"), phone.phone("0421 1"))
+        val to = phone.add(phone.name("Anna"), phone.phone("0421 1"), account = phone.cloud)
+        val other = phone.add(phone.name("Ben"))
+
+        for (isSure in listOf(true, false)) {
+            phone.contactOf[to] = to
+            moves().begin(from, "com.example")
+            if (isSure) moves().onCreated(from, to)
+            assertFalse("both stand alone", twice()!!.isLinkedElsewhere)
+
+            phone.join(other, to)
+            val found = twice()!!
+            assertEquals(isSure, found.isSure)
+            assertFalse(found.areLinked)
+            assertTrue(found.isLinkedElsewhere)
+            moves().forget(found.move)
         }
     }
 }

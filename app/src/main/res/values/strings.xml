@@ -463,7 +463,7 @@
         <item quantity="one">%1$d more contact was not moved.</item>
         <item quantity="other">%1$d more contacts were not moved.</item>
     </plurals>
-    <string name="move_twice">This contact may now exist twice, because the new one could not be removed again. Please compare the two and delete one of them. If they appear as one contact, choose “%1$s” in its menu first, or both will be deleted.</string>
+    <string name="move_twice">This contact may now exist twice, because the new one could not be removed again. Please compare the two and delete one of them. If they appear as one contact, or the one is linked with another contact, choose “%1$s” in the menu first, or more than that one will be deleted.</string>
     <string name="result_twice">Now there twice (%1$d)</string>
     <string name="result_without_default">Lost the mark for the default number or address (%1$d)</string>
     <string name="failure_incomplete">The new contact was not exactly like the old one. This was different: %1$s. The old one was kept.</string>
@@ -472,7 +472,7 @@
     <string name="move_lost_lock">The protection against changes of these entries: %1$s</string>
     <string name="move_photo_unreadable">Stays, because its photo cannot be read right now.</string>
     <string name="move_unreadable">Stays, because not everything about it can be read right now.</string>
-    <string name="move_maybe_twice">This contact may now exist twice: the app did not find the new one again, which can happen after a sync. Please look for it and delete one of the two. If they appear as one contact, choose “%1$s” in its menu first, or both will be deleted.</string>
+    <string name="move_maybe_twice">This contact may now exist twice: the app did not find the new one again, which can happen after a sync. Please look for it and delete one of the two. If they appear as one contact, or the one is linked with another contact, choose “%1$s” in the menu first, or more than that one will be deleted.</string>
     <string name="result_maybe_twice">Possibly there twice (%1$d)</string>
     <string name="failure_photo_unreadable">Its photo cannot be read right now, so it was left as it is.</string>
     <string name="failure_unreadable">Not everything about it can be read right now, so it was left as it is.</string>
@@ -488,6 +488,7 @@
     <string name="move_interrupted">A contact was being moved when the app was closed. It now exists twice.</string>
     <string name="move_interrupted_apart">Please compare the two and delete one of them.</string>
     <string name="move_interrupted_linked">Android has linked the two, so they appear as one contact. Please open it, choose “%1$s” in the menu first and then delete one of the two.</string>
+    <string name="move_interrupted_linked_elsewhere">Please compare the two and delete one of them. At least one of them is linked with another contact: before you delete it, choose “%1$s” in its menu, or the other contact will be deleted too.</string>
     <string name="move_interrupted_show">Show contact</string>
     <string name="move_interrupted_close">Close</string>
     <string name="locks_unknown">Android does not tell whether entries are protected against changes; such a protection would be lost.</string>

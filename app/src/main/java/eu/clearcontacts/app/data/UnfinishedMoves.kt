@@ -14,9 +14,10 @@ data class UnfinishedMove(val from: Long, val to: Long?, val targetType: String?
 
 /**
  * [move] has left a Contact there twice; not [isSure] if the second one was only recognized by what it holds. If the two
- * [areLinked], deleting what the app shows as one Contact would delete both.
+ * [areLinked], deleting what the app shows as one Contact would delete both. If they are not, but one of them
+ * [isLinkedElsewhere], deleting that one would delete the Contact it is linked with as well.
  */
-data class FoundTwice(val move: UnfinishedMove, val isSure: Boolean, val areLinked: Boolean)
+data class FoundTwice(val move: UnfinishedMove, val isSure: Boolean, val areLinked: Boolean, val isLinkedElsewhere: Boolean)
 
 private val LINE = Regex("(\\d{1,18}) (\\d{1,18}|-) (.*)")
 
@@ -60,11 +61,16 @@ class UnfinishedMoves(private val file: File) {
     private fun List<Contact>.findTwice(move: UnfinishedMove): FoundTwice? {
         val contact = firstOrNull { contact -> contact.raws.any { it.id == move.from } } ?: return null
         val original = contact.raws.first { it.id == move.from }
+        fun found(isSure: Boolean, new: List<RawContact>): FoundTwice {
+            val areLinked = new.any { it in contact.raws }
+            val both = filter { it == contact || it.raws.any(new::contains) }
+            return FoundTwice(move, isSure, areLinked, isLinkedElsewhere = !areLinked && both.any { it.raws.size > 1 })
+        }
         val raws = flatMap { it.raws }
         // The app can have been killed before it knew the id, and a sync can have given it another one.
-        if (raws.any { it.id == move.to }) return FoundTwice(move, isSure = true, areLinked = contact.raws.any { it.id == move.to })
+        raws.firstOrNull { it.id == move.to }?.let { return found(isSure = true, listOf(it)) }
         val alike = raws.filter { it.account != original.account && it.account.type == move.targetType && original.hasSameTexts(it) }
-        return if (alike.isEmpty()) null else FoundTwice(move, isSure = false, areLinked = alike.any { it in contact.raws })
+        return if (alike.isEmpty()) null else found(isSure = false, alike)
     }
 
     /** Photos and what applies to calls are not read for all. */

@@ -18,7 +18,11 @@ fun InterruptedMoveDialog(found: FoundTwice, onClose: () -> Unit, onShow: () -> 
     title = { Text(stringResource(R.string.move_interrupted_title)) },
     text = {
         val what = stringResource(if (found.isSure) R.string.move_interrupted else R.string.move_interrupted_maybe)
-        val advice = if (found.areLinked) stringResource(R.string.move_interrupted_linked, stringResource(R.string.unlink)) else stringResource(R.string.move_interrupted_apart)
+        val advice = when {
+            found.areLinked -> stringResource(R.string.move_interrupted_linked, stringResource(R.string.unlink))
+            found.isLinkedElsewhere -> stringResource(R.string.move_interrupted_linked_elsewhere, stringResource(R.string.unlink))
+            else -> stringResource(R.string.move_interrupted_apart)
+        }
         Text("$what $advice", Modifier.verticalScroll(rememberScrollState()))
     },
     confirmButton = { TextButton(onClick = onShow) { Text(stringResource(R.string.move_interrupted_show)) } },
