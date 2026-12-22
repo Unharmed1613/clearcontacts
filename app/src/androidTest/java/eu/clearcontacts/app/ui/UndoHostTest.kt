@@ -122,9 +122,15 @@ class UndoHostTest {
 
         app.pendingDelete.commitNow()
 
-        waitForMessage(R.string.delete_failed)
         waitUntil("shown again") { shown(contact.id) == contact }
         assertNotNull(runBlocking { app.reader.load(contact.id) })
+        runBlocking { delay(500) }
+        assertNull("nobody would see it while the app is away", message())
+
+        val visible = CoroutineScope(Job() + Dispatchers.Main)
+        visible.launch { host.tellFailures() }
+        waitForMessage(R.string.delete_failed)
+        visible.cancel()
     }
 
     @Test

@@ -28,8 +28,12 @@ class UndoHost(application: Application) : AndroidViewModel(application) {
 
     private val pendingDelete = (application as ClearContactsApp).pendingDelete
 
-    init {
-        viewModelScope.launch { pendingDelete.failures.collect { tell(R.string.delete_failed, SnackbarDuration.Long) } }
+    /**
+     * Tells of deletions that did not work, for as long as it is collected. Only to be called while the app
+     * is visible: a message also times out unseen, and until then the failures wait.
+     */
+    suspend fun tellFailures() {
+        pendingDelete.failures.collect { tell(R.string.delete_failed, SnackbarDuration.Long) }
     }
 
     /** Shows [message] and runs [undo] if the user asks for it; [undo] returns the message that tells how it went. */

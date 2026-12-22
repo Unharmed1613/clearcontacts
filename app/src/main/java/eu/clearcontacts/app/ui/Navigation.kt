@@ -4,7 +4,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
@@ -44,6 +47,8 @@ fun ClearContactsNavHost(navController: NavHostController = rememberNavControlle
     val app = LocalContext.current.applicationContext as ClearContactsApp
     // Outside of the screens, so it belongs to the activity.
     val undoHost: UndoHost = viewModel()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(undoHost, lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { undoHost.tellFailures() } }
     NavHost(navController = navController, startDestination = Route.Home) {
         composable<Route.Home> {
             val state by app.reader.state.collectAsStateWithLifecycle()
