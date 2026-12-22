@@ -8,6 +8,7 @@ import eu.clearcontacts.app.core.NameOrder
 import eu.clearcontacts.app.core.ownReminderActive
 import eu.clearcontacts.app.data.Settings
 import eu.clearcontacts.app.reminders.NotificationPermission
+import eu.clearcontacts.app.reminders.UnusedApps
 import eu.clearcontacts.app.reminders.hasClearDays
 import java.time.LocalTime
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,6 +25,8 @@ data class SettingsState(
     val hasClearDays: Boolean,
     /** Whether Android would show a reminder. */
     val canNotify: Boolean,
+    /** Whether Android stops the reminder if the app is not opened for some months. */
+    val stopsWhenUnused: Boolean,
 )
 
 class SettingsViewModel(application: Application) : AndroidViewModel(application) {
@@ -33,17 +36,19 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     private data class Phone(val hasClearDays: Boolean, val canNotify: Boolean)
 
     private val phone = MutableStateFlow(readPhone())
+    private val stopsWhenUnused = MutableStateFlow(false)
 
     /** Null until the settings are read. */
     val state: StateFlow<SettingsState?> =
-        combine(app.settings.sortOrder, app.settings.birthdayReminder, app.settings.reminderTime, phone) { sortOrder, choice, time, phone ->
-            SettingsState(sortOrder, ownReminderActive(choice, phone.hasClearDays), time, phone.hasClearDays, phone.canNotify)
+        combine(app.settings.sortOrder, app.settings.birthdayReminder, app.settings.reminderTime, phone, stopsWhenUnused) { sortOrder, choice, time, phone, stops ->
+            SettingsState(sortOrder, ownReminderActive(choice, phone.hasClearDays), time, phone.hasClearDays, phone.canNotify, stops)
         }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     private fun readPhone() = Phone(app.hasClearDays(), NotificationPermission.canPost(app))
 
     fun refresh() {
         phone.value = readPhone()
+        viewModelScope.launch { stopsWhenUnused.value = UnusedApps.isRestricted(app) }
     }
 
     fun setSortOrder(order: NameOrder) = change { setSortOrder(order) }
@@ -52,11 +57,12 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     fun setReminderTime(time: LocalTime) = change(ofReminder = true) { setReminderTime(time) }
 
-    /** Not in the scope of the screen, which may be left at once. */
+    /** In the order of the taps, and not in the scope of the screen, which may be left at once. */
     private fun change(ofReminder: Boolean = false, set: suspend Settings.() -> Unit) {
-        app.scope.launch {
+        app.settingChanges.launch {
             app.settings.set()
-            if (ofReminder) app.birthdayReminder.rescheduleAndCatchUp()
+            // Always goes by what is set by then, so the next change need not wait for it.
+            if (ofReminder) app.scope.launch { app.birthdayReminder.rescheduleAndCatchUp() }
         }
     }
 }

@@ -95,6 +95,18 @@ class SettingsTest {
     }
 
     @Test
+    fun `a reminder time after 22 o'clock counts as 22 o'clock`() = test { settings ->
+        settings.setReminderTime(LocalTime.of(22, 0))
+        assertEquals(LocalTime.of(22, 0), settings.reminderTime.first())
+        for (late in listOf(LocalTime.of(22, 1), LocalTime.of(23, 59))) {
+            settings.setReminderTime(late)
+            assertEquals(LocalTime.of(22, 0), settings.reminderTime.first())
+        }
+        settings.setReminderTime(LocalTime.MIDNIGHT)
+        assertEquals(LocalTime.MIDNIGHT, settings.reminderTime.first())
+    }
+
+    @Test
     fun `on which day was reminded does not come along to another phone`() = runTest {
         val phone = MemoryStore()
         val backedUp = MemoryStore()

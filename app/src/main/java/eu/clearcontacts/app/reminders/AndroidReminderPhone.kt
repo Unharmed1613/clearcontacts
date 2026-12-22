@@ -36,6 +36,8 @@ class AndroidReminderPhone(
         DailyAlarm.set(context, at)
     }
 
+    override fun scheduleRetry(at: ZonedDateTime, count: Int) = DailyAlarm.setRetry(context, at, count)
+
     override fun canNotify() = NotificationPermission.canPost(context)
 
     override suspend fun contacts() = load()

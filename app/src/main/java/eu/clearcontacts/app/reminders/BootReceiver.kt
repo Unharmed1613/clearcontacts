@@ -10,7 +10,7 @@ import android.content.Intent
  */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action in ACTIONS) remind(context) { rescheduleAndCatchUp() }
+        if (intent.action in ACTIONS) remind(context) { onBroadcast() }
     }
 
     private companion object {

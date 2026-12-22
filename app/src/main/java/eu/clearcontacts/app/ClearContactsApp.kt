@@ -10,6 +10,7 @@ import eu.clearcontacts.app.data.ContactsState
 import eu.clearcontacts.app.data.Exports
 import eu.clearcontacts.app.data.FoundTwice
 import eu.clearcontacts.app.data.Imports
+import eu.clearcontacts.app.data.InOrder
 import eu.clearcontacts.app.data.Pairs
 import eu.clearcontacts.app.data.Merging
 import eu.clearcontacts.app.data.Moves
@@ -102,10 +103,14 @@ class ClearContactsApp : Application() {
     }
     val pendingDelete by lazy { PendingDelete(scope, awaitReload = { reader.reload() }) { writer.delete(it) } }
 
+    /** What the user changes on the settings screen. */
+    val settingChanges by lazy { InOrder(scope) }
+
     val birthdayReminder by lazy {
         BirthdayReminder(
             settings,
             AndroidReminderPhone(this, load = { reader.loadNow().withoutRawContacts(pendingDelete.hidden.value) }, displayOrder = { settings.displayOrder.first() }),
+            scope,
         )
     }
 

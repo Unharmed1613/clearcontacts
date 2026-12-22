@@ -77,7 +77,8 @@ class BirthdayReminderDeviceTest {
     /** Does not touch the alarm of the app. */
     private val reminder = BirthdayReminder(settings, object : ReminderPhone by phone {
         override fun schedule(at: ZonedDateTime?) = Unit
-    })
+        override fun scheduleRetry(at: ZonedDateTime, count: Int) = Unit
+    }, app.scope)
 
     @Before
     fun prepare() {
@@ -148,13 +149,13 @@ class BirthdayReminderDeviceTest {
         assertNull(current())
     }
 
-    /** With the settings of the app, but at a time that is still to come, so that nobody's contacts are read. */
+    /** With the settings of the app, but as if it had reminded today, so that nobody's contacts are read. */
     @Test
     fun theAlarmIsSetAgainAfterBooting() {
-        val (choice, time) = runBlocking { app.settings.birthdayReminder.first() to app.settings.reminderTime.first() }
+        val (before, phoneBefore) = runBlocking { app.settings.store.data.first() to app.settings.phone.data.first() }
         try {
             runBlocking {
-                app.settings.setReminderTime(LocalTime.of(23, 59))
+                app.settings.setRemindedOn(LocalDate.now())
                 app.settings.setBirthdayReminder(true)
             }
             DailyAlarm.set(app, null)
@@ -170,9 +171,9 @@ class BirthdayReminderDeviceTest {
             assertNotNull(alarm())
         } finally {
             runBlocking {
-                app.settings.setReminderTime(time)
-                // No choice is as good as off.
-                app.settings.setBirthdayReminder(choice ?: false)
+                // Exactly as they were, also what was not set at all.
+                app.settings.store.updateData { before }
+                app.settings.phone.updateData { phoneBefore }
                 app.birthdayReminder.rescheduleAndCatchUp()
             }
         }

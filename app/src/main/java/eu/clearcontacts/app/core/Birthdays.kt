@@ -2,6 +2,7 @@ package eu.clearcontacts.app.core
 
 import java.time.DateTimeException
 import java.time.LocalDate
+import java.time.LocalTime
 import java.util.Locale
 
 /** A birthday; [year] is null if it is not known. */
@@ -30,11 +31,11 @@ data class Birthday(val month: Int, val day: Int, val year: Int?) {
 /** 1985-05-03, 19850503 or without a year --05-03; some apps add a time. */
 private val DATE = Regex("""(?:(\d{4})-?|--)(\d{2})-?(\d{2})(?:T.*)?""")
 
-/** Google and Android give this year to a birthday without one. */
-private const val NO_YEAR = 1604
+/** Google and Android give the year 1604 to a birthday without one, other apps 0000. */
+private val NO_YEAR = setOf(1604, 0)
 
 /** The date in [text] as Android stores it; null if it is none. */
-fun parseBirthday(text: String): Birthday? = parseWritten(text)?.let { if (it.year == NO_YEAR) it.copy(year = null) else it }
+fun parseBirthday(text: String): Birthday? = parseWritten(text)?.let { if (it.year in NO_YEAR) it.copy(year = null) else it }
 
 /** Like [parseBirthday], but with the year as it is written there, whatever it stands for. */
 internal fun parseWritten(text: String): Birthday? {
@@ -77,6 +78,12 @@ val Contact.birthdayTexts: List<String>
     get() = raws.flatMap { it.rows }
         .filter { it.mimeType == MimeTypes.EVENT && it.values[2] == MimeTypes.EVENT_TYPE_BIRTHDAY }
         .mapNotNull { row -> row.values[1]?.takeIf { it.isNotBlank() } }
+
+/** When the reminder of birthdays comes without a choice. */
+val DEFAULT_REMINDER_TIME: LocalTime = LocalTime.of(9, 0)
+
+/** The latest time for the reminder of birthdays: Android may bring it an hour late, and after midnight it would be too late. */
+val LATEST_REMINDER_TIME: LocalTime = LocalTime.of(22, 0)
 
 /**
  * Whether clearcontacts itself reminds of birthdays. It does not unless the user has chosen so, and what the user has chosen

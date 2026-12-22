@@ -57,6 +57,13 @@ class BirthdaysTest {
         assertEquals(Birthday(5, 3, 1605), parseBirthday("1605-05-03"))
     }
 
+    @Test
+    fun `0000 stands for no year as well`() {
+        assertEquals(Birthday(5, 3, null), parseBirthday("0000-05-03"))
+        assertEquals(Birthday(2, 29, null), parseBirthday("00000229"))
+        assertEquals(listOf(Triple("Anna", "2026-05-03", null)), next("2026-01-01", contact("Anna", "0000-05-03")))
+    }
+
     // --- The next ones ---
 
     private var nextId = 1L

@@ -3,6 +3,7 @@ package eu.clearcontacts.app.ui.settings
 import android.text.format.DateFormat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
+import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -45,8 +46,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -55,8 +58,10 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import eu.clearcontacts.app.R
+import eu.clearcontacts.app.core.LATEST_REMINDER_TIME
 import eu.clearcontacts.app.core.NameOrder
 import eu.clearcontacts.app.reminders.NotificationPermission
+import eu.clearcontacts.app.reminders.UnusedApps
 import eu.clearcontacts.app.ui.BackButton
 import eu.clearcontacts.app.ui.ClearTopBar
 import eu.clearcontacts.app.ui.clearSwitchColors
@@ -152,6 +157,12 @@ private fun Reminder(state: SettingsState, viewModel: SettingsViewModel) {
         SideButton(stringResource(R.string.permission_open_settings)) { context.startActivity(NotificationPermission.settingsIntent(context)) }
     }
     Hint(stringResource(R.string.settings_reminder_hint))
+    if (state.isReminderOn && state.stopsWhenUnused) {
+        // Android wants it to be started for a result; the screen looks again anyway when it comes back.
+        val unusedApps = rememberLauncherForActivityResult(StartActivityForResult()) {}
+        Hint(stringResource(R.string.settings_unused))
+        SideButton(stringResource(R.string.settings_unused_open)) { unusedApps.launch(UnusedApps.settingsIntent(context)) }
+    }
     if (state.hasClearDays) Hint(stringResource(R.string.settings_cleardays))
     if (isPickingTime) {
         TimeDialog(
@@ -188,11 +199,13 @@ private fun timeText(time: LocalTime): String {
     return DateTimeFormatter.ofPattern(pattern, locale).format(time)
 }
 
-/** A clock face, or two fields at large font sizes, where that would not fit. */
+/** A clock face, or two fields at large font sizes, where that would not fit. Takes no time after [LATEST_REMINDER_TIME]. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun TimeDialog(initial: LocalTime, onPick: (LocalTime) -> Unit, onDismiss: () -> Unit) {
     val picker = rememberTimePickerState(initial.hour, initial.minute, DateFormat.is24HourFormat(LocalContext.current))
+    val time = LocalTime.of(picker.hour, picker.minute)
+    val isTooLate = time > LATEST_REMINDER_TIME
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(shape = RoundedCornerShape(28.dp), color = clearColors.raised, modifier = Modifier.padding(16.dp)) {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -203,9 +216,17 @@ private fun TimeDialog(initial: LocalTime, onPick: (LocalTime) -> Unit, onDismis
                     modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp).semantics { heading() },
                 )
                 if (LocalDensity.current.fontScale >= 1.5f) TimeInput(picker) else TimePicker(picker)
+                if (isTooLate) {
+                    Text(
+                        stringResource(R.string.settings_reminder_too_late, timeText(LATEST_REMINDER_TIME)),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = clearColors.error,
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
-                    TextButton(onClick = { onPick(LocalTime.of(picker.hour, picker.minute)) }) { Text(stringResource(R.string.ok)) }
+                    TextButton(onClick = { onPick(time) }, enabled = !isTooLate) { Text(stringResource(R.string.ok)) }
                 }
             }
         }
