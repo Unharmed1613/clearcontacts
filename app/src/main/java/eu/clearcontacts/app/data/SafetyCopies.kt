@@ -49,7 +49,7 @@ data class SafetyContent(val cards: List<SafetyCard>, val broken: Int)
 /** Somebody changed the contacts while they were being copied. */
 class ContactsChangedException : IOException("The contacts have changed")
 
-/** The newest copies that stay. Those that are still needed stay in addition, and so does the newest one that is not empty. */
+/** How many copies with contacts stay, the newest ones. Those that are still needed stay in addition; an empty one only stays while it is the newest of all. */
 private const val KEPT = 3
 
 private const val UNFINISHED = ".tmp"
