@@ -115,9 +115,9 @@ fun RestoreScreen(fileName: String, onBack: () -> Unit, viewModel: RestoreViewMo
         contentWindowInsets = WindowInsets.safeDrawing,
         topBar = { ClearTopBar(stringResource(R.string.restore), navigationIcon = { BackButton(onBack) }) },
         bottomBar = {
-            // Always in reach, however long the list is.
+            // Always in reach, however long the list is, which must not show through.
             if (preview != null && preview.comparison.offered.isNotEmpty()) {
-                Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))) {
+                Column(Modifier.background(clearColors.page).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))) {
                     val text = if (chosen.isEmpty()) stringResource(R.string.restore_start_none) else pluralStringResource(R.plurals.restore_start, chosen.size, chosen.size)
                     MainButton(text, enabled = chosen.isNotEmpty()) { if (needsTarget && choice.target == null) pickingAccount = true else askToStart() }
                 }

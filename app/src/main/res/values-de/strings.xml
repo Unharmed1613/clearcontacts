@@ -268,8 +268,8 @@
         <item quantity="other">%1$d weitere Kontakte liegen in Konten, die keine Änderungen erlauben.</item>
     </plurals>
     <plurals name="restore_unclear">
-        <item quantity="one">%1$d Kontakt der Sicherung passt zu mehreren auf dem Handy und wird deshalb ausgelassen. Du findest ihn am Ende.</item>
-        <item quantity="other">%1$d Kontakte der Sicherung passen zu mehreren auf dem Handy und werden deshalb ausgelassen. Du findest sie am Ende.</item>
+        <item quantity="one">%1$d Kontakt der Sicherung lässt sich keinem auf dem Handy sicher zuordnen und wird deshalb ausgelassen. Du findest ihn am Ende.</item>
+        <item quantity="other">%1$d Kontakte der Sicherung lassen sich keinem auf dem Handy sicher zuordnen und werden deshalb ausgelassen. Du findest sie am Ende.</item>
     </plurals>
     <string name="restore_unclear_names">Nicht eindeutig zuzuordnen (%1$d)</string>
     <string name="restore_select_all">Alle auswählen</string>

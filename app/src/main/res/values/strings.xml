@@ -269,8 +269,8 @@
         <item quantity="other">%1$d other contacts are in accounts that do not allow changes.</item>
     </plurals>
     <plurals name="restore_unclear">
-        <item quantity="one">%1$d contact of the copy fits several on the phone, so it is left out. You find it at the end.</item>
-        <item quantity="other">%1$d contacts of the copy fit several on the phone, so they are left out. You find them at the end.</item>
+        <item quantity="one">%1$d contact of the copy cannot be matched for certain to one on the phone, so it is left out. You find it at the end.</item>
+        <item quantity="other">%1$d contacts of the copy cannot be matched for certain to one on the phone, so they are left out. You find them at the end.</item>
     </plurals>
     <string name="restore_unclear_names">Not clear which one it is (%1$d)</string>
     <string name="restore_select_all">Select all</string>
