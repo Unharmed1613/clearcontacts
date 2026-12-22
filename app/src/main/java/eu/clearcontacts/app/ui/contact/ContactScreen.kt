@@ -85,14 +85,15 @@ import eu.clearcontacts.app.core.DataRow
 import eu.clearcontacts.app.core.MimeTypes
 import eu.clearcontacts.app.core.RawContact
 import eu.clearcontacts.app.core.parseBirthday
+import eu.clearcontacts.app.core.positionAndCompany
 import eu.clearcontacts.app.core.title
 import eu.clearcontacts.app.data.AccountInfo
 import eu.clearcontacts.app.data.WriteResult
-import eu.clearcontacts.app.ui.ContactPhoto
 import eu.clearcontacts.app.ui.BackButton
 import eu.clearcontacts.app.ui.ChoiceDialog
 import eu.clearcontacts.app.ui.ChoiceRow
 import eu.clearcontacts.app.ui.ClearTopBar
+import eu.clearcontacts.app.ui.ContactPhoto
 import eu.clearcontacts.app.ui.MenuEntry
 import eu.clearcontacts.app.ui.OverflowMenu
 import eu.clearcontacts.app.ui.Unreadable
@@ -272,13 +273,26 @@ private fun ContactContent(shown: ContactScreenState.Shown, padding: PaddingValu
     ) {
         ContactPhoto(contact, contact.title(shown.displayOrder), size = 112.dp)
         val nameLabel = stringResource(R.string.field_name)
-        Text(
-            title,
-            style = MaterialTheme.typography.headlineSmall,
-            color = clearColors.heading,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.copyOnLongPress { copy(nameLabel, title) }.semantics { heading() },
-        )
+        val position = contact.positionAndCompany(title)
+        val companyLabel = stringResource(R.string.field_organization)
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                title,
+                style = MaterialTheme.typography.headlineSmall,
+                color = clearColors.heading,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.copyOnLongPress { copy(nameLabel, title) }.semantics { heading() },
+            )
+            if (position != null) {
+                Text(
+                    position,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = clearColors.body,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.copyOnLongPress { copy(companyLabel, position) },
+                )
+            }
+        }
         if (shown.targets.isNotEmpty()) {
             QuickActionBar(shown.targets.keys) { action ->
                 val targets = shown.targets.getValue(action)

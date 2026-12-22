@@ -87,4 +87,29 @@ class ContactOrderTest {
 
         assertEquals(listOf("B" to listOf(2L)), sectionsOf(favorite, other))
     }
+
+    @Test
+    fun `below the name stand position and company, as far as there are any`() {
+        fun company(name: String?, position: String? = null, department: String? = null) =
+            DataRow(0, MimeTypes.ORGANIZATION, listOf(1 to name, 4 to position, 5 to department).mapNotNull { (column, text) -> text?.let { column to it } }.toMap())
+        fun line(vararg rows: DataRow, title: String? = "Anna Muster") = contact(1, name = "Anna Muster", rows = rows.toList()).positionAndCompany(title)
+
+        assertEquals("Vertriebsleiterin, Muster GmbH", line(company("Muster GmbH", "Vertriebsleiterin")))
+        assertEquals("Muster GmbH", line(company("Muster GmbH")))
+        assertEquals("Vertriebsleiterin", line(company(null, " Vertriebsleiterin ")))
+        assertEquals("the title already", "Vertriebsleiterin", line(company("Muster GmbH", "Vertriebsleiterin"), title = "Muster GmbH"))
+        assertNull(line(company("Muster GmbH "), title = "Muster GmbH"))
+        assertNull(line())
+        assertNull(line(company(" ", "")))
+        assertNull("only a department", line(company(null, department = "Einkauf")))
+        assertEquals("the first that has one", "Muster GmbH", line(company("", " "), company("Muster GmbH"), company("Andere AG", "Chefin")))
+    }
+
+    @Test
+    fun `position and company come from the first part that has them`() {
+        fun part(id: Long, vararg values: Pair<Int, String>) = RawContact(id, AccountRef(null, null), null, 1, false, listOf(DataRow(id, MimeTypes.ORGANIZATION, mapOf(*values))))
+        val parts = listOf(part(1, 1 to " "), part(2, 4 to "Chefin"), part(3, 1 to "Muster GmbH", 4 to "Vertriebsleiterin"))
+
+        assertEquals("never mixed", "Chefin", contact(1, "Anna").copy(raws = parts).positionAndCompany("Anna"))
+    }
 }
