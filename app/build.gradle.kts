@@ -1,3 +1,6 @@
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import org.gradle.api.artifacts.result.ResolvedDependencyResult
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -84,4 +87,15 @@ dependencies {
     androidTestImplementation(libs.androidx.test.rules)
     androidTestImplementation(libs.androidx.test.junit)
     androidTestImplementation(libs.coroutines.test)
+}
+
+// LibrariesTest compares what the release build is made of with the licenses that the app shows.
+tasks.withType<Test>().configureEach {
+    val modules = configurations.named("releaseRuntimeClasspath").map { classpath ->
+        classpath.incoming.resolutionResult.allDependencies
+            .mapNotNull { (it as? ResolvedDependencyResult)?.selected?.id as? ModuleComponentIdentifier }
+            .map { "${it.group}:${it.module}" }.distinct().sorted().joinToString(",")
+    }
+    inputs.property("releaseModules", modules)
+    jvmArgumentProviders.add { listOf("-DreleaseModules=${modules.get()}") }
 }

@@ -511,4 +511,13 @@
     <string name="settings_unused_open">Einstellung in Android öffnen</string>
     <string name="settings_reminder_refused">Ohne die Erlaubnis für Mitteilungen kann clearcontacts nicht erinnern. Du kannst sie in den Einstellungen von Android geben.</string>
     <string name="settings_reminder_blocked">Zurzeit kann keine Erinnerung erscheinen, weil Mitteilungen von clearcontacts in Android ausgeschaltet sind.</string>
+    <string name="info">Über clearcontacts</string>
+    <string name="info_version">Version %1$s</string>
+    <string name="info_sync">DAVx⁵, Nextcloud und Google</string>
+    <string name="info_sync_text">clearcontacts gleicht selbst nichts ab und hat keinen Internetzugriff. Es zeigt die Kontakte aller Konten, die andere Apps auf diesem Handy abgleichen: die einer Nextcloud zum Beispiel über die App DAVx⁵, die von Google über das Google-Konto.</string>
+    <string name="info_source">Quellcode einsehbar, nicht Open Source</string>
+    <string name="info_source_text">© 2026 Timo Genzen. Alle Rechte vorbehalten. Jeder darf den Quellcode ansehen und lesen, um ihn zu prüfen. Wer den Code nutzen, ausführen, bauen, kopieren, ändern oder weitergeben will, braucht eine schriftliche Erlaubnis. Die veröffentlichte App darf jeder installieren und nutzen.</string>
+    <string name="info_source_open">Quellcode auf GitHub</string>
+    <string name="info_libraries">Teile von anderen</string>
+    <string name="info_libraries_text">clearcontacts ist mit diesen Bibliotheken gebaut, jede unter ihrer eigenen Lizenz. Tippe auf eine, um ihren Lizenztext zu lesen.</string>
 </resources>

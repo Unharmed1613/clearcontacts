@@ -36,6 +36,9 @@ import eu.clearcontacts.app.ui.duplicates.PairScreen
 import eu.clearcontacts.app.ui.duplicates.duplicatesViewModel
 import eu.clearcontacts.app.ui.edit.EditScreen
 import eu.clearcontacts.app.ui.edit.SaveOutcome
+import eu.clearcontacts.app.ui.info.InfoScreen
+import eu.clearcontacts.app.ui.info.License
+import eu.clearcontacts.app.ui.info.LicenseScreen
 import eu.clearcontacts.app.ui.list.ListScreen
 import eu.clearcontacts.app.ui.move.InterruptedMoveDialog
 import eu.clearcontacts.app.ui.move.MoveScreen
@@ -81,6 +84,12 @@ sealed interface Route {
     @Serializable data object Birthdays : Route
 
     @Serializable data object Settings : Route
+
+    /** About the app, opened from the [Settings]. */
+    @Serializable data object Info : Route
+
+    /** The text of one license, by the name of its [License]. */
+    @Serializable data class LicenseText(val license: String) : Route
 
     companion object {
         const val NEW = 0L
@@ -298,7 +307,23 @@ fun ClearContactsNavHost(
                 )
             }
             composable<Route.Settings> {
-                SettingsScreen(onBack = { navController.popBackStack<Route.Settings>(inclusive = true) })
+                SettingsScreen(
+                    onBack = { navController.popBackStack<Route.Settings>(inclusive = true) },
+                    onOpenInfo = { navController.navigate(Route.Info) { launchSingleTop = true } },
+                )
+            }
+            composable<Route.Info> {
+                InfoScreen(
+                    onBack = { navController.popBackStack<Route.Info>(inclusive = true) },
+                    onOpenLicense = { navController.navigate(Route.LicenseText(it.name)) { launchSingleTop = true } },
+                    onMessage = { undoHost.tell(it) },
+                )
+            }
+            composable<Route.LicenseText> { entry ->
+                LicenseScreen(
+                    License.valueOf(entry.toRoute<Route.LicenseText>().license),
+                    onBack = { navController.popBackStack<Route.LicenseText>(inclusive = true) },
+                )
             }
         }
     }

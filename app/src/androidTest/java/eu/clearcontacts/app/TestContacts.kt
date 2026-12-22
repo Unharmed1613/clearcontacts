@@ -123,7 +123,8 @@ object TestContacts {
     /** How many test contacts there are that were created since the tests began. */
     fun count(): Int = ids().size
 
-    private fun ids(): List<Long> {
+    /** The ids of the Raw contacts of all test contacts that were created since the tests began. */
+    fun ids(): List<Long> {
         val before = foreign
         return named().filter { it !in before }
     }

@@ -512,4 +512,13 @@
     <string name="settings_unused_open">Open setting in Android</string>
     <string name="settings_reminder_refused">Without permission for notifications, clearcontacts cannot remind you. You can grant it in Android\'s settings.</string>
     <string name="settings_reminder_blocked">No reminder can appear right now, because notifications of clearcontacts are switched off in Android.</string>
+    <string name="info">About clearcontacts</string>
+    <string name="info_version">Version %1$s</string>
+    <string name="info_sync">DAVx⁵, Nextcloud and Google</string>
+    <string name="info_sync_text">clearcontacts does not sync by itself and has no internet access. It shows the contacts of all accounts that other apps sync on this phone: those of a Nextcloud, for example, through the app DAVx⁵, those of Google through the Google account.</string>
+    <string name="info_source">Source available, not open source</string>
+    <string name="info_source_text">© 2026 Timo Genzen. All rights reserved. Anyone may view and read the source code to review it. Using, running, building, copying, changing or distributing the code needs written permission. Anyone may install and use the published app.</string>
+    <string name="info_source_open">Source code on GitHub</string>
+    <string name="info_libraries">Parts made by others</string>
+    <string name="info_libraries_text">clearcontacts is built with these libraries, each under its own license. Tap one to read the text of its license.</string>
 </resources>

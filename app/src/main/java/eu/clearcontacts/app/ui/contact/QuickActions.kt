@@ -57,13 +57,16 @@ fun openQuickAction(context: Context, action: QuickAction, target: String): Bool
         QuickAction.MESSAGE, QuickAction.EMAIL -> Intent.ACTION_SENDTO
         QuickAction.ROUTE -> Intent.ACTION_VIEW
     }
-    return try {
-        context.startActivity(Intent(intentAction, intentUri(action, target).toUri()))
-        true
-    } catch (_: ActivityNotFoundException) {
-        false
-    } catch (_: SecurityException) {
-        // The app that would answer does not let others in.
-        false
-    }
+    return context.open(Intent(intentAction, intentUri(action, target).toUri()))
+}
+
+/** Starts [intent] in another app; false if there is none for it. */
+fun Context.open(intent: Intent): Boolean = try {
+    startActivity(intent)
+    true
+} catch (_: ActivityNotFoundException) {
+    false
+} catch (_: SecurityException) {
+    // The app that would answer does not let others in.
+    false
 }
