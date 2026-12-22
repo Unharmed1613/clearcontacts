@@ -21,6 +21,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.clearcontacts.app.R
+import eu.clearcontacts.app.data.AccountGoneException
 import eu.clearcontacts.app.data.BulkEnd
 import eu.clearcontacts.app.data.BulkResult
 import eu.clearcontacts.app.data.WriteResult
@@ -31,6 +32,8 @@ import eu.clearcontacts.app.ui.theme.clearColors
 fun failureText(reason: WriteResult): Int = when {
     reason == WriteResult.DeviceLocked -> R.string.account_locked
     reason == WriteResult.Rejected -> R.string.failure_rejected
+    reason == WriteResult.Conflict -> R.string.failure_conflict
+    reason is WriteResult.Failed && reason.cause is AccountGoneException -> R.string.failure_account_gone
     reason is WriteResult.Failed && reason.cause is SecurityException -> R.string.failure_no_access
     reason is WriteResult.Failed && reason.cause is TransactionTooLargeException -> R.string.failure_too_large
     else -> R.string.failure_other
@@ -53,6 +56,7 @@ fun endText(end: BulkEnd): Int? = when (end) {
 fun LazyListScope.namedContacts(result: BulkResult) {
     namedContacts(R.string.result_failed, result.failed.map { it.title to failureText(it.reason) })
     namedContacts(R.string.result_without_photo, result.withoutPhoto.map { it to null })
+    namedContacts(R.string.result_without_link, result.withoutLink.map { it to null })
 }
 
 /** [contacts] with why each is named, under the heading [title], which gets their number. */

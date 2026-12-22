@@ -299,6 +299,7 @@ class SafetyCopiesTest {
 
         val cards = copies.read(copy).cards
         assertEquals(listOf(whole.getValue(11).photoHash(), null, whole.getValue(13).photoHash()), cards.map { it.photo })
+        assertTrue("all are whole", cards.none { it.card.meta!!.photoIncomplete })
         assertTrue(cards.all { read -> read.card.rows.none { it.mimeType == MimeTypes.PHOTO } })
 
         val (index, bytes) = copies.photos(copy, setOf(1, 2)).toList().single()
@@ -341,6 +342,7 @@ class SafetyCopiesTest {
         val cards = copies.read(copies.create(Reason.MERGE).getOrThrow()).cards
 
         assertEquals(listOf(thumbnail.photoHash(), null), cards.map { it.photo })
+        assertEquals("neither is whole", listOf(true, true), cards.map { it.card.meta!!.photoIncomplete })
         assertEquals("both are logged", 2, problems.size)
     }
 

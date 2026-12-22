@@ -43,16 +43,17 @@ class ImportsTest {
             scope,
             folder,
             BulkActions(
-                makeCopy = {
+                makeCopy = { reason, _ ->
                     beforeCopy()
-                    Result.success(SafetyCopy(File("copy"), Instant.EPOCH, it, 1))
+                    Result.success(SafetyCopy(File("copy"), Instant.EPOCH, reason, 1))
                 },
-                create = { _, rows ->
+                create = { _, rows, _ ->
                     beforeWrite()
                     written += rows
                     WriteResult.Done(1)
                 },
                 takesNew = { true },
+                phone = FakePhone(),
                 onProblem = { _, _ -> },
             ),
             freeSpace = { freeSpace },

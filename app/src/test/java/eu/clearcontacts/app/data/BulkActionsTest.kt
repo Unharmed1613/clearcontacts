@@ -38,12 +38,13 @@ class BulkActionsTest {
         makeCopy: suspend (Reason) -> Result<SafetyCopy> = { Result.success(copy) },
         create: (List<DataRow>) -> WriteResult = { WriteResult.Done(1) },
     ) = BulkActions(
-        makeCopy = { reason -> makeCopy(reason).also { log += "copy for $reason" } },
-        create = { account, rows ->
+        makeCopy = { reason, _ -> makeCopy(reason).also { log += "copy for $reason" } },
+        create = { account, rows, _ ->
             log += "write ${rows.first().values[1]}"
             create(rows).also { if (it is WriteResult.Done) written += account to rows }
         },
         takesNew = { accountsProblem?.let { throw it } ?: takesNew },
+        phone = FakePhone(),
         onProblem = { _, _ -> },
     )
 

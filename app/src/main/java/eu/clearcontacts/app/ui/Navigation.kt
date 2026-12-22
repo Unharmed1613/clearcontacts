@@ -21,6 +21,7 @@ import eu.clearcontacts.app.ClearContactsApp
 import eu.clearcontacts.app.R
 import eu.clearcontacts.app.data.ContactsState
 import eu.clearcontacts.app.data.ImportState
+import eu.clearcontacts.app.data.RestoreState
 import eu.clearcontacts.app.data.isOver
 import eu.clearcontacts.app.ui.accounts.AccountsScreen
 import eu.clearcontacts.app.ui.contact.ContactScreen
@@ -28,6 +29,7 @@ import eu.clearcontacts.app.ui.edit.EditScreen
 import eu.clearcontacts.app.ui.edit.SaveOutcome
 import eu.clearcontacts.app.ui.list.ListScreen
 import eu.clearcontacts.app.ui.permission.PermissionScreen
+import eu.clearcontacts.app.ui.safety.RestoreScreen
 import eu.clearcontacts.app.ui.safety.SafetyScreen
 import eu.clearcontacts.app.ui.transfer.ExportScreen
 import eu.clearcontacts.app.ui.transfer.ImportScreen
@@ -51,6 +53,9 @@ sealed interface Route {
 
     @Serializable data object SafetyCopies : Route
 
+    /** Restoring from the Safety copy in the file [fileName]. */
+    @Serializable data class Restore(val fileName: String) : Route
+
     @Serializable data object Accounts : Route
 
     companion object {
@@ -71,6 +76,7 @@ fun ClearContactsNavHost(received: Uri?, onReceived: () -> Unit, navController: 
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             // Whoever has left the screen meanwhile would not notice that something went wrong.
             launch { app.imports.state.collect { if (it is ImportState.Finished && !navController.shows<Route.Import>()) undoHost.tell(R.string.import_over) } }
+            launch { app.restores.state.collect { if (it is RestoreState.Finished && !navController.shows<Route.Restore>()) undoHost.tell(R.string.restore_over) } }
             launch { app.exports.state.collect { if (it.isOver && !navController.shows<Route.Export>()) undoHost.tell(R.string.export_over) } }
         }
     }
@@ -162,7 +168,14 @@ fun ClearContactsNavHost(received: Uri?, onReceived: () -> Unit, navController: 
                 )
             }
             composable<Route.SafetyCopies> {
-                SafetyScreen(onBack = { navController.popBackStack<Route.SafetyCopies>(inclusive = true) }, onMessage = undoHost::tell)
+                SafetyScreen(
+                    onBack = { navController.popBackStack<Route.SafetyCopies>(inclusive = true) },
+                    onMessage = undoHost::tell,
+                    onRestore = { navController.navigate(Route.Restore(it.file.name)) { launchSingleTop = true } },
+                )
+            }
+            composable<Route.Restore> { entry ->
+                RestoreScreen(entry.toRoute<Route.Restore>().fileName, onBack = { navController.popBackStack<Route.Restore>(inclusive = true) })
             }
             composable<Route.Accounts> {
                 AccountsScreen(onBack = { navController.popBackStack<Route.Accounts>(inclusive = true) })

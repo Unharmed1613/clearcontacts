@@ -17,6 +17,7 @@ import eu.clearcontacts.app.core.AccountRef
 import eu.clearcontacts.app.core.DataRow
 import eu.clearcontacts.app.core.MimeTypes
 import eu.clearcontacts.app.core.RawContact
+import eu.clearcontacts.app.core.SafetyCard
 import eu.clearcontacts.app.core.photoHash
 import java.io.ByteArrayOutputStream
 import java.io.File

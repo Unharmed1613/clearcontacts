@@ -57,7 +57,8 @@ class ImportTest {
     private val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as ClearContactsApp
     private val dir = File(app.cacheDir, "import-test")
     private val copies = SafetyCopies(File(dir, "safety"), app.reader)
-    private val bulk = BulkActions(copies, app.writer, app.accounts)
+    private val phone = Restoring(copies, app.reader, app.writer, app.accounts) { "49" }
+    private val bulk = BulkActions(copies, app.writer, app.accounts, phone)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val device = AccountRef(null, null)
 
@@ -110,7 +111,7 @@ class ImportTest {
         val before = rawCount()
         val failing = SafetyCopies(File(dir, "safety"), { throw IOException("no space") }, { it }, { null })
 
-        val result = BulkActions(failing, app.writer, app.accounts).import(file(card("ZZ Test Nie")).cards(), device) {}
+        val result = BulkActions(failing, app.writer, app.accounts, phone).import(file(card("ZZ Test Nie")).cards(), device) {}
 
         assertTrue(result.isFailure)
         assertEquals(before, rawCount())
@@ -197,13 +198,14 @@ class ImportTest {
         val copying = CompletableDeferred<Unit>()
         val goOn = CompletableDeferred<Unit>()
         val slow = BulkActions(
-            makeCopy = {
+            makeCopy = { reason, keep ->
                 copying.complete(Unit)
                 goOn.await()
-                copies.create(it)
+                copies.create(reason, keep)
             },
-            create = { account, rows -> app.writer.create(account, rows) },
+            create = app.writer::create,
             takesNew = { true },
+            phone = phone,
         )
         val file = file(card("ZZ Test Einmal"))
         val first = async(Dispatchers.Default) { slow.import(file.cards(), device) {} }

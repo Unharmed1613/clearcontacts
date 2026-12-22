@@ -102,19 +102,21 @@ class ContactWriter(private val resolver: ContentResolver, private val accounts:
      * differ from [raw] are written: Android then composes the full name or address from its changed
      * parts. If the first column differs, the row is written as given. A missing blob means
      * "not read" and never clears one. If all of it is too much for one transaction, photos are
-     * compressed more, once; if that does not help either, nothing is written.
+     * compressed more, once; if that does not help either, nothing is written. [starred] marks this
+     * Raw contact alone, unlike [setStarred]; null leaves that as it is.
      */
-    suspend fun update(raw: RawContact, changes: List<RowChange>): WriteResult = write {
+    suspend fun update(raw: RawContact, changes: List<RowChange>, starred: Boolean? = null): WriteResult = write {
         try {
-            applyChanges(raw, changes)
+            applyChanges(raw, changes, starred)
         } catch (e: TransactionTooLargeException) {
-            applyChanges(raw, changes.map(::withLighterPhoto).also { if (it == changes) throw e })
+            applyChanges(raw, changes.map(::withLighterPhoto).also { if (it == changes) throw e }, starred)
         }
     }
 
-    private fun applyChanges(raw: RawContact, changes: List<RowChange>): WriteResult {
+    private fun applyChanges(raw: RawContact, changes: List<RowChange>, starred: Boolean?): WriteResult {
         val assertion = assertUnchanged(raw)
         val operations = mutableListOf(assertion)
+        if (starred != null) operations += ContentProviderOperation.newUpdate(rawUri(raw.id)).withValue(RawContacts.STARRED, if (starred) 1 else 0).build()
         changes.forEach { addChange(operations, raw, it) }
         if (operations.size == 1) return WriteResult.Done(raw.id)
         return try {

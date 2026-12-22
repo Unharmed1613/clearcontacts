@@ -1,0 +1,135 @@
+package eu.clearcontacts.app.data
+
+import eu.clearcontacts.app.core.AccountRef
+import eu.clearcontacts.app.core.Contact
+import eu.clearcontacts.app.core.DataRow
+import eu.clearcontacts.app.core.Difference
+import eu.clearcontacts.app.core.MimeTypes
+import eu.clearcontacts.app.core.RawContact
+import eu.clearcontacts.app.core.RowChange
+import eu.clearcontacts.app.core.SafetyCard
+import eu.clearcontacts.app.core.VCards
+import eu.clearcontacts.app.core.changedFrom
+import eu.clearcontacts.app.core.matchCards
+import eu.clearcontacts.app.core.photoHash
+import eu.clearcontacts.app.core.restoreDiff
+import eu.clearcontacts.app.core.shownPhoto
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.time.Instant
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.asFlow
+
+/** A phone with contacts in memory, which behaves like Android as far as restoring is concerned. */
+class FakePhone : RestoreAccess {
+    val device = AccountRef(null, null)
+    val cloud = AccountRef("me@example.org", "com.example")
+    val readOnly = AccountRef("read", "com.readonly")
+    val copy = SafetyCopy(File("copy"), Instant.EPOCH, Reason.IMPORT, 1)
+
+    var isLocked = false
+    val log = mutableListOf<String>()
+
+    /** Raw contacts, and which Contact each belongs to. */
+    val raws = linkedMapOf<Long, RawContact>()
+    val contactOf = mutableMapOf<Long, Long>()
+    private var nextId = 1L
+
+    /** What the copy holds; see [takeCopy]. */
+    var cards = emptyList<SafetyCard>()
+    private var photosInCopy = emptyMap<Int, ByteArray>()
+    var photoFlow: ((Set<Int>) -> Flow<Pair<Int, ByteArray>>)? = null
+    var compareProblem: Exception? = null
+    var updateResult: (RawContact, List<RowChange>) -> WriteResult? = { _, _ -> null }
+    var createResult: (List<DataRow>) -> WriteResult? = { null }
+    var linkResult: WriteResult? = null
+
+    val accounts
+        get() = listOf(
+            AccountInfo(device, AccountKind.DEVICE, "Device", writable = true, acceptsNew = !isLocked),
+            AccountInfo(cloud, AccountKind.SYNCED, "me", writable = true, acceptsNew = true),
+            AccountInfo(readOnly, AccountKind.SYNCED, "read", writable = false, acceptsNew = false),
+        )
+
+    fun name(name: String) = DataRow(0, MimeTypes.NAME, mapOf(1 to name))
+    fun phone(number: String) = DataRow(0, MimeTypes.PHONE, mapOf(1 to number, 2 to "2"))
+    fun photo(seed: Int) = DataRow(0, MimeTypes.PHOTO, emptyMap(), blob = byteArrayOf(-1, -40, -1, -32) + ByteArray(50) { (it * seed).toByte() })
+
+    fun add(vararg rows: DataRow, account: AccountRef = device, starred: Boolean = false): Long {
+        val id = nextId++
+        raws[id] = RawContact(id, account, null, 1, starred, rows.map { it.copy(id = nextId++) })
+        contactOf[id] = id
+        return id
+    }
+
+    fun edit(id: Long, change: (RawContact) -> RawContact) {
+        raws[id] = change(raws.getValue(id)).let { it.copy(version = it.version + 1) }
+    }
+
+    fun setNumber(id: Long, number: String) =
+        edit(id) { raw -> raw.copy(rows = raw.rows.map { if (it.mimeType == MimeTypes.PHONE) it.copy(values = it.values + (1 to number)) else it }) }
+
+    fun join(vararg ids: Long) = ids.forEach { contactOf[it] = contactOf.getValue(ids.first()) }
+
+    fun number(id: Long) = raws.getValue(id).rows.firstOrNull { it.mimeType == MimeTypes.PHONE }?.values?.get(1)
+    fun names() = raws.values.map { raw -> raw.rows.first { it.mimeType == MimeTypes.NAME }.values.getValue(1) }
+
+    private fun contacts() = raws.values.groupBy { contactOf.getValue(it.id) }.map { (id, raws) -> Contact(id, "", null, null, null, raws) }
+    private fun photoOf(raw: RawContact) = raw.shownPhoto?.let { mapOf(raw.id to it.blob?.photoHash()) }.orEmpty()
+
+    /** Remembers all contacts as they are now. */
+    fun takeCopy() {
+        val out = ByteArrayOutputStream()
+        contacts().forEach { contact -> VCards.write(contact.raws, out, withMeta = true, linkGroup = { if (contact.raws.size > 1) "${contact.id}" else null }) }
+        val read = VCards.read(out.toByteArray().inputStream()).cards
+        val photos = read.map { card -> card.rows.firstOrNull { it.mimeType == MimeTypes.PHOTO }?.blob }
+        cards = read.mapIndexed { index, card -> SafetyCard(card.copy(rows = card.rows.filter { it.mimeType != MimeTypes.PHOTO }), photos[index]?.photoHash()) }
+        photosInCopy = photos.withIndex().filter { it.value != null }.associate { it.index to it.value!! }
+    }
+
+    override suspend fun compare(copy: SafetyCopy, withPhotos: Boolean): Comparison {
+        compareProblem?.let { throw it }
+        val contacts = contacts()
+        val photos = raws.values.fold(emptyMap<Long, String?>()) { all, raw -> all + photoOf(raw).mapValues { if (withPhotos) it.value else null } }
+        return Comparison(cards, 0, restoreDiff(cards, contacts, matchCards(cards, raws.values.toList(), "49"), photos), accounts)
+    }
+
+    override suspend fun load(rawId: Long) = raws[rawId]
+    override suspend fun changed(index: Int, card: SafetyCard, raw: RawContact): Difference.Changed? = changedFrom(index, card, raw, photoOf(raw))
+    override fun photos(copy: SafetyCopy, indexes: Set<Int>) = photoFlow?.invoke(indexes) ?: photosInCopy.filterKeys { it in indexes }.toList().sortedBy { it.first }.asFlow()
+
+    fun create(account: AccountRef, rows: List<DataRow>, starred: Boolean): WriteResult {
+        log += "create"
+        createResult(rows)?.let { return it }
+        if (account == device && isLocked) return WriteResult.DeviceLocked
+        return WriteResult.Done(add(*rows.toTypedArray(), account = account, starred = starred))
+    }
+
+    override suspend fun update(raw: RawContact, changes: List<RowChange>, starred: Boolean?): WriteResult {
+        log += "update"
+        updateResult(raw, changes)?.let { return it }
+        if (raws[raw.id]?.version != raw.version) return WriteResult.Conflict
+        edit(raw.id) { now ->
+            val rows = changes.fold(now.rows) { rows, change ->
+                when (change) {
+                    is RowChange.Insert -> rows + change.row.copy(id = nextId++)
+                    is RowChange.Update -> rows.map { if (it.id == change.row.id) change.row else it }
+                    is RowChange.Delete -> rows.filter { it.id != change.rowId }
+                }
+            }
+            now.copy(rows = rows, starred = starred ?: now.starred)
+        }
+        return WriteResult.Done(raw.id)
+    }
+
+    override suspend fun link(rawIds: List<Long>): WriteResult {
+        log += "link"
+        linkResult?.let { return it }
+        // Whoever is linked with one of them already comes along.
+        val contacts = rawIds.map { contactOf.getValue(it) }.toSet()
+        contactOf.filterValues { it in contacts }.keys.forEach { contactOf[it] = contacts.first() }
+        return WriteResult.Done(rawIds.first())
+    }
+
+    override suspend fun photoWritten(rawId: Long, hash: String) = Unit
+}

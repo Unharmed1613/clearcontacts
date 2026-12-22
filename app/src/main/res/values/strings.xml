@@ -241,4 +241,82 @@
     </plurals>
     <string name="export_left_out_names">Left out, because deleted or without anything a vCard can hold (%1$d)</string>
     <string name="export_over">The export has ended. You find the result under Export in the menu.</string>
+    <string name="failure_conflict">It has been changed in the meantime and was left as it is.</string>
+    <string name="failure_account_gone">Its account is no longer on this phone.</string>
+    <string name="result_without_link">Not linked again (%1$d)</string>
+    <string name="restore">Restore</string>
+    <string name="restore_from">Restore from the copy of %1$s</string>
+    <string name="restore_show">Show the current restore</string>
+    <string name="restore_comparing">Comparing the copy with your contacts</string>
+    <string name="restore_unreadable">The copy and your contacts cannot be compared right now. Nothing was changed.</string>
+    <string name="restore_gone">This safety copy no longer exists.</string>
+    <string name="restore_no_access">To compare and restore, clearcontacts needs access to your contacts.</string>
+    <string name="restore_write_refused">Without access to your contacts nothing can be restored.</string>
+    <string name="restore_retry">Compare again</string>
+    <string name="restore_nothing">Nothing to restore: no contact from this copy is missing or different.</string>
+    <string name="restore_nothing_offered">There is nothing in this copy that can be restored.</string>
+    <plurals name="restore_found">
+        <item quantity="one">%1$d contact is missing or different</item>
+        <item quantity="other">%1$d contacts are missing or different</item>
+    </plurals>
+    <string name="restore_hint">Choose what goes back to how it was in the copy. Contacts that were added since stay as they are.</string>
+    <plurals name="restore_broken">
+        <item quantity="one">%1$d entry in the copy is damaged and cannot be restored.</item>
+        <item quantity="other">%1$d entries in the copy are damaged and cannot be restored.</item>
+    </plurals>
+    <plurals name="restore_read_only">
+        <item quantity="one">%1$d other contact is in an account that does not allow changes.</item>
+        <item quantity="other">%1$d other contacts are in accounts that do not allow changes.</item>
+    </plurals>
+    <plurals name="restore_unclear">
+        <item quantity="one">%1$d contact of the copy fits several on the phone, so it is left out. You find it at the end.</item>
+        <item quantity="other">%1$d contacts of the copy fit several on the phone, so they are left out. You find them at the end.</item>
+    </plurals>
+    <string name="restore_unclear_names">Not clear which one it is (%1$d)</string>
+    <string name="restore_select_all">Select all</string>
+    <string name="restore_missing">Missing on the phone (%1$d)</string>
+    <string name="restore_changed">Different (%1$d)</string>
+    <string name="restore_account_gone">This account is no longer on this phone, so the contact cannot be restored.</string>
+    <string name="restore_now">Now: %1$s</string>
+    <string name="restore_then">Afterwards: %1$s</string>
+    <string name="restore_added">Comes back: %1$s</string>
+    <string name="restore_removed">Will be removed: %1$s</string>
+    <string name="restore_default">default</string>
+    <string name="restore_starred">Becomes a favorite again</string>
+    <string name="restore_unstarred">Is no longer a favorite</string>
+    <string name="restore_photo_back">The photo comes back</string>
+    <string name="restore_photo_replaced">The photo is replaced by the one in the copy</string>
+    <string name="restore_photo_removed">The photo will be removed</string>
+    <string name="restore_link_with">Is linked again with: %1$s</string>
+    <string name="restore_link_if_chosen">Is linked again, if restored as well, with: %1$s</string>
+    <string name="restore_link_others">Not linked in the copy, but still linked afterwards: %1$s</string>
+    <string name="restore_locked">Android currently takes no new contacts on the device. The missing device contacts you selected need another account.</string>
+    <plurals name="restore_start">
+        <item quantity="one">Restore %1$d contact</item>
+        <item quantity="other">Restore %1$d contacts</item>
+    </plurals>
+    <string name="restore_start_none">Select contacts</string>
+    <string name="restore_writing">Restoring contacts</string>
+    <string name="restore_goes_on">You can leave this screen. Restoring goes on, but Android may pause it while you use other apps.</string>
+    <string name="restore_over">Restoring has ended. You find the result under Safety copies in the menu.</string>
+    <string name="restore_other_running">Another change of many contacts is still running. Nothing was restored.</string>
+    <string name="restore_no_copy">A new safety copy could not be made, so nothing was restored. Please check whether there is enough free space on the phone.</string>
+    <string name="restore_not_compared">The copy could not be compared with your contacts once more, so nothing was restored.</string>
+    <string name="restore_end_unreadable">The copy could not be read to the end.</string>
+    <plurals name="restore_done">
+        <item quantity="one">%1$d contact restored</item>
+        <item quantity="other">%1$d contacts restored</item>
+    </plurals>
+    <plurals name="restore_photos_lost">
+        <item quantity="one">%1$d contact was restored without its photo.</item>
+        <item quantity="other">%1$d contacts were restored without their photos.</item>
+    </plurals>
+    <plurals name="restore_links_lost">
+        <item quantity="one">%1$d contact could not be linked again.</item>
+        <item quantity="other">%1$d contacts could not be linked again.</item>
+    </plurals>
+    <plurals name="restore_left">
+        <item quantity="one">%1$d more contact was not restored.</item>
+        <item quantity="other">%1$d more contacts were not restored.</item>
+    </plurals>
 </resources>

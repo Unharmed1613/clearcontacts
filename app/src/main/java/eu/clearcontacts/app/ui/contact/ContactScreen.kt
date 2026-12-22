@@ -464,7 +464,7 @@ fun typeLabel(resources: Resources, mimeType: String, type: Int?, custom: String
 
 /** What kind of value [row] is. */
 @Suppress("DEPRECATION") // Messengers are no longer supported by Android, but still in people's contacts.
-private fun rowLabel(resources: Resources, row: DataRow): String {
+fun rowLabel(resources: Resources, row: DataRow): String {
     val type = row.values[2]?.toIntOrNull()
     val custom = row.values[3]
     return when (row.mimeType) {
@@ -473,6 +473,7 @@ private fun rowLabel(resources: Resources, row: DataRow): String {
         MimeTypes.RELATION -> Relation.getTypeLabel(resources, type ?: Relation.TYPE_CUSTOM, custom).toString()
         MimeTypes.MESSENGER ->
             Im.getProtocolLabel(resources, row.values[5]?.toIntOrNull() ?: Im.PROTOCOL_CUSTOM, row.values[6]).toString()
+        MimeTypes.NAME -> resources.getString(R.string.field_name)
         MimeTypes.NICKNAME -> resources.getString(R.string.field_nickname)
         MimeTypes.ORGANIZATION -> resources.getString(R.string.field_organization)
         MimeTypes.SIP -> resources.getString(R.string.field_sip)

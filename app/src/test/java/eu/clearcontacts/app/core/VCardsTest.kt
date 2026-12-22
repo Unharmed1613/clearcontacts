@@ -526,6 +526,18 @@ class VCardsTest {
         for (other in listOf(bytes("RIFF1234WAVE"), bytes("\u0000\u0000\u0000\u0018ftypisom"), jpeg.copyOf(2))) assertTrue(photo(other).photoDropped)
     }
 
+    @Test
+    fun `a photo that is not whole is marked, and copies without the mark can be read`() {
+        val anna = raw(name("Anna"))
+        fun written(isIncomplete: Boolean) = ByteArrayOutputStream().also {
+            VCards.write(listOf(anna), it, withMeta = true, isPhotoIncomplete = { isIncomplete })
+        }.toString("UTF-8")
+
+        assertEquals(listOf(true, false), listOf(true, false).map { read(written(it)).cards.single().meta!!.photoIncomplete })
+        assertEquals("the format is the old one otherwise", written(withMeta = true, raws = arrayOf(anna)), written(false))
+        assertEquals(1, written(true).lines().count { "PHOTO" in it })
+    }
+
     // --- Card by card ---
 
     @Test

@@ -532,6 +532,7 @@ private class CardRows(private val version: VCardVersion, raws: List<RawProperty
             starred = lines[MetaLines.STARRED] == "1",
             linkGroup = lines[MetaLines.LINK],
             rawId = lines[MetaLines.RAW_ID]?.toLongOrNull(),
+            photoIncomplete = lines[MetaLines.PHOTO] == MetaLines.PHOTO_INCOMPLETE,
         )
     }
 }

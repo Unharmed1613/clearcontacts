@@ -82,7 +82,7 @@ fun ImportScreen(onBack: () -> Unit, onMessage: (Int) -> Unit, onOpenFile: (Uri)
             when (val now = state) {
                 ImportState.Idle -> {
                     item { Hint(stringResource(R.string.import_hint)) }
-                    item { MainButton(stringResource(R.string.import_choose), chooseFile) }
+                    item { MainButton(stringResource(R.string.import_choose), onClick = chooseFile) }
                 }
                 is ImportState.Opening -> item { Progress(stringResource(R.string.import_reading), done = null, total = 0) }
                 is ImportState.Unusable -> {
@@ -100,7 +100,7 @@ fun ImportScreen(onBack: () -> Unit, onMessage: (Int) -> Unit, onOpenFile: (Uri)
                             isProblem = true,
                         )
                     }
-                    item { MainButton(stringResource(R.string.import_choose), chooseFile) }
+                    item { MainButton(stringResource(R.string.import_choose), onClick = chooseFile) }
                 }
                 is ImportState.Preview -> {
                     item {
@@ -113,7 +113,7 @@ fun ImportScreen(onBack: () -> Unit, onMessage: (Int) -> Unit, onOpenFile: (Uri)
                         ImportStep.Loading -> Unit
                         ImportStep.NeedsAccess -> {
                             item { Notice(stringResource(R.string.import_no_access), isProblem = isRefused) }
-                            item { MainButton(stringResource(R.string.permission_allow), askForAccess) }
+                            item { MainButton(stringResource(R.string.permission_allow), onClick = askForAccess) }
                             if (isRefused) {
                                 item {
                                     TextButton(activity::openAppSettings, Modifier.padding(horizontal = 16.dp).heightIn(min = 48.dp)) {
@@ -149,7 +149,7 @@ fun ImportScreen(onBack: () -> Unit, onMessage: (Int) -> Unit, onOpenFile: (Uri)
                 }
                 is ImportState.Finished -> {
                     result(now)
-                    item { MainButton(stringResource(R.string.done), onBack) }
+                    item { MainButton(stringResource(R.string.done), onClick = onBack) }
                     now.result.getOrNull()?.let(::namedContacts)
                 }
             }

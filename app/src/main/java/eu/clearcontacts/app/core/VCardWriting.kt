@@ -10,7 +10,13 @@ import java.io.OutputStream
 import java.util.Base64
 import java.util.Locale
 
-internal fun writeCards(raws: List<RawContact>, out: OutputStream, withMeta: Boolean, linkGroup: (RawContact) -> String?): Int {
+internal fun writeCards(
+    raws: List<RawContact>,
+    out: OutputStream,
+    withMeta: Boolean,
+    linkGroup: (RawContact) -> String?,
+    isPhotoIncomplete: (RawContact) -> Boolean,
+): Int {
     // Not closed, because that would close the stream of the caller.
     val writer = VCardWriter(out.writer(Charsets.UTF_8), VCardVersion.V3_0).apply {
         isAddProdId = false
@@ -21,13 +27,16 @@ internal fun writeCards(raws: List<RawContact>, out: OutputStream, withMeta: Boo
     var written = 0
     for (raw in raws) {
         val card = CardBuilder(raw.rows)
-        if (withMeta) card.addMeta(raw, linkGroup(raw)) else if (!card.hasContent) continue
+        if (withMeta) card.addMeta(raw, linkGroup(raw), isPhotoIncomplete(raw)) else if (!card.hasContent) continue
         writer.write(card.vcard)
         written++
     }
     writer.flush()
     return written
 }
+
+/** The one name of [rows] that a card holds. */
+internal fun writtenName(rows: List<DataRow>): DataRow? = rows.firstOrNull { row -> row.mimeType == MimeTypes.NAME && (1..9).any { row.has(it) } }
 
 /** Turns rows into properties. All are raw ones, as ez-vcard's own classes do not keep everything. */
 private class CardBuilder(rows: List<DataRow>) {
@@ -36,7 +45,7 @@ private class CardBuilder(rows: List<DataRow>) {
     private var groups = 0
 
     init {
-        val name = rows.firstOrNull { row -> row.mimeType == MimeTypes.NAME && (1..9).any { row.has(it) } }
+        val name = writtenName(rows)
         val others = rows.filter { it.mimeType != MimeTypes.NAME }
         addName(name?.values.orEmpty(), others)
         val before = vcard.properties.size
@@ -45,11 +54,12 @@ private class CardBuilder(rows: List<DataRow>) {
         hasContent = name != null || vcard.properties.size > before
     }
 
-    fun addMeta(raw: RawContact, linkGroup: String?) {
+    fun addMeta(raw: RawContact, linkGroup: String?, isPhotoIncomplete: Boolean) {
         add(MetaLines.ACCOUNT, escape(raw.account.key))
         add(MetaLines.STARRED, if (raw.starred) "1" else "0")
         if (linkGroup != null) add(MetaLines.LINK, escape(linkGroup))
         add(MetaLines.RAW_ID, raw.id.toString())
+        if (isPhotoIncomplete) add(MetaLines.PHOTO, MetaLines.PHOTO_INCOMPLETE)
     }
 
     private fun addName(name: Map<Int, String>, others: List<DataRow>) {

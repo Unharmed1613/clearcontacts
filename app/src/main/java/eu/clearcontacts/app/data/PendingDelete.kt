@@ -78,6 +78,12 @@ class PendingDelete(
         pending.first { it !== request }
     }
 
+    /** Waits until nothing is about to be deleted any more. Gives up after a while, as a failure waits for somebody to be told. */
+    suspend fun settle() {
+        awaitDecision()
+        withTimeoutOrNull(delayMs) { hidden.first { it.isEmpty() } }
+    }
+
     private fun carryOut(request: Request) {
         scope.launch {
             val result = try {

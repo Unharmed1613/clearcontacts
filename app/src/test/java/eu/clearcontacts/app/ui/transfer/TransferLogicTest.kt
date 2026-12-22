@@ -4,6 +4,7 @@ import eu.clearcontacts.app.R
 import eu.clearcontacts.app.core.AccountRef
 import eu.clearcontacts.app.core.Contact
 import eu.clearcontacts.app.core.RawContact
+import eu.clearcontacts.app.data.AccountGoneException
 import eu.clearcontacts.app.data.AccountInfo
 import eu.clearcontacts.app.data.AccountKind
 import eu.clearcontacts.app.data.BulkEnd
@@ -58,6 +59,8 @@ class TransferLogicTest {
     fun `every reason has words of its own`() {
         assertEquals(R.string.account_locked, failureText(WriteResult.DeviceLocked))
         assertEquals(R.string.failure_rejected, failureText(WriteResult.Rejected))
+        assertEquals(R.string.failure_conflict, failureText(WriteResult.Conflict))
+        assertEquals(R.string.failure_account_gone, failureText(WriteResult.Failed(AccountGoneException())))
         assertEquals(R.string.failure_no_access, failureText(WriteResult.Failed(SecurityException("android text"))))
         assertEquals(R.string.failure_other, failureText(WriteResult.Failed(IllegalStateException("android text"))))
 

@@ -29,11 +29,12 @@ private val ButtonModifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp,
 
 /** What the screen is for. */
 @Composable
-fun MainButton(text: String, onClick: () -> Unit) {
+fun MainButton(text: String, enabled: Boolean = true, onClick: () -> Unit) {
     val c = clearColors
     Button(
         onClick,
         ButtonModifier,
+        enabled = enabled,
         colors = ButtonDefaults.buttonColors(containerColor = c.action, contentColor = c.onAction),
         contentPadding = ButtonPadding,
     ) { Text(text, style = MaterialTheme.typography.titleMedium) }

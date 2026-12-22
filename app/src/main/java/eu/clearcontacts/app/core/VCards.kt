@@ -6,9 +6,10 @@ import java.util.Locale
 
 /**
  * What a Safety copy knows about a Raw contact beyond its rows; [linkGroup] is the same for all parts of a Link.
+ * [photoIncomplete] tells that there was a photo of which the card holds only the thumbnail, or nothing at all.
  * Any file can carry such lines, so this is not to be trusted: use it only for the app's own Safety copies.
  */
-data class CardMeta(val account: AccountRef?, val starred: Boolean, val linkGroup: String?, val rawId: Long?)
+data class CardMeta(val account: AccountRef?, val starred: Boolean, val linkGroup: String?, val rawId: Long?, val photoIncomplete: Boolean = false)
 
 /**
  * One vCard as data rows, all with the id 0. [meta] is what the file claims, whoever wrote it; see [CardMeta].
@@ -47,10 +48,15 @@ object VCards {
      * several calls can fill one file. Of a photo its blob is written, so it has to be the whole one.
      *
      * [withMeta] is for Safety copies only: it adds lines with the Account, the Favorite, the id and the
-     * [linkGroup]. Without it, a Raw contact that has nothing to write is left out. Returns how many were written.
+     * [linkGroup], and a mark if the whole photo [isPhotoIncomplete] or missing. Without it, a Raw contact that has nothing to write is left out. Returns how many were written.
      */
-    fun write(raws: List<RawContact>, out: OutputStream, withMeta: Boolean, linkGroup: (RawContact) -> String? = { null }): Int =
-        writeCards(raws, out, withMeta, linkGroup)
+    fun write(
+        raws: List<RawContact>,
+        out: OutputStream,
+        withMeta: Boolean,
+        linkGroup: (RawContact) -> String? = { null },
+        isPhotoIncomplete: (RawContact) -> Boolean = { false },
+    ): Int = writeCards(raws, out, withMeta, linkGroup, isPhotoIncomplete)
 }
 
 /** Names of the lines that only Safety copies have. */
@@ -60,6 +66,10 @@ internal object MetaLines {
     const val STARRED = "${PREFIX}STARRED"
     const val LINK = "${PREFIX}LINK"
     const val RAW_ID = "${PREFIX}RAWID"
+
+    /** Only there if the photo is not the whole one. */
+    const val PHOTO = "${PREFIX}PHOTO"
+    const val PHOTO_INCOMPLETE = "INCOMPLETE"
 }
 
 /**

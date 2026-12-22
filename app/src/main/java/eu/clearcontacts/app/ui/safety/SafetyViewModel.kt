@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import eu.clearcontacts.app.ClearContactsApp
+import eu.clearcontacts.app.data.RestoreState
 import eu.clearcontacts.app.data.SafetyCopy
 import eu.clearcontacts.app.data.logProblem
 import eu.clearcontacts.app.data.shareUri
@@ -33,6 +34,9 @@ class SafetyViewModel(application: Application) : AndroidViewModel(application) 
     private val app = application as ClearContactsApp
     private val mutableState = MutableStateFlow(SafetyState())
     val state: StateFlow<SafetyState> = mutableState.asStateFlow()
+
+    /** A restore that is running or has ended while the user was elsewhere can be looked at from here. */
+    val restore: StateFlow<RestoreState> = app.restores.state
 
     init {
         // Before the screen has come in completely, or it would be empty until then.

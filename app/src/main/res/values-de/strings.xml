@@ -240,4 +240,82 @@
     </plurals>
     <string name="export_left_out_names">Ausgelassen, weil gelöscht oder ohne Angaben, die eine vCard aufnehmen kann (%1$d)</string>
     <string name="export_over">Der Export ist beendet. Das Ergebnis findest du im Menü unter „Exportieren“.</string>
+    <string name="failure_conflict">Er wurde inzwischen geändert und deshalb so gelassen, wie er ist.</string>
+    <string name="failure_account_gone">Sein Konto gibt es auf diesem Handy nicht mehr.</string>
+    <string name="result_without_link">Nicht wieder verknüpft (%1$d)</string>
+    <string name="restore">Wiederherstellen</string>
+    <string name="restore_from">Aus der Sicherung vom %1$s wiederherstellen</string>
+    <string name="restore_show">Aktuelle Wiederherstellung zeigen</string>
+    <string name="restore_comparing">Sicherung wird mit deinen Kontakten verglichen</string>
+    <string name="restore_unreadable">Die Sicherung und deine Kontakte lassen sich gerade nicht vergleichen. Es wurde nichts geändert.</string>
+    <string name="restore_gone">Diese Sicherung gibt es nicht mehr.</string>
+    <string name="restore_no_access">Zum Vergleichen und Wiederherstellen braucht clearcontacts Zugriff auf deine Kontakte.</string>
+    <string name="restore_write_refused">Ohne Zugriff auf deine Kontakte lässt sich nichts wiederherstellen.</string>
+    <string name="restore_retry">Noch einmal vergleichen</string>
+    <string name="restore_nothing">Nichts wiederherzustellen: Kein Kontakt aus dieser Sicherung fehlt oder ist anders.</string>
+    <string name="restore_nothing_offered">In dieser Sicherung ist nichts, was sich wiederherstellen lässt.</string>
+    <plurals name="restore_found">
+        <item quantity="one">%1$d Kontakt fehlt oder ist anders</item>
+        <item quantity="other">%1$d Kontakte fehlen oder sind anders</item>
+    </plurals>
+    <string name="restore_hint">Wähle aus, was wieder so werden soll wie in der Sicherung. Kontakte, die seitdem dazugekommen sind, bleiben unverändert.</string>
+    <plurals name="restore_broken">
+        <item quantity="one">%1$d Eintrag der Sicherung ist beschädigt und lässt sich nicht wiederherstellen.</item>
+        <item quantity="other">%1$d Einträge der Sicherung sind beschädigt und lassen sich nicht wiederherstellen.</item>
+    </plurals>
+    <plurals name="restore_read_only">
+        <item quantity="one">%1$d weiterer Kontakt liegt in einem Konto, das keine Änderungen erlaubt.</item>
+        <item quantity="other">%1$d weitere Kontakte liegen in Konten, die keine Änderungen erlauben.</item>
+    </plurals>
+    <plurals name="restore_unclear">
+        <item quantity="one">%1$d Kontakt der Sicherung passt zu mehreren auf dem Handy und wird deshalb ausgelassen. Du findest ihn am Ende.</item>
+        <item quantity="other">%1$d Kontakte der Sicherung passen zu mehreren auf dem Handy und werden deshalb ausgelassen. Du findest sie am Ende.</item>
+    </plurals>
+    <string name="restore_unclear_names">Nicht eindeutig zuzuordnen (%1$d)</string>
+    <string name="restore_select_all">Alle auswählen</string>
+    <string name="restore_missing">Fehlen auf dem Handy (%1$d)</string>
+    <string name="restore_changed">Sind anders (%1$d)</string>
+    <string name="restore_account_gone">Dieses Konto gibt es auf dem Handy nicht mehr, der Kontakt lässt sich also nicht wiederherstellen.</string>
+    <string name="restore_now">Jetzt: %1$s</string>
+    <string name="restore_then">Danach: %1$s</string>
+    <string name="restore_added">Kommt zurück: %1$s</string>
+    <string name="restore_removed">Wird entfernt: %1$s</string>
+    <string name="restore_default">Standard</string>
+    <string name="restore_starred">Wird wieder Favorit</string>
+    <string name="restore_unstarred">Ist danach kein Favorit mehr</string>
+    <string name="restore_photo_back">Das Foto kommt zurück</string>
+    <string name="restore_photo_replaced">Das Foto wird durch das aus der Sicherung ersetzt</string>
+    <string name="restore_photo_removed">Das Foto wird entfernt</string>
+    <string name="restore_link_with">Wird wieder verknüpft mit: %1$s</string>
+    <string name="restore_link_if_chosen">Wird wieder verknüpft, falls ebenfalls wiederhergestellt, mit: %1$s</string>
+    <string name="restore_link_others">In der Sicherung nicht verknüpft, danach aber trotzdem: %1$s</string>
+    <string name="restore_locked">Android nimmt auf dem Gerät gerade keine neuen Kontakte an. Die ausgewählten fehlenden Gerätekontakte brauchen ein anderes Konto.</string>
+    <plurals name="restore_start">
+        <item quantity="one">%1$d Kontakt wiederherstellen</item>
+        <item quantity="other">%1$d Kontakte wiederherstellen</item>
+    </plurals>
+    <string name="restore_start_none">Kontakte auswählen</string>
+    <string name="restore_writing">Kontakte werden wiederhergestellt</string>
+    <string name="restore_goes_on">Du kannst diesen Bildschirm verlassen. Das Wiederherstellen läuft weiter, Android kann es aber anhalten, während du andere Apps benutzt.</string>
+    <string name="restore_over">Das Wiederherstellen ist beendet. Das Ergebnis findest du im Menü unter „Sicherungen“.</string>
+    <string name="restore_other_running">Es läuft noch eine andere Änderung an vielen Kontakten. Es wurde nichts wiederhergestellt.</string>
+    <string name="restore_no_copy">Eine neue Sicherung ließ sich nicht erstellen, deshalb wurde nichts wiederhergestellt. Bitte prüfe, ob auf dem Handy genug Speicher frei ist.</string>
+    <string name="restore_not_compared">Die Sicherung ließ sich nicht noch einmal mit deinen Kontakten vergleichen, deshalb wurde nichts wiederhergestellt.</string>
+    <string name="restore_end_unreadable">Die Sicherung ließ sich nicht bis zum Ende lesen.</string>
+    <plurals name="restore_done">
+        <item quantity="one">%1$d Kontakt wiederhergestellt</item>
+        <item quantity="other">%1$d Kontakte wiederhergestellt</item>
+    </plurals>
+    <plurals name="restore_photos_lost">
+        <item quantity="one">%1$d Kontakt wurde ohne sein Foto wiederhergestellt.</item>
+        <item quantity="other">%1$d Kontakte wurden ohne ihr Foto wiederhergestellt.</item>
+    </plurals>
+    <plurals name="restore_links_lost">
+        <item quantity="one">%1$d Kontakt ließ sich nicht wieder verknüpfen.</item>
+        <item quantity="other">%1$d Kontakte ließen sich nicht wieder verknüpfen.</item>
+    </plurals>
+    <plurals name="restore_left">
+        <item quantity="one">%1$d weiterer Kontakt wurde nicht wiederhergestellt.</item>
+        <item quantity="other">%1$d weitere Kontakte wurden nicht wiederhergestellt.</item>
+    </plurals>
 </resources>

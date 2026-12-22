@@ -7,6 +7,7 @@ import eu.clearcontacts.app.core.Contact
 import eu.clearcontacts.app.core.DataRow
 import eu.clearcontacts.app.core.MimeTypes
 import eu.clearcontacts.app.core.RawContact
+import eu.clearcontacts.app.core.SafetyCard
 import eu.clearcontacts.app.core.VCards
 import eu.clearcontacts.app.core.photoHash
 import eu.clearcontacts.app.core.shownPhoto
@@ -42,9 +43,6 @@ enum class Reason { IMPORT, MERGE, MOVE, RESTORE }
 
 /** [contacts] counts Contacts as the user sees them, so a Link is one. */
 data class SafetyCopy(val file: File, val createdAt: Instant, val reason: Reason, val contacts: Int)
-
-/** One Raw contact in a Safety copy: [card] without photo rows, and the [photoHash] of the [photo] that is shown, if there is one. */
-data class SafetyCard(val card: Card, val photo: String?)
 
 /** All of a Safety copy but the photos themselves. [broken] is only more than 0 if the file was damaged after it was made. */
 data class SafetyContent(val cards: List<SafetyCard>, val broken: Int)
@@ -195,11 +193,12 @@ class SafetyCopies(
             DigestOutputStream(through(disk.buffered()), digest).use { out ->
                 for (contact in contacts) {
                     currentCoroutineContext().ensureActive()
-                    val raws = withThumbnails(contact).raws.map { withPhoto(it) }
+                    val incomplete = mutableSetOf<Long>()
+                    val raws = withThumbnails(contact).raws.map { raw -> withPhoto(raw, onIncomplete = { incomplete += raw.id }) }
                     // Only has a meaning within this file.
                     val link = if (raws.size > 1) contact.id.toString() else null
-                    VCards.write(raws, out, withMeta = true) { link }
-                    raws.mapTo(written) { WrittenCard(it, link) }
+                    VCards.write(raws, out, withMeta = true, linkGroup = { link }, isPhotoIncomplete = { it.id in incomplete })
+                    raws.mapTo(written) { WrittenCard(it, link, it.id in incomplete) }
                 }
                 out.flush()
                 disk.fd.sync()
@@ -209,11 +208,12 @@ class SafetyCopies(
     }
 
     /** [raw] with the best photo there is. One that cannot be read must not prevent every Bulk change for good. */
-    private suspend fun withPhoto(raw: RawContact): RawContact {
+    private suspend fun withPhoto(raw: RawContact, onIncomplete: () -> Unit): RawContact {
         val shown = raw.shownPhoto ?: return raw
         val full = fullPhoto(raw)
         val best = raw.withBestPhoto(full)
         val blob = best.rows.first { it.id == shown.id }.blob
+        if (blob == null || blob !== full) onIncomplete()
         when {
             blob == null -> onProblem("A photo cannot be read and is missing in the safety copy", IOException())
             blob !== full -> onProblem("A photo cannot be read or is too large; the safety copy has its thumbnail", IOException())
@@ -246,8 +246,8 @@ class SafetyCopies(
 }
 
 /** What has to be found again of [raw], without keeping its photos. */
-internal class WrittenCard(raw: RawContact, link: String?) {
-    private val meta = CardMeta(raw.account, raw.starred, link, raw.id)
+internal class WrittenCard(raw: RawContact, link: String?, isPhotoIncomplete: Boolean = false) {
+    private val meta = CardMeta(raw.account, raw.starred, link, raw.id, isPhotoIncomplete)
 
     /** In the order of the rows, as in the file; [RawContact.photos] has another one. */
     private val photos = raw.rows.photoHashes()
