@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import eu.clearcontacts.app.ClearContactsApp
 import eu.clearcontacts.app.core.Contact
 import eu.clearcontacts.app.core.NameOrder
+import eu.clearcontacts.app.core.withoutRawContacts
 import eu.clearcontacts.app.data.AccountInfo
 import eu.clearcontacts.app.data.ContactsState
 import eu.clearcontacts.app.data.deviceCountryCode
@@ -23,6 +24,9 @@ sealed interface ContactScreenState {
 
     /** The Contact was deleted, here or in another app. */
     data object Gone : ContactScreenState
+
+    /** The user has just deleted the Contact in this app. */
+    data object Deleting : ContactScreenState
     data object NoPermission : ContactScreenState
     data class Shown(
         val contact: Contact,
@@ -41,23 +45,25 @@ class ContactViewModel(application: Application, contactId: Long, lookupKey: Str
     private var key = lookupKey
 
     val state: StateFlow<ContactScreenState> = combine(
-        app.reader.state,
+        app.contacts,
         app.settings.displayOrder.distinctUntilChanged(),
     ) { state, displayOrder ->
         when (state) {
             ContactsState.Loading -> ContactScreenState.Loading
             ContactsState.NoPermission -> ContactScreenState.NoPermission
-            is ContactsState.Ready -> follow(state.contacts)
-                ?.let { ContactScreenState.Shown(it, displayOrder, quickTargets(it, deviceCountryCode(app)), app.accounts.all()) }
-                ?: ContactScreenState.Gone
+            is ContactsState.Ready -> follow(state.contacts, displayOrder)
         }
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ContactScreenState.Loading)
 
-    /** The Contact in [contacts], or wherever Android has it by now; null if it is gone. */
-    private suspend fun follow(contacts: List<Contact>): Contact? {
-        val contact = contacts.firstOrNull { it.id == id } ?: app.reader.find(id, key) ?: return null
+    /** Shows the Contact in [contacts], or wherever Android has it by now. */
+    private suspend fun follow(contacts: List<Contact>, displayOrder: NameOrder): ContactScreenState {
+        val contact = contacts.firstOrNull { it.id == id } ?: run {
+            val found = app.reader.find(id, key) ?: return ContactScreenState.Gone
+            // Android does not know yet what is about to be deleted.
+            listOf(found).withoutRawContacts(app.pendingDelete.hidden.value).firstOrNull() ?: return ContactScreenState.Deleting
+        }
         id = contact.id
         key = contact.lookupKey
-        return contact
+        return ContactScreenState.Shown(contact, displayOrder, quickTargets(contact, deviceCountryCode(app)), app.accounts.all())
     }
 }

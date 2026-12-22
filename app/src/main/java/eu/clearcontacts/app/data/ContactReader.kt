@@ -23,6 +23,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /** What is known about the phone's contacts right now. */
@@ -78,10 +80,11 @@ class ContactReader(context: Context, scope: CoroutineScope) {
         }
     }
     private var observing = false
+    private val reading = Mutex()
 
     init {
         scope.launch(Dispatchers.IO) {
-            for (request in requests) mutableState.value = readState()
+            for (request in requests) reload()
         }
         scope.launch {
             for (change in changes) {
@@ -96,6 +99,12 @@ class ContactReader(context: Context, scope: CoroutineScope) {
     /** Reads all contacts again. */
     fun refresh() {
         requests.trySend(Unit)
+    }
+
+    /** Reads all contacts again and returns once [state] shows everything that was written before the call. */
+    suspend fun reload() = withContext(Dispatchers.IO) {
+        // One at a time, so that an older read never replaces a newer one.
+        reading.withLock { mutableState.value = readState() }
     }
 
     /** One Contact including its blobs; null if it is gone or may not be read. */

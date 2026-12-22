@@ -14,6 +14,7 @@ import android.provider.ContactsContract.CommonDataKinds.Relation
 import android.provider.ContactsContract.CommonDataKinds.StructuredPostal
 import android.text.format.DateFormat
 import android.widget.Toast
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -38,13 +39,17 @@ import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Directions
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Email
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -74,6 +79,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import eu.clearcontacts.app.R
+import eu.clearcontacts.app.core.AccountRef
 import eu.clearcontacts.app.core.Birthday
 import eu.clearcontacts.app.core.Contact
 import eu.clearcontacts.app.core.DataRow
@@ -87,23 +93,55 @@ import eu.clearcontacts.app.ui.BackButton
 import eu.clearcontacts.app.ui.ChoiceDialog
 import eu.clearcontacts.app.ui.ChoiceRow
 import eu.clearcontacts.app.ui.ClearTopBar
+import eu.clearcontacts.app.ui.MenuEntry
+import eu.clearcontacts.app.ui.OverflowMenu
 import eu.clearcontacts.app.ui.accounts.writableParts
+import eu.clearcontacts.app.ui.permission.canWriteContacts
+import eu.clearcontacts.app.ui.permission.openAppSettings
+import eu.clearcontacts.app.ui.permission.rememberWriteAccess
 import eu.clearcontacts.app.ui.theme.clearColors
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.launch
 
-/** One Contact with its Quick actions. Editing concerns one of its Raw contacts, whose id [onEdit] gets. */
+/**
+ * One Contact with its Quick actions. Editing concerns one of its Raw contacts, whose id [onEdit] gets;
+ * deleting all that can be deleted, whose ids [onDelete] gets after the user has agreed.
+ */
 @Composable
-fun ContactScreen(contactId: Long, lookupKey: String, snackbar: SnackbarHostState, onBack: () -> Unit, onEdit: (Long) -> Unit) {
+fun ContactScreen(
+    contactId: Long,
+    lookupKey: String,
+    snackbar: SnackbarHostState,
+    onBack: () -> Unit,
+    onEdit: (Long) -> Unit,
+    onDelete: (List<Long>) -> Unit,
+) {
     val context = LocalContext.current
+    val activity = checkNotNull(LocalActivity.current)
+    val scope = rememberCoroutineScope()
     val app = context.applicationContext as Application
     val viewModel: ContactViewModel = viewModel(key = "contact-$contactId") { ContactViewModel(app, contactId, lookupKey) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val shown = state as? ContactScreenState.Shown
     val editable = shown?.let { writableParts(it.contact.raws, it.accounts) }.orEmpty()
     var choosingPart by rememberSaveable { mutableStateOf(false) }
+    val deletion = shown?.let { deletion(it.contact.raws, it.accounts) }
+    var confirmingDelete by rememberSaveable { mutableStateOf(false) }
+    val noAccess = stringResource(R.string.delete_no_access)
+    val openSettings = stringResource(R.string.permission_open_settings)
+    // Before the question, so that nothing can stand in the way once the user has left the app.
+    val askToDelete = rememberWriteAccess { granted ->
+        if (granted) {
+            confirmingDelete = true
+        } else {
+            scope.launch {
+                val result = snackbar.showSnackbar(noAccess, openSettings, duration = SnackbarDuration.Long)
+                if (result == SnackbarResult.ActionPerformed) activity.openAppSettings()
+            }
+        }
+    }
     val c = clearColors
 
     LaunchedEffect(state) {
@@ -114,7 +152,7 @@ fun ContactScreen(contactId: Long, lookupKey: String, snackbar: SnackbarHostStat
                 onBack()
             }
             // The list asks for access again.
-            ContactScreenState.NoPermission -> onBack()
+            ContactScreenState.NoPermission, ContactScreenState.Deleting -> onBack()
             else -> Unit
         }
     }
@@ -135,6 +173,7 @@ fun ContactScreen(contactId: Long, lookupKey: String, snackbar: SnackbarHostStat
                             Icon(Icons.Filled.Edit, contentDescription = stringResource(R.string.edit))
                         }
                     }
+                    if (deletion != null) OverflowMenu(listOf(MenuEntry(R.string.delete, askToDelete)))
                 },
             )
         },
@@ -152,6 +191,36 @@ fun ContactScreen(contactId: Long, lookupKey: String, snackbar: SnackbarHostStat
             },
         )
     }
+    if (confirmingDelete && deletion != null) {
+        DeleteDialog(
+            shown.contact.title(shown.displayOrder) ?: stringResource(R.string.no_name), deletion, shown.accounts,
+            onDismiss = { confirmingDelete = false },
+            onConfirm = {
+                confirmingDelete = false
+                // The right may have been taken away while the question was open.
+                if (context.canWriteContacts()) onDelete(deletion.rawIds) else askToDelete()
+            },
+        )
+    }
+}
+
+/** Asks whether the Contact [title] is to be deleted and names every Account that this concerns. */
+@Composable
+private fun DeleteDialog(title: String, deletion: Deletion, accounts: List<AccountInfo>, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    val device = stringResource(R.string.account_device)
+    val names = { refs: List<AccountRef> -> refs.map { accountLabel(it, accounts, device) }.distinct().joinToString("\n") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.delete_title)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(stringResource(R.string.delete_from, title, names(deletion.from)))
+                if (deletion.staying.isNotEmpty()) Text(stringResource(R.string.delete_staying, names(deletion.staying)))
+            }
+        },
+        confirmButton = { TextButton(onClick = onConfirm) { Text(stringResource(R.string.delete), color = clearColors.error) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
 }
 
 @Composable

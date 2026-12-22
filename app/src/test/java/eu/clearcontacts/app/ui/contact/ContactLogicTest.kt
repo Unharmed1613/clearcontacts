@@ -98,4 +98,19 @@ class ContactLogicTest {
         assertEquals("org.example", accountLabel(AccountRef(null, "org.example"), emptyList(), "Device"))
         assertEquals("Device", accountLabel(AccountRef(null, null), emptyList(), "Device"))
     }
+
+    @Test
+    fun `deleting concerns every writable part and names each account once`() {
+        val device = AccountInfo(AccountRef(null, null), AccountKind.DEVICE, "", writable = true, acceptsNew = false)
+        val cloud = AccountInfo(AccountRef("cloud", "type"), AccountKind.SYNCED, "cloud", writable = true, acceptsNew = true)
+        val readOnly = AccountInfo(AccountRef("read only", "type"), AccountKind.SYNCED, "read only", writable = false, acceptsNew = false)
+        fun raw(id: Long, account: AccountRef) = RawContact(id, account, null, 1, false, emptyList())
+        val accounts = listOf(device, cloud, readOnly)
+
+        assertEquals(
+            Deletion(rawIds = listOf(1, 3, 4), from = listOf(device.ref, cloud.ref), staying = listOf(readOnly.ref)),
+            deletion(listOf(raw(1, device.ref), raw(2, readOnly.ref), raw(3, cloud.ref), raw(4, device.ref), raw(5, readOnly.ref)), accounts),
+        )
+        assertEquals("nothing to offer", null, deletion(listOf(raw(2, readOnly.ref)), accounts))
+    }
 }

@@ -1,13 +1,9 @@
 package eu.clearcontacts.app.ui.edit
 
-import android.Manifest
 import android.app.Application
-import android.content.pm.PackageManager
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
@@ -43,7 +39,6 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import eu.clearcontacts.app.R
 import eu.clearcontacts.app.core.FormField
@@ -52,6 +47,7 @@ import eu.clearcontacts.app.ui.BackButton
 import eu.clearcontacts.app.ui.ClearTopBar
 import eu.clearcontacts.app.ui.accounts.AccountPicker
 import eu.clearcontacts.app.ui.permission.openAppSettings
+import eu.clearcontacts.app.ui.permission.rememberWriteAccess
 import eu.clearcontacts.app.ui.theme.clearColors
 
 /** The form for the Raw contact [rawId], or for a new contact if that is null. */
@@ -84,14 +80,7 @@ fun EditScreen(rawId: Long?, onBack: () -> Unit, onSaved: (SaveOutcome) -> Unit)
         if (result == SnackbarResult.ActionPerformed) activity.openAppSettings()
     }
 
-    // The right to write is only asked for once there is something to write.
-    val permission = rememberLauncherForActivityResult(RequestPermission()) { granted ->
-        if (granted) viewModel.save() else viewModel.report(SaveProblem.NO_ACCESS)
-    }
-    val save = {
-        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_CONTACTS) == PackageManager.PERMISSION_GRANTED
-        if (granted) viewModel.save() else permission.launch(Manifest.permission.WRITE_CONTACTS)
-    }
+    val save = rememberWriteAccess { granted -> if (granted) viewModel.save() else viewModel.report(SaveProblem.NO_ACCESS) }
 
     var confirmDiscard by rememberSaveable { mutableStateOf(false) }
     val leave = {

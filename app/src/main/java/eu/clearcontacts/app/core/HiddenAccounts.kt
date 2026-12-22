@@ -8,13 +8,18 @@ fun List<Contact>.withoutAccounts(hidden: Set<String>): List<Contact> {
     if (hidden.isEmpty()) return this
     // The same few Accounts repeat on every Raw contact.
     val isHidden = HashMap<AccountRef, Boolean>()
-    return mapNotNull { contact ->
-        val raws = contact.raws.filterNot { raw -> isHidden.getOrPut(raw.account) { raw.account.key in hidden } }
-        when (raws.size) {
-            0 -> null
-            contact.raws.size -> contact
-            else -> contact.withOnly(raws)
-        }
+    return without { raw -> isHidden.getOrPut(raw.account) { raw.account.key in hidden } }
+}
+
+/** The Contacts without the Raw contacts with an id in [hidden]. A Contact without any left is not in the result. */
+fun List<Contact>.withoutRawContacts(hidden: Set<Long>): List<Contact> = if (hidden.isEmpty()) this else without { it.id in hidden }
+
+private fun List<Contact>.without(isHidden: (RawContact) -> Boolean): List<Contact> = mapNotNull { contact ->
+    val raws = contact.raws.filterNot(isHidden)
+    when (raws.size) {
+        0 -> null
+        contact.raws.size -> contact
+        else -> contact.withOnly(raws)
     }
 }
 

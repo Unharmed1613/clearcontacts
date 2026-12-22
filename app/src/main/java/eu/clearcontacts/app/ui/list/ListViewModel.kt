@@ -51,7 +51,7 @@ class ListViewModel(application: Application) : AndroidViewModel(application) {
 
     // The settings emit all values whenever one of them changes.
     private val visible = combine(
-        app.reader.state.filterIsInstance<ContactsState.Ready>().distinctUntilChanged(),
+        app.contacts.filterIsInstance<ContactsState.Ready>().distinctUntilChanged(),
         app.settings.hiddenAccounts.distinctUntilChanged(),
     ) { state, hidden ->
         val contacts = state.contacts.withoutAccounts(hidden)

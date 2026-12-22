@@ -1,0 +1,178 @@
+package eu.clearcontacts.app.ui
+
+import android.Manifest
+import androidx.lifecycle.ViewModelStore
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.rule.GrantPermissionRule
+import eu.clearcontacts.app.ClearContactsApp
+import eu.clearcontacts.app.R
+import eu.clearcontacts.app.TestContacts
+import eu.clearcontacts.app.core.Contact
+import eu.clearcontacts.app.core.DataRow
+import eu.clearcontacts.app.core.MimeTypes
+import eu.clearcontacts.app.data.ContactsState
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** Deleting against Android's real contacts. Works on "ZZ Test" contacts in the Device account only. */
+@RunWith(AndroidJUnit4::class)
+class UndoHostTest {
+    @get:Rule
+    val permissions: GrantPermissionRule =
+        GrantPermissionRule.grant(Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS)
+
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val app = instrumentation.targetContext.applicationContext as ClearContactsApp
+    private val store = ViewModelStore()
+    private lateinit var host: UndoHost
+
+    @Before
+    fun prepare() {
+        TestContacts.deleteAll()
+        onMain { host = UndoHost(app).also { store.put("host", it) } }
+    }
+
+    @After
+    fun tearDown() {
+        app.pendingDelete.undo()
+        onMain { store.clear() }
+        TestContacts.deleteAll()
+    }
+
+    @Test
+    fun undoShowsTheUntouchedContactAgain() {
+        val contact = create("ZZ Test Zurück")
+
+        delete(contact.raws.map { it.id })
+        waitUntil("hidden") { shown(contact.id) == null }
+        onMain { host.snackbar.currentSnackbarData!!.performAction() }
+
+        waitForMessage(R.string.contact_kept)
+        waitUntil("shown again") { shown(contact.id) == contact }
+        app.pendingDelete.commitNow()
+        assertEquals(contact, runBlocking { app.reader.load(contact.id) }?.withoutBlobs())
+    }
+
+    @Test
+    fun leavingTheAppDeletesAndTheContactNeverComesBack() {
+        val contact = create("ZZ Test Weg")
+        delete(contact.raws.map { it.id })
+        waitUntil("hidden") { shown(contact.id) == null }
+
+        val seen = mutableListOf<Boolean>()
+        val scope = CoroutineScope(Job() + Dispatchers.Default)
+        scope.launch { ready().collect { contacts -> seen += contacts.any { it.id == contact.id } } }
+        app.pendingDelete.commitNow()
+
+        waitUntil("deleted") { runBlocking { app.reader.load(contact.id) } == null }
+        waitUntil("no longer hidden") { app.pendingDelete.hidden.value.isEmpty() }
+        waitUntil("no message") { message() == null }
+        // Any reload that Android's own notice about the change sets off.
+        runBlocking { delay(1_000) }
+        scope.cancel()
+        assertTrue("the list was watched", seen.isNotEmpty())
+        assertEquals(emptyList<Boolean>(), seen.filter { it })
+    }
+
+    @Test
+    fun aPartThatStaysIsStillShown() {
+        val first = create("ZZ Test Teil A")
+        val second = create("ZZ Test Teil B")
+        TestContacts.link(first.id, second.id)
+        val gone = first.raws.single().id
+        val stays = second.raws.single().id
+        runBlocking { app.reader.reload() }
+        assertEquals(setOf(gone, stays), shownWith(stays)!!.raws.map { it.id }.toSet())
+
+        delete(listOf(gone))
+
+        waitUntil("hidden") { shownWith(gone) == null }
+        assertEquals(listOf(stays), shownWith(stays)!!.raws.map { it.id })
+        assertEquals("ZZ Test Teil B", shownWith(stays)!!.displayName)
+        app.pendingDelete.commitNow()
+        waitUntil("deleted") { app.pendingDelete.hidden.value.isEmpty() }
+        assertEquals(listOf(stays), shownWith(stays)!!.raws.map { it.id })
+    }
+
+    @Test
+    fun aFailedDeletionIsToldAndTheContactIsBack() {
+        val contact = create("ZZ Test Bleibt")
+        // Refused for being too many before anything is written; besides, nobody has the other ids.
+        delete(contact.raws.map { it.id } + (1L..500L).map { Long.MAX_VALUE - it })
+        waitUntil("hidden") { shown(contact.id) == null }
+
+        app.pendingDelete.commitNow()
+
+        waitForMessage(R.string.delete_failed)
+        waitUntil("shown again") { shown(contact.id) == contact }
+        assertNotNull(runBlocking { app.reader.load(contact.id) })
+    }
+
+    @Test
+    fun theUndoOfAnEditStillRunsOnTap() {
+        var ran = 0
+        onMain {
+            host.offer(R.string.saved) {
+                ran++
+                R.string.undone
+            }
+        }
+        waitForMessage(R.string.saved)
+
+        onMain { host.snackbar.currentSnackbarData!!.performAction() }
+
+        waitForMessage(R.string.undone)
+        assertEquals(1, ran)
+        onMain { host.snackbar.currentSnackbarData!!.dismiss() }
+        waitUntil("no message") { message() == null }
+    }
+
+    private fun delete(rawIds: List<Long>) {
+        onMain { host.delete(rawIds) }
+        waitForMessage(R.string.deleting)
+        assertNull("nothing is deleted yet", rawIds.firstOrNull { it < 1_000_000_000 && runBlocking { app.reader.loadByRaw(it) } == null })
+    }
+
+    private fun create(name: String): Contact {
+        val id = TestContacts.create(name, DataRow(0, MimeTypes.PHONE, mapOf(1 to "0421 1", 2 to "2")))
+        runBlocking { app.reader.reload() }
+        return shown(id)!!
+    }
+
+    private fun ready() = app.contacts.filterIsInstance<ContactsState.Ready>().map { it.contacts }
+    private fun shown(contactId: Long): Contact? = runBlocking { ready().first() }.firstOrNull { it.id == contactId }
+    private fun shownWith(rawId: Long): Contact? = runBlocking { ready().first() }.firstOrNull { contact -> contact.raws.any { it.id == rawId } }
+    private fun Contact.withoutBlobs() = copy(raws = raws.map { raw -> raw.copy(rows = raw.rows.map { it.copy(blob = null) }) })
+
+    private fun message(): String? = host.snackbar.currentSnackbarData?.visuals?.message
+    private fun waitForMessage(id: Int) = waitUntil(app.getString(id)) { message() == app.getString(id) }
+
+    private fun waitUntil(what: String, condition: () -> Boolean) = runBlocking {
+        try {
+            withTimeout(5_000) { while (!condition()) delay(20) }
+        } catch (e: Exception) {
+            throw AssertionError("Not reached: $what", e)
+        }
+    }
+
+    private fun onMain(block: () -> Unit) = instrumentation.runOnMainSync(block)
+}

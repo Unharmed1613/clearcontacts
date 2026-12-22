@@ -7,6 +7,7 @@ import eu.clearcontacts.app.core.NoteBlock
 import eu.clearcontacts.app.core.RawContact
 import eu.clearcontacts.app.data.AccountInfo
 import eu.clearcontacts.app.data.AccountKind
+import eu.clearcontacts.app.ui.accounts.writableParts
 
 /** The kinds of data on the contact screen, from top to bottom. */
 private val SHOWN = listOf(
@@ -55,4 +56,14 @@ fun entries(row: DataRow): List<Entry> {
     val note = NoteBlock.parse(rowText(row))
     return note.fields.map { Entry(it.label, it.value) } +
         listOfNotNull(note.text.takeIf { it.isNotBlank() }?.let { Entry(null, it) })
+}
+
+/** What deleting a Contact means: [rawIds] go, in the Accounts [from]; the parts in the Accounts [staying] cannot be deleted. */
+data class Deletion(val rawIds: List<Long>, val from: List<AccountRef>, val staying: List<AccountRef>)
+
+/** The [Deletion] of the Contact with the parts [raws]; null if none of them can be deleted. */
+fun deletion(raws: List<RawContact>, accounts: List<AccountInfo>): Deletion? {
+    val going = writableParts(raws, accounts)
+    if (going.isEmpty()) return null
+    return Deletion(going.map { it.id }, going.map { it.account }.distinct(), (raws - going.toSet()).map { it.account }.distinct())
 }

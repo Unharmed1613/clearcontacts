@@ -1,0 +1,84 @@
+package eu.clearcontacts.app.data
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.getAndUpdate
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+
+/**
+ * Deletes Raw contacts with a delay in which nothing has happened yet, so undoing restores nothing.
+ * If the app is killed in that time, they stay. Runs in [scope], which has to outlive the screens.
+ *
+ * [delete] returns once the contacts were read again: until then they stay [hidden].
+ */
+class PendingDelete(
+    private val scope: CoroutineScope,
+    val delayMs: Long = 8_000,
+    private val delete: suspend (List<Long>) -> WriteResult,
+) {
+    // Compared by reference: each request is its own, even for the same ids.
+    private class Request(val rawIds: Set<Long>)
+
+    /** The request that can still be undone. Whoever takes it out of here decides about it, and only one can. */
+    private val pending = MutableStateFlow<Request?>(null)
+
+    private val mutableHidden = MutableStateFlow<Set<Long>>(emptySet())
+
+    /** Raw contacts that are not to be shown, because they are about to be deleted. */
+    val hidden: StateFlow<Set<Long>> = mutableHidden.asStateFlow()
+
+    private val mutableFailures = MutableSharedFlow<WriteResult>()
+
+    /** Deletions that did not work; the contacts are shown again. Kept until there is somebody to tell. */
+    val failures: SharedFlow<WriteResult> = mutableFailures.asSharedFlow()
+
+    /** Hides [rawIds] and deletes them after [delayMs]. An earlier request is carried out now. */
+    fun request(rawIds: List<Long>, delayMs: Long = this.delayMs) {
+        // A second tap must not carry out the first one early.
+        val request = Request(rawIds.toSet() - hidden.value)
+        if (request.rawIds.isEmpty()) return
+        mutableHidden.update { it + request.rawIds }
+        pending.getAndUpdate { request }?.let(::carryOut)
+        scope.launch {
+            withTimeoutOrNull(delayMs) { pending.first { it !== request } }
+            if (pending.compareAndSet(request, null)) carryOut(request)
+        }
+    }
+
+    /** Takes the latest request back. False if it is too late, or if there is none. */
+    fun undo(): Boolean {
+        val request = pending.getAndUpdate { null } ?: return false
+        mutableHidden.update { it - request.rawIds }
+        return true
+    }
+
+    /** Deletes now what is still pending. */
+    fun commitNow() {
+        pending.getAndUpdate { null }?.let(::carryOut)
+    }
+
+    /** Waits until the latest request can no longer be undone, for whatever reason. */
+    suspend fun awaitDecision() {
+        val request = pending.value ?: return
+        pending.first { it !== request }
+    }
+
+    private fun carryOut(request: Request) {
+        scope.launch {
+            val result = delete(request.rawIds.toList())
+            mutableHidden.update { it - request.rawIds }
+            if (result !is WriteResult.Done) {
+                mutableFailures.subscriptionCount.first { it > 0 }
+                mutableFailures.emit(result)
+            }
+        }
+    }
+}

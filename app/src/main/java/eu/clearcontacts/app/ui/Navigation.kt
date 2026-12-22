@@ -19,7 +19,6 @@ import eu.clearcontacts.app.ui.contact.ContactScreen
 import eu.clearcontacts.app.ui.edit.EditScreen
 import eu.clearcontacts.app.ui.edit.SaveOutcome
 import eu.clearcontacts.app.ui.list.ListScreen
-import eu.clearcontacts.app.ui.list.MenuEntry
 import eu.clearcontacts.app.ui.permission.PermissionScreen
 import kotlinx.serialization.Serializable
 
@@ -73,6 +72,8 @@ fun ClearContactsNavHost(navController: NavHostController = rememberNavControlle
                 // By name, so that leaving twice does not close the list as well.
                 onBack = { navController.popBackStack<Route.Contact>(inclusive = true) },
                 onEdit = { rawId -> navController.navigate(Route.Edit(rawId)) { launchSingleTop = true } },
+                // A second tap finds the screen closed.
+                onDelete = { rawIds -> if (navController.popBackStack<Route.Contact>(inclusive = true)) undoHost.delete(rawIds) },
             )
         }
         composable<Route.Edit> { entry ->

@@ -1,7 +1,6 @@
 package eu.clearcontacts.app.ui.list
 
 import androidx.activity.compose.BackHandler
-import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -30,10 +29,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -47,10 +43,7 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -73,12 +66,11 @@ import eu.clearcontacts.app.core.Contact
 import eu.clearcontacts.app.core.NameOrder
 import eu.clearcontacts.app.core.title
 import eu.clearcontacts.app.ui.Avatar
+import eu.clearcontacts.app.ui.MenuEntry
+import eu.clearcontacts.app.ui.OverflowMenu
 import eu.clearcontacts.app.ui.groupShape
 import eu.clearcontacts.app.ui.theme.clearColors
 import kotlinx.coroutines.launch
-
-/** An entry of the ⋮ menu. */
-class MenuEntry(@param:StringRes val label: Int, val onClick: () -> Unit)
 
 /**
  * All visible Contacts with a search field. What leads to another screen only appears once it is
@@ -159,28 +151,7 @@ private fun SearchBar(query: String, onQueryChange: (String) -> Unit, menu: List
                 focusedPlaceholderColor = c.body, unfocusedPlaceholderColor = c.body,
             ),
         )
-        if (menu.isNotEmpty()) Menu(menu)
-    }
-}
-
-@Composable
-private fun Menu(entries: List<MenuEntry>) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        IconButton(onClick = { open = true }) {
-            Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.menu_more), tint = clearColors.heading)
-        }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            entries.forEach { entry ->
-                DropdownMenuItem(
-                    text = { Text(stringResource(entry.label)) },
-                    onClick = {
-                        open = false
-                        entry.onClick()
-                    },
-                )
-            }
-        }
+        if (menu.isNotEmpty()) OverflowMenu(menu)
     }
 }
 

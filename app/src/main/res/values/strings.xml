@@ -47,6 +47,14 @@
     <string name="undone">Change undone</string>
     <string name="undo_conflict">Not undone: the contact has been changed since.</string>
     <string name="undo_failed">Could not undo the change.</string>
+    <string name="delete">Delete</string>
+    <string name="delete_title">Delete contact?</string>
+    <string name="delete_from">%1$s will be deleted from:\n%2$s</string>
+    <string name="delete_staying">Stays, because the account does not allow changes:\n%1$s</string>
+    <string name="delete_no_access">Without access to your contacts nothing can be deleted.</string>
+    <string name="deleting">Deleting contact</string>
+    <string name="contact_kept">The contact was kept</string>
+    <string name="delete_failed">Could not delete. The contact is still there.</string>
     <string name="ok">OK</string>
     <string name="discard_title">Discard changes?</string>
     <string name="discard">Discard</string>

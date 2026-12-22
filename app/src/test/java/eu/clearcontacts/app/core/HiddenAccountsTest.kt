@@ -74,4 +74,17 @@ class HiddenAccountsTest {
 
         assertEquals("0421 123", listOf(linked).withoutAccounts(setOf(google.key)).single().title(NameOrder.FIRST_LAST))
     }
+
+    @Test
+    fun `without some raw contacts only the others are left`() {
+        val linked = contact("Anna", raw(1, google), raw(2, device, row(MimeTypes.NAME, 1 to "Anna Device")))
+        val whole = contact("Berta", raw(3, device))
+        val other = contact("Clara", raw(4, device))
+
+        val visible = listOf(linked, whole, other).withoutRawContacts(setOf(1, 3))
+
+        assertEquals(listOf(listOf(2L), listOf(4L)), visible.map { contact -> contact.raws.map { it.id } })
+        assertEquals("Anna Device", visible.first().displayName)
+        assertEquals(listOf(linked, whole), listOf(linked, whole).withoutRawContacts(emptySet()))
+    }
 }
