@@ -80,7 +80,7 @@ import eu.clearcontacts.app.ui.transfer.SideButton
 /**
  * The two Contacts with the Raw contacts [rawA] and [rawB], and what can be done about them. [duplicates] does the work, so
  * that it goes on if this screen is left. [onGone] is for when they are no longer two. [onLinked] gets
- * the Raw contacts of each, [onProblem] why it has not worked if that cannot be shown here any more, [onDismiss] what to
+ * both as they were before, [onProblem] why it has not worked if that cannot be shown here any more, [onDismiss] what to
  * remember of the pair.
  */
 @Composable
@@ -90,7 +90,7 @@ fun PairScreen(
     duplicates: DuplicatesViewModel,
     onBack: () -> Unit,
     onGone: (isOwnDoing: Boolean) -> Unit,
-    onLinked: (List<Long>, List<Long>) -> Unit,
+    onLinked: (Contact, Contact) -> Unit,
     onMerged: () -> Unit,
     onProblem: (Int) -> Unit,
     onDismiss: (Set<String>) -> Unit,
@@ -121,7 +121,7 @@ fun PairScreen(
         viewModel.tell(if (granted) null else R.string.save_no_access)
         if (granted && pair != null) {
             duplicates.link(pair) { result ->
-                onResult(result, R.string.link_failed) { onLinked(pair.a.raws.map { it.id }, pair.b.raws.map { it.id }) }
+                onResult(result, R.string.link_failed) { onLinked(pair.a, pair.b) }
             }
         }
     }
@@ -158,7 +158,7 @@ fun PairScreen(
                 item(key = "a") { ContactCard(pair.a, state.displayOrder, pair.accounts) }
                 item(key = "b") { ContactCard(pair.b, state.displayOrder, pair.accounts) }
                 item(key = "link") { MainButton(stringResource(R.string.pair_link), enabled = !isBusy, onClick = link) }
-                item(key = "link hint") { Hint(stringResource(R.string.pair_link_hint)) }
+                item(key = "link hint") { Hint(linkHint(pair).map { stringResource(it) }.joinToString(" ")) }
                 pair.obstacle?.let { obstacle -> item(key = "obstacle") { Hint(stringResource(obstacleText(obstacle))) } }
                 if (plan != null) item(key = "merge") { SideButton(stringResource(R.string.pair_merge), enabled = !isBusy) { isMerging = true } }
                 item(key = "dismiss") {

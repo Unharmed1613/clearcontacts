@@ -25,6 +25,7 @@ import eu.clearcontacts.app.data.ContactRead
 import eu.clearcontacts.app.data.ContactsState
 import eu.clearcontacts.app.data.ImportState
 import eu.clearcontacts.app.data.MoveState
+import eu.clearcontacts.app.data.LinkUndo
 import eu.clearcontacts.app.data.RestoreState
 import eu.clearcontacts.app.data.WriteResult
 import eu.clearcontacts.app.data.isOver
@@ -266,7 +267,8 @@ fun ClearContactsNavHost(
                     onGone = { isOwnDoing -> if (leave() && !isOwnDoing) undoHost.tell(R.string.pair_gone) },
                     onLinked = { a, b ->
                         leave()
-                        undoHost.offer(R.string.linked) { undoText(app.writer.separate(a, b)) }
+                        val undo = LinkUndo(a, b)
+                        undoHost.offer(R.string.linked) { undoText(undo.run(app.restoring, app.writer::separate)) }
                     },
                     onMerged = {
                         leave()

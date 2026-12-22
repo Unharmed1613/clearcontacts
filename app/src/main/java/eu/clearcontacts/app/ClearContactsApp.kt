@@ -86,7 +86,7 @@ class ClearContactsApp : Application() {
 
     /** Reads the contacts itself, because [contacts] leaves some out. The folder is not backed up; see res/xml/backup_rules.xml. */
     val safetyCopies by lazy { SafetyCopies(File(filesDir, "safety"), reader) }
-    private val restoring by lazy { Restoring(safetyCopies, reader, writer, accounts, PhotoOrigins(File(filesDir, "photo-origins"))) { deviceCountryCode(this) } }
+    val restoring by lazy { Restoring(safetyCopies, reader, writer, accounts, PhotoOrigins(File(filesDir, "photo-origins"))) { deviceCountryCode(this) } }
     val bulkActions by lazy { BulkActions(safetyCopies, writer, accounts, restoring, merging, moving) }
     val pairs by lazy {
         Pairs(reader::loadByRaw, reader::forMerging, accounts::all, { pendingDelete.hidden.value }, { deviceCountryCode(this) }, { settings.hiddenAccounts.first() })

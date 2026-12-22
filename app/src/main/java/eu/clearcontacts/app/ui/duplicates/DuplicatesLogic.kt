@@ -11,10 +11,12 @@ import eu.clearcontacts.app.core.MergePlan
 import eu.clearcontacts.app.core.MimeTypes
 import eu.clearcontacts.app.core.RawContact
 import eu.clearcontacts.app.core.RowChange
+import eu.clearcontacts.app.core.conflictingDefaults
 import eu.clearcontacts.app.core.meaningfulColumns
 import eu.clearcontacts.app.core.titleOf
 import eu.clearcontacts.app.data.BulkChangeRunningException
 import eu.clearcontacts.app.data.NoSafetyCopyException
+import eu.clearcontacts.app.data.PairRead
 import eu.clearcontacts.app.data.UnreadablePairException
 import eu.clearcontacts.app.data.WriteResult
 import eu.clearcontacts.app.ui.contact.entries
@@ -110,4 +112,14 @@ fun mergeProblem(result: WriteResult): Int = when ((result as? WriteResult.Faile
     is TransactionTooLargeException -> R.string.merge_too_large
     is SecurityException -> R.string.save_no_access
     else -> R.string.merge_failed
+}
+
+/** What linking the two of [pair] means, as sentences. */
+fun linkHint(pair: PairRead.Found): List<Int> {
+    val kinds = conflictingDefaults(pair.a, pair.b)
+    val lost = listOfNotNull(
+        R.string.pair_link_default_number.takeIf { MimeTypes.PHONE in kinds },
+        R.string.pair_link_default_email.takeIf { MimeTypes.EMAIL in kinds },
+    )
+    return if (lost.isEmpty()) listOf(R.string.pair_link_hint) else listOf(R.string.pair_link_hint_short) + lost
 }

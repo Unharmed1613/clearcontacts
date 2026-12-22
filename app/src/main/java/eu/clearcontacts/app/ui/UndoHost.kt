@@ -11,6 +11,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import eu.clearcontacts.app.ClearContactsApp
 import eu.clearcontacts.app.R
+import eu.clearcontacts.app.data.Unlinked
 import eu.clearcontacts.app.data.WriteResult
 import eu.clearcontacts.app.data.logProblem
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,6 +31,10 @@ fun undoText(result: WriteResult): Int = when (result) {
     WriteResult.Conflict -> R.string.undo_conflict
     else -> R.string.undo_failed
 }
+
+/** Like the other [undoText], for a Link that was taken back. */
+@StringRes
+fun undoText(unlinked: Unlinked): Int = if (unlinked.hasLostDefault) R.string.undone_without_default else undoText(unlinked.result)
 
 /** One message, with "Undo" if there is [undo]. */
 private class Message(

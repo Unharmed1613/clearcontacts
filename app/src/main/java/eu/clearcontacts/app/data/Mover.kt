@@ -10,6 +10,7 @@ import eu.clearcontacts.app.core.copiedTo
 import eu.clearcontacts.app.core.differenceFrom
 import eu.clearcontacts.app.core.hasOnlyLostDefaults
 import eu.clearcontacts.app.core.isSameAs
+import eu.clearcontacts.app.core.lostDefaults
 import eu.clearcontacts.app.core.photoHash
 import eu.clearcontacts.app.core.rowsToMove
 import eu.clearcontacts.app.core.shownPhoto
@@ -96,14 +97,9 @@ internal class Mover(
     private suspend fun giveBackDefaults(rawId: Long, marked: List<DataRow>): Boolean? {
         var isLost = false
         val isBack = steps.carefully("Giving back a default mark failed") {
-            fun lost(raw: RawContact) = marked.mapNotNull { row ->
-                // A sync can have written it anew.
-                raw.rows.firstOrNull { it.id == row.id } ?: raw.rows.firstOrNull { it.mimeType == row.mimeType && it.values == row.values }
-            }.filter { row -> raw.rows.none { it.mimeType == row.mimeType && it.isSuperPrimary } }
-
             // Moved or deleted.
             val raw = phone.load(rawId) ?: return@carefully true
-            val lost = lost(raw)
+            val lost = raw.lostDefaults(marked)
             if (lost.isEmpty()) return@carefully true
             isLost = true
             // There can only be one in a Contact.
@@ -111,7 +107,7 @@ internal class Mover(
             val taken = moving.defaults().filterKeys { it in linked }.values.flatten().map { it.mimeType }
             val free = lost.filter { it.mimeType !in taken }
             if (free.isNotEmpty()) phone.update(raw, free.map { RowChange.Update(it.copy(isPrimary = true, isSuperPrimary = true)) }, starred = null)
-            phone.load(rawId)?.let { lost(it).isEmpty() } ?: true
+            phone.load(rawId)?.let { it.lostDefaults(marked).isEmpty() } ?: true
         }
         return if (isBack == true) null else isLost
     }
