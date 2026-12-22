@@ -48,7 +48,7 @@ private val FILE_TYPES = arrayOf("text/x-vcard", "text/vcard", "text/directory",
 @Composable
 fun ImportScreen(onBack: () -> Unit, onMessage: (Int) -> Unit, onOpenFile: (Uri) -> Unit, viewModel: ImportViewModel = viewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val target by viewModel.target.collectAsStateWithLifecycle()
+    val step by viewModel.step.collectAsStateWithLifecycle()
     val activity = checkNotNull(LocalActivity.current)
     LifecycleResumeEffect(Unit) {
         viewModel.refresh()
@@ -68,7 +68,7 @@ fun ImportScreen(onBack: () -> Unit, onMessage: (Int) -> Unit, onOpenFile: (Uri)
     }
     var pickingAccount by rememberSaveable { mutableStateOf(false) }
     var isRefused by rememberSaveable { mutableStateOf(false) }
-    val start = rememberWriteAccess { granted ->
+    val askForAccess = rememberWriteAccess { granted ->
         isRefused = !granted
         if (granted) viewModel.onAccess()
     }
@@ -89,7 +89,13 @@ fun ImportScreen(onBack: () -> Unit, onMessage: (Int) -> Unit, onOpenFile: (Uri)
                     item {
                         val broken = now.broken
                         Notice(
-                            stringResource(if (broken == null) R.string.import_unreadable else R.string.import_empty),
+                            stringResource(
+                                when {
+                                    now.isTooLarge -> R.string.import_no_space
+                                    broken == null -> R.string.import_unreadable
+                                    else -> R.string.import_empty
+                                },
+                            ),
                             if (broken == null || broken == 0) null else brokenText(broken),
                             isProblem = true,
                         )
@@ -103,32 +109,32 @@ fun ImportScreen(onBack: () -> Unit, onMessage: (Int) -> Unit, onOpenFile: (Uri)
                             if (now.count.broken > 0) brokenText(now.count.broken) else null,
                         )
                     }
-                    target?.let { target ->
-                        item {
-                            AccountCard(
-                                target.account, target.accounts, target.standsIn,
-                                hiddenNote = if (target.isHidden) stringResource(R.string.import_hidden) else null,
-                                onPick = { pickingAccount = true },
-                            )
-                        }
-                    }
-                    item { Hint(stringResource(R.string.import_no_undo)) }
-                    if (isRefused) {
-                        item {
-                            Notice(stringResource(R.string.import_no_access), isProblem = true)
-                            TextButton(activity::openAppSettings, Modifier.padding(horizontal = 16.dp).heightIn(min = 48.dp)) {
-                                Text(stringResource(R.string.permission_open_settings), color = clearColors.mark)
+                    when (val next = step) {
+                        ImportStep.Loading -> Unit
+                        ImportStep.NeedsAccess -> {
+                            item { Notice(stringResource(R.string.import_no_access), isProblem = isRefused) }
+                            item { MainButton(stringResource(R.string.permission_allow), askForAccess) }
+                            if (isRefused) {
+                                item {
+                                    TextButton(activity::openAppSettings, Modifier.padding(horizontal = 16.dp).heightIn(min = 48.dp)) {
+                                        Text(stringResource(R.string.permission_open_settings), color = clearColors.mark)
+                                    }
+                                }
                             }
                         }
-                    }
-                    target?.let { target ->
-                        item {
-                            MainButton(stringResource(R.string.import_start)) {
-                                if (target.account == null) {
-                                    pickingAccount = true
-                                } else {
-                                    viewModel.agree(now, target.account)
-                                    start()
+                        is ImportStep.Ready -> {
+                            val target = next.target
+                            item {
+                                AccountCard(
+                                    target.account, target.accounts, target.standsIn,
+                                    hiddenNote = if (target.isHidden) stringResource(R.string.import_hidden) else null,
+                                    onPick = { pickingAccount = true },
+                                )
+                            }
+                            item { Hint(stringResource(R.string.import_no_undo)) }
+                            item {
+                                MainButton(stringResource(R.string.import_start)) {
+                                    if (target.account == null) pickingAccount = true else viewModel.start(now, target.account)
                                 }
                             }
                         }
@@ -150,14 +156,15 @@ fun ImportScreen(onBack: () -> Unit, onMessage: (Int) -> Unit, onOpenFile: (Uri)
         }
     }
 
-    val choosing = target
-    if (pickingAccount && choosing != null && state is ImportState.Preview) {
+    val choosing = (step as? ImportStep.Ready)?.target
+    val file = state
+    if (pickingAccount && choosing != null && file is ImportState.Preview) {
         AccountPicker(
             stringResource(R.string.import_account), choosing.accounts,
             onDismiss = { pickingAccount = false },
             onChoose = {
                 pickingAccount = false
-                viewModel.pick(it)
+                viewModel.pick(file, it)
             },
         )
     }
@@ -172,6 +179,8 @@ private fun LazyListScope.result(finished: ImportState.Finished) = item {
             val left = finished.count.contacts - result.done - result.failed.size
             Notice(
                 pluralStringResource(R.plurals.import_done, result.done, result.done),
+                if (result.failed.isNotEmpty()) pluralStringResource(R.plurals.import_failed, result.failed.size, result.failed.size) else null,
+                if (result.withoutPhoto.isNotEmpty()) pluralStringResource(R.plurals.import_photos_lost, result.withoutPhoto.size, result.withoutPhoto.size) else null,
                 end?.let { stringResource(it) },
                 if (left > 0) pluralStringResource(R.plurals.import_left, left, left) else null,
                 broken,

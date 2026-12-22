@@ -220,6 +220,7 @@ class ImportTest {
 
     private class MemoryTarget : ExportTarget {
         val bytes = ByteArrayOutputStream()
+        override fun isNew() = true
         override fun open(): OutputStream = bytes
         override fun delete() = true
     }
@@ -230,9 +231,10 @@ class ImportTest {
     private suspend fun export(contacts: List<Contact>): String {
         val target = MemoryTarget()
         val exports = exports()
-        assertTrue(exports.save(contacts, target))
+        val request = ExportRequest(ExportScope.All)
+        assertTrue(exports.save(request, target) { contacts })
         val end = withTimeout(60_000) { exports.state.first { it.isOver } }
-        assertEquals(ExportState.Done(contacts.size, photosLost = 0), end)
+        assertEquals(ExportState.Done(request, contacts.size), end)
         return target.bytes.toString("UTF-8")
     }
 

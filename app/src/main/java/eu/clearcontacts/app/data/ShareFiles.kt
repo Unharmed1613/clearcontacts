@@ -43,4 +43,9 @@ class ShareFiles(private val folder: File, private val now: () -> Long = System:
 }
 
 /** The address under which another app can read [file], which [ShareFiles] made. */
-fun shareUri(context: Context, file: File): Uri = FileProvider.getUriForFile(context, "${context.packageName}.photos", file)
+fun shareUri(context: Context, file: File): Uri = FileProvider.getUriForFile(context, context.fileAuthority, file)
+
+/** Whether [uri] leads to our own files; an address can also name a user of the phone, as in 10@authority. */
+fun Context.isOwnFile(uri: Uri): Boolean = uri.authority.orEmpty().substringAfterLast('@') == fileAuthority
+
+private val Context.fileAuthority get() = "$packageName.photos"

@@ -10,7 +10,7 @@ import java.io.OutputStream
 import java.util.Base64
 import java.util.Locale
 
-internal fun writeCards(raws: List<RawContact>, out: OutputStream, withMeta: Boolean, linkGroup: (RawContact) -> String?) {
+internal fun writeCards(raws: List<RawContact>, out: OutputStream, withMeta: Boolean, linkGroup: (RawContact) -> String?): Int {
     // Not closed, because that would close the stream of the caller.
     val writer = VCardWriter(out.writer(Charsets.UTF_8), VCardVersion.V3_0).apply {
         isAddProdId = false
@@ -18,12 +18,15 @@ internal fun writeCards(raws: List<RawContact>, out: OutputStream, withMeta: Boo
         isVersionStrict = false
         isCaretEncodingEnabled = true
     }
+    var written = 0
     for (raw in raws) {
         val card = CardBuilder(raw.rows)
         if (withMeta) card.addMeta(raw, linkGroup(raw)) else if (!card.hasContent) continue
         writer.write(card.vcard)
+        written++
     }
     writer.flush()
+    return written
 }
 
 /** Turns rows into properties. All are raw ones, as ez-vcard's own classes do not keep everything. */

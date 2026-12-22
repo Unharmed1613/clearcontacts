@@ -1,6 +1,7 @@
 package eu.clearcontacts.app
 
 import android.content.ContentResolver
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -10,6 +11,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import eu.clearcontacts.app.data.isOwnFile
 import eu.clearcontacts.app.ui.ClearContactsNavHost
 import eu.clearcontacts.app.ui.theme.ClearContactsTheme
 
@@ -33,7 +35,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         // Otherwise it is the same intent as before, after turning the phone for example.
-        if (savedInstanceState == null) received = intent.vCard()
+        if (savedInstanceState == null) received = vCardOf(intent)
         setContent {
             ClearContactsTheme {
                 ClearContactsNavHost(received, onReceived = { received = null })
@@ -44,12 +46,16 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        intent.vCard()?.let { received = it }
+        vCardOf(intent)?.let { received = it }
     }
 }
 
-/** The file that another app wants to have opened. Only what that app grants access to by itself, never a path. */
-private fun Intent.vCard(): Uri? = data?.takeIf {
-    // Coming back from the list of recent apps repeats the intent, but not the access.
-    action == Intent.ACTION_VIEW && it.scheme == ContentResolver.SCHEME_CONTENT && flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0
+/**
+ * The file that another app wants to have opened with [intent]. Never a path or an address of our own files: those we
+ * can read ourselves, so nobody would have checked whether the other app may.
+ */
+private fun Context.vCardOf(intent: Intent): Uri? = intent.data?.takeIf {
+    intent.action == Intent.ACTION_VIEW && it.scheme == ContentResolver.SCHEME_CONTENT && !isOwnFile(it) &&
+        // Coming back from the list of recent apps repeats the intent, but not the access.
+        intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0
 }

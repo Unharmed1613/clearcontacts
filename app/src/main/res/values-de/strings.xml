@@ -152,6 +152,7 @@
     <string name="import_choose">Datei auswählen</string>
     <string name="import_reading">Datei wird gelesen</string>
     <string name="import_unreadable">Diese Datei lässt sich nicht öffnen.</string>
+    <string name="import_no_space">Auf dem Handy ist nicht genug Speicher frei, um diese Datei zu öffnen.</string>
     <string name="import_empty">In dieser Datei sind keine Kontakte, die sich importieren lassen.</string>
     <plurals name="import_found">
         <item quantity="one">%1$d Kontakt in dieser Datei</item>
@@ -165,7 +166,7 @@
     <string name="import_hidden">Dieses Konto ist ausgeblendet, die Kontakte erscheinen also nicht in der Liste.</string>
     <string name="import_no_undo">Ein Import lässt sich nicht in einem Schritt rückgängig machen.</string>
     <string name="import_start">Jetzt importieren</string>
-    <string name="import_no_access">Ohne Zugriff auf deine Kontakte lässt sich nichts importieren.</string>
+    <string name="import_no_access">Zum Importieren braucht clearcontacts Zugriff auf deine Kontakte. Danach siehst du, wohin sie kommen, bevor etwas importiert wird.</string>
     <string name="import_copying">Sicherung wird erstellt</string>
     <string name="import_writing">Kontakte werden importiert</string>
     <string name="import_goes_on">Du kannst diesen Bildschirm verlassen. Der Import läuft weiter, Android kann ihn aber anhalten, während du andere Apps benutzt.</string>
@@ -178,9 +179,17 @@
         <item quantity="one">%1$d Kontakt importiert</item>
         <item quantity="other">%1$d Kontakte importiert</item>
     </plurals>
+    <plurals name="import_failed">
+        <item quantity="one">%1$d Kontakt hat nicht geklappt. Du findest ihn weiter unten.</item>
+        <item quantity="other">%1$d Kontakte haben nicht geklappt. Du findest sie weiter unten.</item>
+    </plurals>
+    <plurals name="import_photos_lost">
+        <item quantity="one">%1$d Kontakt wurde ohne sein Foto importiert.</item>
+        <item quantity="other">%1$d Kontakte wurden ohne ihr Foto importiert.</item>
+    </plurals>
     <plurals name="import_left">
-        <item quantity="one">%1$d Kontakt wurde nicht mehr importiert.</item>
-        <item quantity="other">%1$d Kontakte wurden nicht mehr importiert.</item>
+        <item quantity="one">%1$d weiterer Kontakt wurde nicht importiert.</item>
+        <item quantity="other">%1$d weitere Kontakte wurden nicht importiert.</item>
     </plurals>
     <string name="progress">%1$d von %2$d</string>
     <string name="stop">Anhalten</string>
@@ -215,5 +224,20 @@
     <string name="export_failed">Die Datei konnte nicht geschrieben werden.</string>
     <string name="export_stopped">Der Export wurde angehalten.</string>
     <string name="export_leftover">Eine unvollständige Datei ist übrig geblieben. Bitte lösche sie selbst.</string>
+    <string name="export_overwritten">Die Datei, die vorher dort lag, wurde schon teilweise überschrieben und ist nicht mehr brauchbar.</string>
+    <string name="export_perhaps_empty">Am gewählten Ort liegt jetzt vielleicht eine leere Datei.</string>
+    <string name="export_other_running">Es läuft noch ein anderer Export. Es wurde nichts gespeichert.</string>
+    <string name="export_gone">Der Kontakt ist nicht mehr vorhanden, deshalb wurde nichts gespeichert.</string>
+    <string name="export_unreadable">Die Kontakte lassen sich gerade nicht lesen, deshalb wurde nichts gespeichert.</string>
+    <string name="export_no_access">Der Zugriff auf deine Kontakte fehlt, deshalb wurde nichts gespeichert.</string>
+    <string name="export_empty">Es ließ sich kein Kontakt schreiben, deshalb gibt es keine Datei.</string>
+    <string name="export_scope_all">Export aller sichtbaren Kontakte</string>
+    <string name="export_scope_one">Export eines einzelnen Kontakts</string>
+    <string name="export_scope_name">Export von „%1$s“</string>
+    <plurals name="export_left_out">
+        <item quantity="one">%1$d Kontakt wurde ausgelassen. Du findest ihn weiter unten.</item>
+        <item quantity="other">%1$d Kontakte wurden ausgelassen. Du findest sie weiter unten.</item>
+    </plurals>
+    <string name="export_left_out_names">Ausgelassen, weil gelöscht oder ohne Angaben, die eine vCard aufnehmen kann (%1$d)</string>
     <string name="export_over">Der Export ist beendet. Das Ergebnis findest du im Menü unter „Exportieren“.</string>
 </resources>

@@ -3,6 +3,7 @@ package eu.clearcontacts.app.data
 import eu.clearcontacts.app.core.Card
 import eu.clearcontacts.app.core.VCards
 import java.io.File
+import java.io.IOException
 import java.io.InputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
@@ -17,9 +18,15 @@ import kotlinx.coroutines.withContext
 /** What an [ImportFile] holds: [contacts] that can be imported, and [broken] cards that cannot. */
 data class ImportCount(val contacts: Int, val broken: Int)
 
+/** Copying ends while this much is still free, as Android and other apps need room too. */
+private const val RESERVE_BYTES = 200L * 1024 * 1024
+
+/** The file to import does not fit on the phone. */
+class NoSpaceException : IOException("Not enough free space")
+
 /** Our own copy of a vCard file that is to be imported, so that it cannot change between the preview and the import. */
-class ImportFile(private val file: File) {
-    /** Copies all of [input] into it. */
+class ImportFile(private val file: File, private val freeSpace: (File) -> Long = File::getUsableSpace) {
+    /** Copies all of [input] into it; throws a [NoSpaceException] if the phone would get too full. */
     suspend fun fill(input: InputStream) = withContext(Dispatchers.IO) {
         file.parentFile?.mkdirs()
         file.outputStream().use { out ->
@@ -28,6 +35,7 @@ class ImportFile(private val file: File) {
                 ensureActive()
                 val size = input.read(buffer)
                 if (size < 0) break
+                if (freeSpace(file) < RESERVE_BYTES + size) throw NoSpaceException()
                 out.write(buffer, 0, size)
             }
         }

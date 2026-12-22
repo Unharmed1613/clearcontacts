@@ -15,6 +15,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.transformWhile
 import kotlinx.coroutines.launch
@@ -120,7 +121,9 @@ class BulkActions(
         val failed = mutableListOf<Failure>()
         val withoutPhoto = mutableListOf<String>()
         var end: BulkEnd = BulkEnd.Complete
+        /** How many failed one after the other for the reason of [last], apart from those that only concern themselves. */
         var inARow = 0
+        var last: WriteResult? = null
 
         /** Whether to go on. */
         suspend fun add(card: Card): Boolean {
@@ -133,13 +136,17 @@ class BulkActions(
             if (result is WriteResult.Done) {
                 done++
                 inARow = 0
+                last = null
                 if (hasLostPhoto) withoutPhoto += title
             } else {
                 if (concernsAll(result, target)) {
                     end = BulkEnd.Refused(result)
                     return false
                 }
-                inARow = if (inARow > 0 && result.isLike(failed.last().reason)) inARow + 1 else 1
+                if (!result.concernsOne()) {
+                    inARow = if (last?.isLike(result) == true) inARow + 1 else 1
+                    last = result
+                }
                 failed += Failure(title, result)
                 (result as? WriteResult.Failed)?.let { onProblem("Creating a contact failed", it.cause) }
                 if (inARow == SAME_IN_A_ROW) end = BulkEnd.Refused(result)
@@ -148,14 +155,12 @@ class BulkActions(
             return end == BulkEnd.Complete
         }
 
-        try {
-            cards.transformWhile<Card, Unit> { add(it) }.collect {}
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            onProblem("Reading the file to import failed", e)
+        // Only what comes from the file: a problem with writing is none of reading.
+        cards.catch {
+            if (it !is Exception) throw it
+            onProblem("Reading the file to import failed", it)
             end = BulkEnd.Unreadable
-        }
+        }.transformWhile<Card, Unit> { add(it) }.collect {}
         return BulkResult(done, failed, withoutPhoto, end)
     }
 
@@ -163,9 +168,17 @@ class BulkActions(
     private suspend fun createOne(card: Card, target: AccountRef): Pair<WriteResult, Boolean> {
         val withoutPhoto = card.rows.filter { it.mimeType != MimeTypes.PHOTO }
         val hasPhoto = withoutPhoto.size < card.rows.size
-        val result = create(target, card.rows)
+        val result = tryToCreate(target, card.rows)
         if (!hasPhoto || withoutPhoto.isEmpty() || !result.canBeDueToPhoto()) return result to (card.photoDropped && !hasPhoto)
-        return create(target, withoutPhoto) to true
+        return tryToCreate(target, withoutPhoto) to true
+    }
+
+    private suspend fun tryToCreate(target: AccountRef, rows: List<DataRow>): WriteResult = try {
+        create(target, rows)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        WriteResult.Failed(e)
     }
 
     /** Only for what surely left nothing behind, so that a second attempt cannot create the Contact twice. */
@@ -175,10 +188,23 @@ class BulkActions(
     private suspend fun concernsAll(result: WriteResult, target: AccountRef): Boolean = when (result) {
         WriteResult.DeviceLocked -> true
         // Android gives the same answer for a single Contact that it does not like.
-        WriteResult.Rejected -> !takesNew(target)
+        WriteResult.Rejected -> !stillTakesNew(target)
         is WriteResult.Failed -> result.cause is SecurityException
         else -> false
     }
+
+    /** True as well if that cannot be found out: then only the Contacts that fail are left out. */
+    private suspend fun stillTakesNew(target: AccountRef): Boolean = try {
+        takesNew(target)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        onProblem("Reading the accounts failed", e)
+        true
+    }
+
+    /** Whether the others can succeed all the same; see also [concernsAll], which comes first. */
+    private fun WriteResult.concernsOne() = this == WriteResult.Rejected || this is WriteResult.Failed && cause is TransactionTooLargeException
 
     private fun WriteResult.isLike(other: WriteResult) =
         if (this is WriteResult.Failed && other is WriteResult.Failed) cause.javaClass == other.cause.javaClass else this == other

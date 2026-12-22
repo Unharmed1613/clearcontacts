@@ -1,5 +1,6 @@
 package eu.clearcontacts.app.data
 
+import android.os.TransactionTooLargeException
 import eu.clearcontacts.app.core.AccountRef
 import eu.clearcontacts.app.core.Card
 import eu.clearcontacts.app.core.CardMeta
@@ -26,6 +27,7 @@ class BulkActionsTest {
     private val log = mutableListOf<String>()
     private val written = mutableListOf<Pair<AccountRef, List<DataRow>>>()
     private var takesNew = true
+    private var accountsProblem: Exception? = null
 
     private fun name(name: String) = DataRow(0, MimeTypes.NAME, mapOf(1 to name))
     private fun photo(size: Int = 3) = DataRow(0, MimeTypes.PHOTO, emptyMap(), blob = ByteArray(size))
@@ -41,7 +43,7 @@ class BulkActionsTest {
             log += "write ${rows.first().values[1]}"
             create(rows).also { if (it is WriteResult.Done) written += account to rows }
         },
-        takesNew = { takesNew },
+        takesNew = { accountsProblem?.let { throw it } ?: takesNew },
         onProblem = { _, _ -> },
     )
 
@@ -198,5 +200,37 @@ class BulkActionsTest {
         assertEquals(1, first.await().getOrThrow().done)
         assertEquals(1, bulk.import(cards(1), target) {}.getOrThrow().done)
         assertEquals(2, written.size)
+    }
+
+    @Test
+    fun `contacts that fail for a reason of their own do not end it`() = runTest {
+        listOf(WriteResult.Rejected, WriteResult.Failed(TransactionTooLargeException())).forEach { reason ->
+            val result = bulk { if (it.first().values[1] == "60") WriteResult.Done(1) else reason }.import(cards(60), target) {}.getOrThrow()
+
+            assertEquals(1, result.done)
+            assertEquals(59, result.failed.size)
+            assertEquals(BulkEnd.Complete, result.end)
+        }
+    }
+
+    @Test
+    fun `contacts that fail for a reason of their own do not hide one that concerns all`() = runTest {
+        val broken = WriteResult.Failed(IllegalStateException())
+
+        val result = bulk { if (it.first().values.getValue(1).toInt() % 10 == 0) WriteResult.Rejected else broken }.import(cards(1_000), target) {}.getOrThrow()
+
+        assertEquals(BulkEnd.Refused(broken), result.end)
+        assertEquals(22, result.failed.size)
+    }
+
+    @Test
+    fun `a problem that does not come from the file is not blamed on it`() = runTest {
+        accountsProblem = SecurityException("accounts")
+        val rejected = bulk { if (it.first().values[1] == "2") WriteResult.Rejected else WriteResult.Done(1) }.import(cards(3), target) {}
+        assertEquals(BulkResult(2, listOf(Failure("2", WriteResult.Rejected))), rejected.getOrThrow())
+
+        val problem = IllegalStateException("writer")
+        val thrown = bulk { if (it.first().values[1] == "2") throw problem else WriteResult.Done(1) }.import(cards(3), target) {}
+        assertEquals(BulkResult(2, listOf(Failure("2", WriteResult.Failed(problem)))), thrown.getOrThrow())
     }
 }

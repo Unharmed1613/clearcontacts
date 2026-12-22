@@ -17,6 +17,7 @@ import android.provider.ContactsContract.Contacts
 import android.provider.ContactsContract.Data
 import android.provider.ContactsContract.DisplayPhoto
 import android.provider.ContactsContract.RawContacts
+import android.provider.ContactsContract.RawContactsEntity
 import eu.clearcontacts.app.core.AccountRef
 import eu.clearcontacts.app.core.DataRow
 import eu.clearcontacts.app.core.MimeTypes
@@ -234,8 +235,9 @@ class ContactWriter(private val resolver: ContentResolver, private val accounts:
         refer: ContentProviderOperation.Builder.() -> Unit = {},
     ): ContentProviderOperation {
         val whole = if (longerSide(photo) > thumbnailSize()) " AND ${Photo.PHOTO_FILE_ID} IS NOT NULL" else ""
-        return ContentProviderOperation.newAssertQuery(Data.CONTENT_URI)
-            .withSelection("${Data._ID}=? AND ${Data.DATA15} IS NOT NULL$whole", rowId)
+        // Not Data: it leaves out the rows of a new Raw contact until Android has given that a Contact, after the transaction.
+        return ContentProviderOperation.newAssertQuery(RawContactsEntity.CONTENT_URI)
+            .withSelection("${RawContactsEntity.DATA_ID}=? AND ${Data.DATA15} IS NOT NULL$whole", rowId)
             .apply(refer)
             .withExpectedCount(1)
             .build()

@@ -62,13 +62,14 @@ fun Notice(title: String, vararg details: String?, isProblem: Boolean = false) {
 
 /**
  * What is being done right now, called [step], and how far it is; [done] is null as long as that is not known. TalkBack
- * reads each new step by itself, but not every single Contact.
+ * reads each new step by itself, but not every single Contact. [detail] tells what it is about.
  */
 @Composable
-fun Progress(step: String, done: Int?, total: Int) {
+fun Progress(step: String, done: Int?, total: Int, detail: String? = null) {
     val c = clearColors
     FormCard {
         Text(step, style = MaterialTheme.typography.titleMedium, color = c.heading, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        if (detail != null) Text(detail, style = MaterialTheme.typography.bodyLarge, color = c.body)
         if (done == null) {
             LinearProgressIndicator(Modifier.fillMaxWidth().semantics { contentDescription = step }, color = c.mark, trackColor = c.soft)
         } else {

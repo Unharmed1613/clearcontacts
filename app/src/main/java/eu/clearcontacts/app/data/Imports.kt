@@ -24,8 +24,8 @@ sealed interface ImportState {
     /** A file is being copied and counted. */
     class Opening(internal val job: Job) : ImportState
 
-    /** Nothing in the file can be imported. [broken] is null if it could not be read at all. */
-    class Unusable(val broken: Int?) : ImportState
+    /** Nothing in the file can be imported. [broken] is null if it could not be read at all, [isTooLarge] if the phone has no room for it. */
+    class Unusable(val broken: Int?, val isTooLarge: Boolean = false) : ImportState
 
     /** Waits for the user to agree. */
     class Preview(internal val file: ImportFile, val count: ImportCount) : ImportState
@@ -45,6 +45,7 @@ class Imports(
     private val scope: CoroutineScope,
     private val folder: File,
     private val bulk: BulkActions,
+    private val freeSpace: (File) -> Long = File::getUsableSpace,
     private val onProblem: (String, Exception) -> Unit = ::logProblem,
 ) {
     private val mutableState = MutableStateFlow<ImportState>(ImportState.Idle)
@@ -65,7 +66,7 @@ class Imports(
         lateinit var opening: ImportState.Opening
         opening = ImportState.Opening(
             scope.launch(Dispatchers.IO, CoroutineStart.LAZY) {
-                val file = ImportFile(File(folder, "${UUID.randomUUID()}.vcf"))
+                val file = ImportFile(File(folder, "${UUID.randomUUID()}.vcf"), freeSpace)
                 var isKept = false
                 try {
                     val next = read(source, file)
@@ -95,6 +96,8 @@ class Imports(
         if (count.contacts > 0) ImportState.Preview(file, count) else ImportState.Unusable(count.broken)
     } catch (e: CancellationException) {
         throw e
+    } catch (_: NoSpaceException) {
+        ImportState.Unusable(broken = null, isTooLarge = true)
     } catch (e: Exception) {
         // The file comes from another app, which can fail in any way.
         onProblem("Reading a file to import failed", e)

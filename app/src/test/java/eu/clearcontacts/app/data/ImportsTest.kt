@@ -35,6 +35,7 @@ class ImportsTest {
     private val target = AccountRef(null, null)
     private val written = mutableListOf<List<DataRow>>()
     private var beforeCopy: suspend () -> Unit = {}
+    private var freeSpace = Long.MAX_VALUE
     private var beforeWrite: suspend () -> Unit = {}
 
     private val imports by lazy {
@@ -54,6 +55,7 @@ class ImportsTest {
                 takesNew = { true },
                 onProblem = { _, _ -> },
             ),
+            freeSpace = { freeSpace },
             onProblem = { _, _ -> },
         )
     }
@@ -211,6 +213,25 @@ class ImportsTest {
 
         imports
 
+        assertEquals(emptyList<String>(), files())
+    }
+
+    @Test
+    fun `a file that would fill the phone is not copied to the end`() = runBlocking {
+        freeSpace = 0
+        var isReadOn = false
+        val endless = object : InputStream() {
+            override fun read(): Int = 'x'.code
+            override fun read(bytes: ByteArray, start: Int, length: Int): Int = length.also {
+                if (isReadOn) throw AssertionError("still reading")
+                isReadOn = true
+            }
+        }
+
+        imports.open { endless }
+
+        val state = await<ImportState.Unusable>()
+        assertTrue(state.isTooLarge)
         assertEquals(emptyList<String>(), files())
     }
 }

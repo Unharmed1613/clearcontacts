@@ -9,7 +9,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
 import eu.clearcontacts.app.ClearContactsApp
+import eu.clearcontacts.app.DefaultAccountRule
 import eu.clearcontacts.app.MainActivity
+import eu.clearcontacts.app.OtherAppFiles
 import eu.clearcontacts.app.R
 import eu.clearcontacts.app.TestContacts
 import eu.clearcontacts.app.data.ImportCount
@@ -22,6 +24,7 @@ import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -33,6 +36,9 @@ class OpenFileTest {
     @get:Rule
     val permissions: GrantPermissionRule =
         GrantPermissionRule.grant(Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS)
+
+    @get:Rule
+    val defaultAccount = DefaultAccountRule()
 
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val app = instrumentation.targetContext.applicationContext as ClearContactsApp
@@ -50,9 +56,9 @@ class OpenFileTest {
         assertEquals("nothing was imported", 0, TestContacts.count())
     }
 
-    private fun file(name: String, content: String): Uri {
+    private fun ownFile(content: String): File {
         folder.mkdirs()
-        return shareUri(app, File(folder, "zz-test-$name.vcf").apply { writeText(content) })
+        return File(folder, "zz-test-own.vcf").apply { writeText(content) }
     }
 
     private fun cards(count: Int) = (1..count).joinToString("") { "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:ZZ Test Datei $it\r\nEND:VCARD\r\n" }
@@ -84,11 +90,11 @@ class OpenFileTest {
 
     @Test
     fun aFileIsShownAndASecondOneTakesItsPlaceInTheRunningApp() {
-        val activity = start(file("one", cards(1)))
+        val activity = start(OtherAppFiles.file(cards(1)))
         find(found(1))
         find(app.getString(R.string.import_no_undo))
 
-        instrumentation.runOnMainSync { activity.startActivity(view(file("three", cards(3) + "BEGIN:VCARD\r\n"))) }
+        instrumentation.runOnMainSync { activity.startActivity(view(OtherAppFiles.file(cards(3) + "BEGIN:VCARD\r\n"))) }
 
         assertEquals(ImportCount(3, 1), await<ImportState.Preview> { it.count.contacts == 3 }.count)
         find(found(3))
@@ -96,7 +102,7 @@ class OpenFileTest {
 
     @Test
     fun turningThePhoneKeepsThePreview() {
-        val activity = start(file("two", cards(2)))
+        val activity = start(OtherAppFiles.file(cards(2)))
         val before = await<ImportState.Preview>()
         find(found(2))
 
@@ -111,11 +117,11 @@ class OpenFileTest {
     @Test
     fun whatCannotBeReadIsSaidAndDoesNotCrash() {
         listOf(
-            file("empty", "") to R.string.import_empty,
-            file("text", "no vCard") to R.string.import_empty,
+            OtherAppFiles.file("") to R.string.import_empty,
+            OtherAppFiles.file("no vCard") to R.string.import_empty,
             // Nobody has granted access, there is no such app, and it is none of ours.
             Uri.parse("content://eu.clearcontacts.missing/1") to R.string.import_unreadable,
-            shareUri(app, File(folder, "zz-test-missing.vcf")) to R.string.import_unreadable,
+            OtherAppFiles.file(null) to R.string.import_unreadable,
         ).forEach { (uri, text) ->
             val activity = start(uri)
             await<ImportState.Unusable>()
@@ -126,10 +132,29 @@ class OpenFileTest {
     }
 
     @Test
-    fun onlyContentAddressesAreOpened() {
-        start(Uri.fromFile(File(folder, "zz-test-file.vcf").apply { folder.mkdirs() }.apply { writeText(cards(1)) }))
+    fun neitherPathsNorOurOwnFilesAreOpened() {
+        val file = ownFile(cards(1))
+        val own = shareUri(app, file)
+        listOf(Uri.fromFile(file), own, Uri.parse("content://0@${own.authority}${own.path}")).forEach { uri ->
+            val activity = start(uri)
+            Thread.sleep(1_000)
+            assertEquals("$uri", ImportState.Idle, app.imports.state.value)
+            instrumentation.runOnMainSync { activity.finish() }
+        }
+    }
 
-        Thread.sleep(1_000)
-        assertEquals(ImportState.Idle, app.imports.state.value)
+    @Test
+    fun theCloudIsShownAsTargetWhileAndroidPrefersIt() {
+        defaultAccount.setCloud()
+        val cloud = runBlocking { app.accounts.defaultForNew() }
+        // Neither the account nor its name in any message: they belong to a person.
+        assertTrue("no cloud account", cloud != null && cloud.name != null)
+
+        start(OtherAppFiles.file(cards(1)))
+
+        find(app.getString(R.string.import_start))
+        val shown = nodes(instrumentation.uiAutomation.rootInActiveWindow).mapNotNull { it.text?.toString() }.toList()
+        assertTrue("the default account is not shown", shown.contains(app.getString(R.string.account, cloud!!.name)))
+        // tearDown checks that nothing was written.
     }
 }

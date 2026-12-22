@@ -153,6 +153,7 @@
     <string name="import_choose">Choose file</string>
     <string name="import_reading">Reading the file</string>
     <string name="import_unreadable">This file cannot be opened.</string>
+    <string name="import_no_space">There is not enough free space on the phone to open this file.</string>
     <string name="import_empty">There are no contacts in this file that can be imported.</string>
     <plurals name="import_found">
         <item quantity="one">%1$d contact in this file</item>
@@ -166,7 +167,7 @@
     <string name="import_hidden">This account is hidden, so the contacts will not appear in the list.</string>
     <string name="import_no_undo">An import cannot be undone in one go.</string>
     <string name="import_start">Import now</string>
-    <string name="import_no_access">Without access to your contacts nothing can be imported.</string>
+    <string name="import_no_access">To import them, clearcontacts needs access to your contacts. Then you will see where they go before anything is imported.</string>
     <string name="import_copying">Making a safety copy</string>
     <string name="import_writing">Importing contacts</string>
     <string name="import_goes_on">You can leave this screen. The import goes on, but Android may pause it while you use other apps.</string>
@@ -179,9 +180,17 @@
         <item quantity="one">%1$d contact imported</item>
         <item quantity="other">%1$d contacts imported</item>
     </plurals>
+    <plurals name="import_failed">
+        <item quantity="one">%1$d contact failed. You find it below.</item>
+        <item quantity="other">%1$d contacts failed. You find them below.</item>
+    </plurals>
+    <plurals name="import_photos_lost">
+        <item quantity="one">%1$d contact was imported without its photo.</item>
+        <item quantity="other">%1$d contacts were imported without their photos.</item>
+    </plurals>
     <plurals name="import_left">
-        <item quantity="one">%1$d contact was not tried any more.</item>
-        <item quantity="other">%1$d contacts were not tried any more.</item>
+        <item quantity="one">%1$d more contact was not imported.</item>
+        <item quantity="other">%1$d more contacts were not imported.</item>
     </plurals>
     <string name="progress">%1$d of %2$d</string>
     <string name="stop">Stop</string>
@@ -216,5 +225,20 @@
     <string name="export_failed">The file could not be written.</string>
     <string name="export_stopped">The export was stopped.</string>
     <string name="export_leftover">An incomplete file is left over. Please delete it yourself.</string>
+    <string name="export_overwritten">The file that was there before has already been overwritten in part and is no longer usable.</string>
+    <string name="export_perhaps_empty">There may be an empty file at the place you chose.</string>
+    <string name="export_other_running">Another export is still running. Nothing was saved.</string>
+    <string name="export_gone">The contact no longer exists, so nothing was saved.</string>
+    <string name="export_unreadable">The contacts cannot be read right now, so nothing was saved.</string>
+    <string name="export_no_access">Access to your contacts is missing, so nothing was saved.</string>
+    <string name="export_empty">No contact could be written, so there is no file.</string>
+    <string name="export_scope_all">Export of all visible contacts</string>
+    <string name="export_scope_one">Export of a single contact</string>
+    <string name="export_scope_name">Export of “%1$s”</string>
+    <plurals name="export_left_out">
+        <item quantity="one">%1$d contact was left out. You find it below.</item>
+        <item quantity="other">%1$d contacts were left out. You find them below.</item>
+    </plurals>
+    <string name="export_left_out_names">Left out, because deleted or without anything a vCard can hold (%1$d)</string>
     <string name="export_over">The export has ended. You find the result under Export in the menu.</string>
 </resources>

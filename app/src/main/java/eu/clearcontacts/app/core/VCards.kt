@@ -47,9 +47,9 @@ object VCards {
      * several calls can fill one file. Of a photo its blob is written, so it has to be the whole one.
      *
      * [withMeta] is for Safety copies only: it adds lines with the Account, the Favorite, the id and the
-     * [linkGroup]. Without it, a Raw contact that has nothing to write is left out.
+     * [linkGroup]. Without it, a Raw contact that has nothing to write is left out. Returns how many were written.
      */
-    fun write(raws: List<RawContact>, out: OutputStream, withMeta: Boolean, linkGroup: (RawContact) -> String? = { null }) =
+    fun write(raws: List<RawContact>, out: OutputStream, withMeta: Boolean, linkGroup: (RawContact) -> String? = { null }): Int =
         writeCards(raws, out, withMeta, linkGroup)
 }
 

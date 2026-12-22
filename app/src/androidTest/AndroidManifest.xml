@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+        <!-- Stands for another app that has a file to open. It only gives back what is in the address. -->
+        <provider
+            android:name="eu.clearcontacts.app.OtherAppFiles"
+            android:authorities="eu.clearcontacts.test.files"
+            android:exported="true" />
+    </application>
+</manifest>

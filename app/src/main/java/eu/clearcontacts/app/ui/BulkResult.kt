@@ -51,11 +51,12 @@ fun endText(end: BulkEnd): Int? = when (end) {
 
 /** The Contacts that [result] names, one row each, so that a list of thousands stays usable. */
 fun LazyListScope.namedContacts(result: BulkResult) {
-    group(R.string.result_failed, result.failed.map { it.title to failureText(it.reason) })
-    group(R.string.result_without_photo, result.withoutPhoto.map { it to null })
+    namedContacts(R.string.result_failed, result.failed.map { it.title to failureText(it.reason) })
+    namedContacts(R.string.result_without_photo, result.withoutPhoto.map { it to null })
 }
 
-private fun LazyListScope.group(@StringRes title: Int, contacts: List<Pair<String, Int?>>) {
+/** [contacts] with why each is named, under the heading [title], which gets their number. */
+fun LazyListScope.namedContacts(@StringRes title: Int, contacts: List<Pair<String, Int?>>) {
     if (contacts.isEmpty()) return
     item(key = title, contentType = "header") {
         Text(

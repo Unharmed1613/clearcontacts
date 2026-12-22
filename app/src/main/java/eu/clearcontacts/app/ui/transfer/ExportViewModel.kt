@@ -6,6 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import eu.clearcontacts.app.ClearContactsApp
 import eu.clearcontacts.app.core.Contact
+import eu.clearcontacts.app.core.NameOrder
 import eu.clearcontacts.app.core.fileName
 import eu.clearcontacts.app.core.title
 import eu.clearcontacts.app.core.withoutAccounts
@@ -13,18 +14,26 @@ import eu.clearcontacts.app.core.withoutRawContacts
 import eu.clearcontacts.app.data.ContactRead
 import eu.clearcontacts.app.data.ContactsState
 import eu.clearcontacts.app.data.DocumentTarget
+import eu.clearcontacts.app.data.ExportProblem
+import eu.clearcontacts.app.data.ExportProblemException
+import eu.clearcontacts.app.data.ExportRequest
+import eu.clearcontacts.app.data.ExportScope
 import eu.clearcontacts.app.data.ExportState
+import eu.clearcontacts.app.data.fileToOffer
+import java.io.File
 import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+
+/** Nobody waits any longer for a file that does not even begin. */
+private const val READ_TIMEOUT_MS = 60_000L
 
 /** What can be exported. */
 sealed interface ExportContent {
@@ -47,6 +56,9 @@ fun visibleContent(contacts: List<Contact>, hidden: Set<String>, today: LocalDat
 /** Exports the Contact with [contactId] and [lookupKey] as its own screen shows it, or all visible ones if that is null. */
 class ExportViewModel(application: Application, private val contactId: Long?, private val lookupKey: String) : AndroidViewModel(application) {
     private val app = application as ClearContactsApp
+
+    /** What was started last on this screen. */
+    private var own: ExportRequest? = null
 
     /** What the user has seen last. */
     private var seen: ExportState = ExportState.Idle
@@ -79,22 +91,44 @@ class ExportViewModel(application: Application, private val contactId: Long?, pr
         return listOf(read.contact).withoutRawContacts(app.pendingDelete.hidden.value).firstOrNull()?.let(ContactRead::Found) ?: ContactRead.Gone
     }
 
-    /** Writes into the document [uri], which Android has already created. */
-    fun save(uri: Uri) {
-        viewModelScope.launch {
-            val target = DocumentTarget(app.contentResolver, uri)
-            // Android may have ended the app while the user chose the place.
-            val ready = content.filterIsInstance<ExportContent.Ready>().first()
-            if (!app.exports.save(ready.contacts, target)) launch(Dispatchers.IO) { target.delete() }
-        }
+    /** Writes into the document [uri] from Android's dialog, which was opened at the time [askedAt]. False if another export is running. */
+    fun save(uri: Uri, askedAt: Long): Boolean {
+        return start { app.exports.save(it, DocumentTarget(app.contentResolver, uri, askedAt)) { contactsToSave() } }
     }
 
-    fun share() {
-        val ready = content.value as? ExportContent.Ready ?: return
-        app.exports.share(ready.contacts, ready.fileName)
+    /** Android may have ended the app while the user chose the place, so they may have to be read first. */
+    private suspend fun contactsToSave(): List<Contact> {
+        val what = withTimeoutOrNull(READ_TIMEOUT_MS) { content.first { it != ExportContent.Loading } }
+        if (what is ExportContent.Ready && what.contacts.isNotEmpty()) return what.contacts
+        throw ExportProblemException(
+            when (what) {
+                is ExportContent.Ready -> if (contactId == null) ExportProblem.NOTHING_WRITTEN else ExportProblem.CONTACT_GONE
+                ExportContent.NoPermission -> ExportProblem.NO_ACCESS
+                else -> ExportProblem.UNREADABLE
+            },
+        )
     }
+
+    /** False if another export is running. */
+    fun share(): Boolean {
+        val ready = content.value as? ExportContent.Ready ?: return true
+        return start { app.exports.share(it, ready.fileName, ready.contacts) }
+    }
+
+    private fun start(export: (ExportRequest) -> Boolean): Boolean {
+        // Not known yet if Android has ended the app meanwhile.
+        val title = (content.value as? ExportContent.Ready)?.contacts?.singleOrNull()?.title(NameOrder.FIRST_LAST)
+        val request = ExportRequest(if (contactId == null) ExportScope.All else ExportScope.One(title.orEmpty()))
+        return export(request).also { isStarted -> if (isStarted) own = request }
+    }
+
+    /** The file of [state] that can be handed on right away; see [fileToOffer]. */
+    fun fileToOffer(state: ExportState): File? = state.fileToOffer(own)
 
     fun onShared() = app.exports.shared()
+
+    /** The user is done with a result that another screen has asked for. */
+    fun close() = app.exports.close()
 
     fun stop() = app.exports.stop()
 
