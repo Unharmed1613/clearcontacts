@@ -244,6 +244,8 @@
     <string name="failure_conflict">It has been changed in the meantime and was left as it is.</string>
     <string name="failure_account_gone">Its account is no longer on this phone.</string>
     <string name="result_without_link">Not linked again (%1$d)</string>
+    <string name="result_linked_too">Also linked with another contact by Android (%1$d)</string>
+    <string name="result_maybe_linked">Possibly still linked with a namesake (%1$d)</string>
     <string name="restore">Restore</string>
     <string name="restore_from">Restore from the copy of %1$s</string>
     <string name="restore_show">Show the current restore</string>
@@ -314,6 +316,14 @@
     <plurals name="restore_links_lost">
         <item quantity="one">%1$d contact could not be linked again.</item>
         <item quantity="other">%1$d contacts could not be linked again.</item>
+    </plurals>
+    <plurals name="restore_linked_too">
+        <item quantity="one">Android has also linked %2$s with another contact.</item>
+        <item quantity="other">Android has also linked %1$d contacts with other contacts.</item>
+    </plurals>
+    <plurals name="restore_maybe_linked">
+        <item quantity="one">%2$s may still be linked with a contact of the same name.</item>
+        <item quantity="other">%1$d contacts may still be linked with contacts of the same name.</item>
     </plurals>
     <plurals name="restore_left">
         <item quantity="one">%1$d more contact was not restored.</item>

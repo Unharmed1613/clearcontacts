@@ -27,9 +27,6 @@ class FakePhone : RestoreAccess {
     val copy = SafetyCopy(File("copy"), Instant.EPOCH, Reason.IMPORT, 1)
 
     var isLocked = false
-
-    /** Whether Android links a new contact by itself with those of the same name and number, as it does. */
-    var linksNamesakes = false
     var separateResult: WriteResult? = null
     val unreadablePhotos = mutableSetOf<Long>()
     private val originsFile = File.createTempFile("origins", null).also { it.deleteOnExit() }
@@ -106,7 +103,7 @@ class FakePhone : RestoreAccess {
         compareProblem?.let { throw it }
         val contacts = contacts()
         val photos = raws.values.fold(emptyMap<Long, PhotoHash?>()) { all, raw -> all + photoOf(raw).mapValues { if (withPhotos) it.value else null } }
-        return Comparison(cards, 0, restoreDiff(cards, contacts, matchCards(cards, raws.values.toList(), "49"), photos), accounts)
+        return Comparison(cards, 0, restoreDiff(cards, contacts, matchCards(cards, raws.values.toList(), "49"), photos), accounts, contacts.map { contact -> contact.raws.map { it.id }.toSet() })
     }
 
     override suspend fun load(rawId: Long) = raws[rawId]
@@ -114,13 +111,22 @@ class FakePhone : RestoreAccess {
     override suspend fun linkedWith(rawId: Long): Set<Long> = contactOf[rawId]?.let { own -> raws.keys.filter { contactOf[it] == own }.toSet() }.orEmpty()
     override fun photos(copy: SafetyCopy, indexes: Set<Int>) = photoFlow?.invoke(indexes) ?: photosInCopy.filterKeys { it in indexes }.toList().sortedBy { it.first }.asFlow()
 
+    /** Links the new Raw contact [id] with one of the same name and number, whatever its Account, as Android does by itself. */
+    private fun linkWithNamesake(id: Long) {
+        fun values(raw: RawContact, mimeType: String) = raw.rows.filter { it.mimeType == mimeType }.mapNotNull { it.values[1] }
+        val own = raws.getValue(id)
+        val namesake = raws.values.firstOrNull { other ->
+            other.id != id && values(other, MimeTypes.NAME).any { it in values(own, MimeTypes.NAME) } && values(other, MimeTypes.PHONE).any { it in values(own, MimeTypes.PHONE) }
+        } ?: return
+        contactOf[id] = contactOf.getValue(namesake.id)
+    }
+
     fun create(account: AccountRef, rows: List<DataRow>, starred: Boolean): WriteResult {
         log += "create"
         createResult(rows)?.let { return it }
         if (account == device && isLocked) return WriteResult.DeviceLocked
         val id = add(*rows.map(::stored).toTypedArray(), account = account, starred = starred)
-        fun identity(raw: RawContact) = raw.rows.filter { it.mimeType == MimeTypes.NAME || it.mimeType == MimeTypes.PHONE }.map { it.values[1] }.toSet()
-        if (linksNamesakes) raws.values.firstOrNull { it.id != id && identity(it) == identity(raws.getValue(id)) }?.let { contactOf[id] = contactOf.getValue(it.id) }
+        linkWithNamesake(id)
         return WriteResult.Done(id)
     }
 

@@ -22,8 +22,11 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
 
-/** A Safety copy next to what is on the phone. [broken] is the number of [cards] that are damaged. */
-class Comparison(val cards: List<SafetyCard>, val broken: Int, val diff: RestoreDiff, val accounts: List<AccountInfo>) {
+/**
+ * A Safety copy next to what is on the phone. [broken] is the number of [cards] that are damaged, [links] are the ids of the
+ * Raw contacts of each Contact on the phone.
+ */
+class Comparison(val cards: List<SafetyCard>, val broken: Int, val diff: RestoreDiff, val accounts: List<AccountInfo>, val links: List<Set<Long>>) {
     /** What can be restored, and missing contacts whose Account is gone: they are only shown, with that reason. */
     val offered: List<Difference>
 
@@ -129,7 +132,8 @@ class Restoring(
             photos
         }
         val broken = content.broken + content.cards.count { !it.isWhole }
-        return Comparison(content.cards, broken, restoreDiff(content.cards, contacts, matches, photos), accounts.all())
+        val links = contacts.map { contact -> contact.raws.map { it.id }.toSet() }
+        return Comparison(content.cards, broken, restoreDiff(content.cards, contacts, matches, photos), accounts.all(), links)
     }
 
     private suspend fun photosOf(contact: Contact): PhotoHashes {

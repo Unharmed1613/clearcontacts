@@ -73,12 +73,23 @@ class ListFixture {
     private val app = context.applicationContext as ClearContactsApp
     private val settings = Settings(context)
     private val device = AccountRef(null, null)
+    private val kept = File(context.filesDir, "zz-test-ids")
 
     @Test
     fun prepare() = runBlocking {
         val fixture = InstrumentationRegistry.getArguments().getString("fixture")
         assumeTrue(fixture != null)
+        // Those of the last time, which was another run.
+        TestContacts.deleteKept(kept)
         TestContacts.deleteAll()
+        try {
+            prepare(checkNotNull(fixture))
+        } finally {
+            if (fixture != "remove") TestContacts.keep(kept)
+        }
+    }
+
+    private suspend fun prepare(fixture: String) {
         when (fixture) {
             // 30 Device contacts, every other Account hidden.
             "show" -> {
@@ -201,6 +212,7 @@ class ListFixture {
                 Failure("ZZ Test Gesperrt", WriteResult.DeviceLocked),
             ),
             withoutPhoto = listOf("ZZ Test Foto"), end = BulkEnd.Stopped, withoutLink = listOf("ZZ Test Link A"),
+            linkedToo = listOf("ZZ Test Hans"), maybeLinked = listOf("ZZ Test Emma", "ZZ Test Emil"),
         )
         val state = RestoreState.Finished(SafetyCopy(File("none"), Instant.now(), Reason.MERGE, 1), total = 20, Result.success(result))
         instrumentation.runOnMainSync {

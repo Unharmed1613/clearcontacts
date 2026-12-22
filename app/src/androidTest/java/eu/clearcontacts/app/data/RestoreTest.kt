@@ -25,6 +25,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -74,7 +75,7 @@ class RestoreTest {
     private fun number(value: String) = DataRow(0, MimeTypes.PHONE, mapOf(1 to value, 2 to "2"))
 
     /** Creates a test contact and returns the id of its Raw contact. */
-    private fun create(name: String, vararg rows: DataRow): Long = runBlocking { app.reader.load(TestContacts.create(name, *rows)).contact!!.raws.single().id }
+    private fun create(name: String, vararg rows: DataRow): Long = TestContacts.createRaw(name, *rows)
 
     private fun raw(id: Long): RawContact = runBlocking { app.reader.loadByRaw(id) }.contact!!.raws.single { it.id == id }
 
@@ -86,13 +87,14 @@ class RestoreTest {
 
     private suspend fun copy(): SafetyCopy = copies.create(Reason.MERGE).getOrThrow()
 
-    /** Only the differences of the test contacts. The others must have none, but that is not looked at here. */
-    private suspend fun differences(copy: SafetyCopy): List<Difference> =
-        phone.compare(copy, withPhotos = true).offered.filter { it.account == device && titleOf(it.card.rows)?.startsWith("ZZ Test") == true }
+    /** Only the differences of the contacts that this test has created. Those of others are not looked at here, and never restored. */
+    private suspend fun differences(copy: SafetyCopy): List<Difference> = phone.compare(copy, withPhotos = true).offered.filter {
+        it.account == device && titleOf(it.card.rows)?.startsWith("ZZ Test") == true && it.card.meta?.rawId?.let(TestContacts::isOwn) == true
+    }
 
     private fun rawsNamed(name: String): List<RawContact> = app.contentResolver.query(
         RawContacts.CONTENT_URI, arrayOf(RawContacts._ID), "${RawContacts.DELETED}=0 AND ${RawContacts.DISPLAY_NAME_PRIMARY}=?", arrayOf(name), null,
-    )!!.use { cursor -> buildList { while (cursor.moveToNext()) add(cursor.getLong(0)) } }.map(::raw)
+    )!!.use { cursor -> buildList { while (cursor.moveToNext()) add(cursor.getLong(0)) } }.filter(TestContacts::isOwn).map(::raw)
 
     @Test
     fun anUntouchedPhoneShowsNoDifference() = runBlocking {
@@ -209,21 +211,26 @@ class RestoreTest {
         }
     }
 
+    private fun note(text: String) = DataRow(0, MimeTypes.NOTE, mapOf(1 to text))
+    private suspend fun linkedWith(id: Long) = app.reader.loadByRaw(id).contact!!.raws.map { it.id }.toSet()
+
+    /** The only test contact called [name] that has the note [note], if there is one. */
+    private fun find(name: String, note: String? = null): Long =
+        rawsNamed(name).single { raw -> note == null || raw.rows.any { it.mimeType == MimeTypes.NOTE && it.values[1] == note } }.id
+
     @Test
     fun aRestoredContactIsLinkedAgainWithoutItsNamesake() = runBlocking { linksAgainWithoutNamesake(otherNumber = "0421 9") }
 
     @Test
     fun aRestoredContactIsLinkedAgainWithoutItsNamesakeWithTheSameNumber() = runBlocking { linksAgainWithoutNamesake(otherNumber = "0421 1") }
 
+    @Test
+    fun aRestoredLinkIsWithoutTheNamesakeIfNoPartOfItWasLeft() = runBlocking { linksAgainWithoutNamesake(otherNumber = "0421 1", isAllDeleted = true) }
+
     /** Android links a new contact by itself with one of the same name and number, before the app links it with the right one. */
-    private suspend fun linksAgainWithoutNamesake(otherNumber: String) {
-        fun note(text: String) = DataRow(0, MimeTypes.NOTE, mapOf(1 to text))
-        fun named(note: String) = rawsNamed("ZZ Test Hans").single { raw -> raw.rows.any { it.mimeType == MimeTypes.NOTE && it.values[1] == note } }.id
-        suspend fun linkedWith(id: Long) = app.reader.loadByRaw(id).contact!!.raws.map { it.id }.toSet()
-        TestContacts.create("ZZ Test Hans", number("0421 1"), note("Vater"))
-        TestContacts.create("ZZ Test Hans", number(otherNumber), note("Sohn"))
-        val father = named("Vater")
-        val son = named("Sohn")
+    private suspend fun linksAgainWithoutNamesake(otherNumber: String, isAllDeleted: Boolean = false) {
+        val father = create("ZZ Test Hans", number("0421 1"), note("Vater"))
+        val son = create("ZZ Test Hans", number(otherNumber), note("Sohn"))
         val work = create("ZZ Test Werkstatt", number("0421 2"))
         val sonsWork = create("ZZ Test Praxis", number("0421 3"))
         assertTrue(app.writer.setLinked(listOf(father, son), linked = false) is WriteResult.Done)
@@ -231,13 +238,32 @@ class RestoreTest {
         assertTrue(app.writer.setLinked(listOf(son, sonsWork), linked = true) is WriteResult.Done)
         assertEquals("before", setOf(son, sonsWork), linkedWith(son))
         val copy = copy()
+        val deleted = if (isAllDeleted) listOf(father, work) else listOf(father)
+        assertTrue(app.writer.delete(deleted) is WriteResult.Done)
+
+        val result = bulk.restore(differences(copy), copy, null).getOrThrow()
+
+        val again = find("ZZ Test Hans", "Vater")
+        assertEquals(setOf(again, find("ZZ Test Werkstatt")), linkedWith(again))
+        assertEquals("the namesake keeps his own link", setOf(son, sonsWork), linkedWith(son))
+        assertEquals(BulkResult(deleted.size, emptyList()), result)
+    }
+
+    @Test
+    fun separatingKeepsAnAutomaticLinkOfTwoOthers() = runBlocking {
+        val father = create("ZZ Test Hans", number("0421 1"), note("Vater"))
+        val sons = listOf("a", "b").map { create("ZZ Test Hans", number("0421 1"), note(it)) }
+        sons.forEach { assertTrue(app.writer.setLinked(listOf(father, it), linked = false) is WriteResult.Done) }
+        // Nobody has linked these two but Android.
+        assumeTrue("Android does not link them", linkedWith(sons[0]) == sons.toSet())
+        val copy = copy()
         assertTrue(app.writer.delete(listOf(father)) is WriteResult.Done)
 
         val result = bulk.restore(differences(copy), copy, null).getOrThrow()
 
-        val again = named("Vater")
-        assertEquals(setOf(again, work), linkedWith(again))
-        assertEquals("the namesake keeps his own link", setOf(son, sonsWork), linkedWith(son))
+        val again = find("ZZ Test Hans", "Vater")
+        assertEquals(setOf(again), linkedWith(again))
+        assertEquals(sons.toSet(), linkedWith(sons[0]))
         assertEquals(BulkResult(1, emptyList()), result)
     }
 

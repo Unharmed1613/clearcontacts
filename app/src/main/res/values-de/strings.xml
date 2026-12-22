@@ -243,6 +243,8 @@
     <string name="failure_conflict">Er wurde inzwischen geändert und deshalb so gelassen, wie er ist.</string>
     <string name="failure_account_gone">Sein Konto gibt es auf diesem Handy nicht mehr.</string>
     <string name="result_without_link">Nicht wieder verknüpft (%1$d)</string>
+    <string name="result_linked_too">Von Android auch mit einem anderen Kontakt verknüpft (%1$d)</string>
+    <string name="result_maybe_linked">Vielleicht noch mit einem gleichnamigen Kontakt verknüpft (%1$d)</string>
     <string name="restore">Wiederherstellen</string>
     <string name="restore_from">Aus der Sicherung vom %1$s wiederherstellen</string>
     <string name="restore_show">Aktuelle Wiederherstellung zeigen</string>
@@ -313,6 +315,14 @@
     <plurals name="restore_links_lost">
         <item quantity="one">%1$d Kontakt ließ sich nicht wieder verknüpfen.</item>
         <item quantity="other">%1$d Kontakte ließen sich nicht wieder verknüpfen.</item>
+    </plurals>
+    <plurals name="restore_linked_too">
+        <item quantity="one">Android hat %2$s auch mit einem anderen Kontakt verknüpft.</item>
+        <item quantity="other">Android hat %1$d Kontakte auch mit anderen Kontakten verknüpft.</item>
+    </plurals>
+    <plurals name="restore_maybe_linked">
+        <item quantity="one">%2$s ist vielleicht noch mit einem gleichnamigen Kontakt verknüpft.</item>
+        <item quantity="other">%1$d Kontakte sind vielleicht noch mit gleichnamigen Kontakten verknüpft.</item>
     </plurals>
     <plurals name="restore_left">
         <item quantity="one">%1$d weiterer Kontakt wurde nicht wiederhergestellt.</item>

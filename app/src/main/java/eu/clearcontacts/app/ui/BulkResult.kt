@@ -57,6 +57,8 @@ fun LazyListScope.namedContacts(result: BulkResult) {
     namedContacts(R.string.result_failed, result.failed.map { it.title to failureText(it.reason) })
     namedContacts(R.string.result_without_photo, result.withoutPhoto.map { it to null })
     namedContacts(R.string.result_without_link, result.withoutLink.map { it to null })
+    namedContacts(R.string.result_linked_too, result.linkedToo.map { it to null })
+    namedContacts(R.string.result_maybe_linked, result.maybeLinked.map { it to null })
 }
 
 /** [contacts] with why each is named, under the heading [title], which gets their number. */

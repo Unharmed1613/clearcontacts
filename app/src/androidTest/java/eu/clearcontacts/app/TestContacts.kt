@@ -11,17 +11,34 @@ import android.provider.ContactsContract.Data
 import android.provider.ContactsContract.RawContacts
 import androidx.test.platform.app.InstrumentationRegistry
 import eu.clearcontacts.app.core.DataRow
+import java.io.File
 
 /**
- * Device contacts for tests, named "ZZ Test…". The emulator holds other people's contacts, so this
- * writes to the Device account only and deletes only what carries that name there.
+ * Device contacts for tests, named "ZZ Test…". The emulator can hold other people's contacts, so this writes to the
+ * Device account only, and deletes and counts there only what came into being since the tests began, by the ids. Call
+ * [deleteAll] before the first change: whatever carries that name by then is left alone.
  */
 object TestContacts {
     private const val PREFIX = "ZZ Test"
     private val resolver get() = InstrumentationRegistry.getInstrumentation().targetContext.contentResolver
 
+    /** The ids of those that were there before the first test. */
+    private val foreign: Set<Long> by lazy { named().toSet() }
+
+    /** Whether the Raw contact [rawId], one that is named like a test contact, was created by the tests. */
+    fun isOwn(rawId: Long) = rawId !in foreign
+
     /** Inserts a Device contact with [name] and [rows] and returns its contact id. */
-    fun create(name: String, vararg rows: DataRow): Long {
+    fun create(name: String, vararg rows: DataRow): Long =
+        resolver.query(ContentUris.withAppendedId(RawContacts.CONTENT_URI, createRaw(name, *rows)), arrayOf(RawContacts.CONTACT_ID), null, null, null)!!.use {
+            check(it.moveToFirst())
+            it.getLong(0)
+        }
+
+    /** The same, but returns the id of its Raw contact, which stays even if Android links it with another one. */
+    fun createRaw(name: String, vararg rows: DataRow): Long {
+        // Found out now at the latest, or this one would count as foreign.
+        foreign
         require(name.startsWith(PREFIX)) { "Test contacts are named $PREFIX…" }
         val operations = arrayListOf(
             ContentProviderOperation.newInsert(RawContacts.CONTENT_URI)
@@ -42,11 +59,7 @@ object TestContacts {
                 row.blob?.let { put(Data.DATA15, it) }
             })
         }
-        val raw = resolver.applyBatch(ContactsContract.AUTHORITY, operations).first().uri!!
-        return resolver.query(raw, arrayOf(RawContacts.CONTACT_ID), null, null, null)!!.use {
-            check(it.moveToFirst())
-            it.getLong(0)
-        }
+        return ContentUris.parseId(resolver.applyBatch(ContactsContract.AUTHORITY, operations).first().uri!!)
     }
 
     /** Links the test contacts [first] and [second], each with one Raw contact, into one. */
@@ -86,18 +99,37 @@ object TestContacts {
         null,
     )!!.use { cursor -> buildList { while (cursor.moveToNext()) add(cursor.getString(0)) } }
 
-    /** Removes every Device contact whose name starts with "ZZ Test". */
-    fun deleteAll() {
+    /** Removes every test contact that was created since the tests began. */
+    fun deleteAll() = delete(ids())
+
+    /** Writes down in [file] which ones there are, for [deleteKept] in a later run. */
+    fun keep(file: File) = file.writeText(ids().joinToString("\n"))
+
+    /** Removes those that an earlier run has written down in [file]. */
+    fun deleteKept(file: File) {
+        if (!file.exists()) return
+        val kept = file.readLines().mapNotNull { it.toLongOrNull() }.toSet()
+        delete(named().filter { it in kept })
+        file.delete()
+    }
+
+    private fun delete(rawIds: List<Long>) {
         val uri = RawContacts.CONTENT_URI.buildUpon()
             .appendQueryParameter(ContactsContract.CALLER_IS_SYNCADAPTER, "true")
             .build()
-        ids().forEach { resolver.delete(ContentUris.withAppendedId(uri, it), null, null) }
+        rawIds.forEach { resolver.delete(ContentUris.withAppendedId(uri, it), null, null) }
     }
 
-    /** How many Device contacts have a name that starts with "ZZ Test". */
+    /** How many test contacts there are that were created since the tests began. */
     fun count(): Int = ids().size
 
-    private fun ids(): List<Long> = resolver.query(
+    private fun ids(): List<Long> {
+        val before = foreign
+        return named().filter { it !in before }
+    }
+
+    /** All Device contacts whose name starts with "ZZ Test". */
+    private fun named(): List<Long> = resolver.query(
         RawContacts.CONTENT_URI,
         arrayOf(RawContacts._ID),
         "${RawContacts.ACCOUNT_NAME} IS NULL AND ${RawContacts.ACCOUNT_TYPE} IS NULL AND " +

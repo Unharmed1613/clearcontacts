@@ -386,52 +386,158 @@ class RestoreBulkTest {
         assertEquals("the preview names Neu now", BulkResult(1, emptyList()), restore(preview().offered.take(1)).getOrThrow())
     }
 
-    /** Father and son have the same name and number; the father is linked with his workshop, and deleted after the copy. */
-    private fun deletedFather(): List<Long> {
-        val hans = arrayOf(phone.name("Hans"), phone.phone("0421 1"))
-        val father = phone.add(*hans, DataRow(0, MimeTypes.NOTE, mapOf(1 to "Vater")))
-        val work = phone.add(phone.name("Werkstatt"), phone.phone("0421 2"))
-        val son = phone.add(*hans, DataRow(0, MimeTypes.NOTE, mapOf(1 to "Sohn")))
-        val sonsWork = phone.add(phone.name("Praxis"), phone.phone("0421 3"))
-        phone.join(father, work)
-        phone.join(son, sonsWork)
+    // --- Links that Android makes by itself ---
+
+    private fun hans(note: String, account: AccountRef = phone.device) =
+        phone.add(phone.name("Hans"), phone.phone("0421 1"), DataRow(0, MimeTypes.NOTE, mapOf(1 to note)), account = account)
+
+    /** Father and son have the same name and number, and each is linked with a business of his own. The ids in the order of [family]. */
+    private fun family(): List<Long> {
+        val all = listOf(hans("Vater"), phone.add(phone.name("Werkstatt"), phone.phone("0421 2")), hans("Sohn"), phone.add(phone.name("Praxis"), phone.phone("0421 3")))
+        phone.join(all[0], all[1])
+        phone.join(all[2], all[3])
         phone.takeCopy()
-        phone.raws -= father
-        phone.linksNamesakes = true
-        return listOf(work, son, sonsWork)
+        return all
     }
 
+    /** Who is linked with whom, by the note or else the name. */
+    private fun links(): Set<Set<String>> = phone.raws.values.groupBy { phone.contactOf.getValue(it.id) }.values.map { raws ->
+        raws.map { raw -> listOf(MimeTypes.NOTE, MimeTypes.NAME).firstNotNullOf { kind -> raw.rows.firstOrNull { it.mimeType == kind }?.values?.get(1) } }.toSet()
+    }.toSet()
+
+    private val asInCopy = setOf(setOf("Vater", "Werkstatt"), setOf("Sohn", "Praxis"))
+
     @Test
-    fun `a namesake that Android links with a new contact is separated from it, and the right parts are linked`() = runTest {
-        val (work, son, sonsWork) = deletedFather()
+    fun `a namesake is separated from the restored contact, which is linked with its own part`() = runTest {
+        phone.raws -= family()[0]
 
         assertEquals(BulkResult(1, emptyList()), restore(preview().offered).getOrThrow())
 
-        val again = phone.raws.keys.last()
-        assertEquals(setOf(again, work), phone.linkedWith(again))
-        assertEquals(setOf(son, sonsWork), phone.linkedWith(son))
+        assertEquals(asInCopy, links())
     }
 
     @Test
-    fun `if the namesake cannot be separated the right parts stay alone, which is reported`() = runTest {
-        val (work, _, _) = deletedFather()
-        phone.separateResult = WriteResult.Conflict
+    fun `a namesake is separated also if none of the own parts is left`() = runTest {
+        phone.raws -= family().take(2).toSet()
 
-        assertEquals(listOf("Hans"), restore(preview().offered).getOrThrow().withoutLink)
+        assertEquals(BulkResult(2, emptyList()), restore(preview().offered).getOrThrow())
 
-        assertEquals(setOf(work), phone.linkedWith(work))
+        assertEquals(asInCopy, links())
     }
 
     @Test
-    fun `somebody whom the user has linked with a part is not separated from it`() = runTest {
-        val (work, son, _) = deletedFather()
+    fun `namesakes are separated also if both were created again`() = runTest {
+        phone.raws -= family().toSet()
+
+        assertEquals(BulkResult(4, emptyList()), restore(preview().offered).getOrThrow())
+
+        assertEquals(asInCopy, links())
+    }
+
+    @Test
+    fun `a contact without a link is not linked with its namesake`() = runTest {
+        val father = hans("Vater")
+        hans("Sohn")
+        phone.takeCopy()
+        phone.raws -= father
+
+        assertEquals(BulkResult(1, emptyList()), restore(preview().offered).getOrThrow())
+
+        assertEquals(setOf(setOf("Vater"), setOf("Sohn")), links())
+    }
+
+    @Test
+    fun `whoever the copy does not know stays linked, and is named`() = runTest {
+        val father = hans("Vater")
+        phone.join(father, phone.add(phone.name("Werkstatt"), phone.phone("0421 2")))
+        phone.takeCopy()
+        phone.raws -= father
+        hans("Neu in der Cloud", account = phone.cloud)
+
+        val result = restore(preview().offered).getOrThrow()
+
+        assertEquals(BulkResult(1, emptyList(), linkedToo = listOf("Hans")), result)
+        assertFalse("no lasting mark", "separate" in phone.log)
+        assertEquals(setOf(setOf("Vater", "Werkstatt", "Neu in der Cloud")), links())
+    }
+
+    @Test
+    fun `an unclear part of the same contact stays linked, and is named`() = runTest {
+        val father = hans("Vater")
+        val twin = hans("a", account = phone.cloud)
+        phone.join(father, twin)
+        phone.takeCopy()
+        phone.raws -= setOf(father, twin)
+        // Two that the card in the cloud could be.
+        val others = listOf("b", "c").map { hans(it, account = phone.cloud) }
+        val preview = preview()
+        assertEquals(1, preview.diff.unclear.size)
+
+        val result = restore(preview.offered).getOrThrow()
+
+        assertEquals(BulkResult(1, emptyList(), linkedToo = listOf("Hans")), result)
+        assertFalse("separate" in phone.log)
+        assertTrue(phone.linkedWith(others[0]).size == 2)
+    }
+
+    @Test
+    fun `whoever the user has linked with a part is neither separated from it nor concealed`() = runTest {
+        val (father, work, son) = family()
+        phone.raws -= father
         val chosen = preview().offered
         phone.join(work, son)
 
-        assertEquals("it is linked with the right part", BulkResult(1, emptyList()), restore(chosen).getOrThrow())
+        // Android has linked the new contact with all of them already.
+        assertEquals(BulkResult(1, emptyList(), linkedToo = listOf("Hans")), restore(chosen).getOrThrow())
 
         assertEquals(phone.contactOf[work], phone.contactOf[son])
         assertFalse("separate" in phone.log)
+    }
+
+    @Test
+    fun `whoever the user has linked with a part is not pulled in without having been named`() = runTest {
+        val (father, work) = family()
+        phone.raws -= father
+        val chosen = preview().offered
+        phone.join(work, phone.add(phone.name("Neu")))
+
+        assertEquals(BulkResult(1, emptyList(), withoutLink = listOf("Hans")), restore(chosen).getOrThrow())
+
+        assertTrue(setOf("Vater") in links())
+        assertTrue(setOf("Werkstatt", "Neu") in links())
+        assertEquals("only from the namesake", 1, phone.log.count { it == "separate" })
+    }
+
+    @Test
+    fun `if separating fails the result says that the namesake may still be linked`() = runTest {
+        val (father, work) = family()
+        phone.raws -= father
+        phone.separateResult = WriteResult.Failed(IOException("in the middle"))
+
+        assertEquals(BulkResult(1, emptyList(), withoutLink = listOf("Hans"), maybeLinked = listOf("Hans")), restore(preview().offered).getOrThrow())
+
+        assertEquals("the namesake is not pulled further in", setOf(work), phone.linkedWith(work))
+    }
+
+    @Test
+    fun `whatever was deleted, afterwards everybody is linked as in the copy, in any order`() = runTest {
+        val random = kotlin.random.Random(19)
+        repeat(200) { round ->
+            phone.raws.clear()
+            phone.contactOf.clear()
+            val groups = listOf(listOf("Vater", "Werkstatt"), listOf("Sohn", "Praxis"), listOf("Enkel"), listOf("Hans 4", "Hans 5"))
+            val ids = groups.flatten().shuffled(random).associateWith { who ->
+                if (who == "Werkstatt" || who == "Praxis") phone.add(phone.name(who), phone.phone("0421 2")) else hans(who)
+            }
+            groups.forEach { group -> phone.join(*group.map(ids::getValue).toLongArray()) }
+            phone.takeCopy()
+            phone.raws -= ids.values.filter { random.nextInt(3) > 0 }.toSet()
+
+            val chosen = preview().offered
+            assertEquals("round $round", BulkResult(chosen.size, emptyList()), restore(chosen).getOrThrow())
+
+            assertEquals("round $round", groups.map { it.toSet() }.toSet(), links())
+        }
     }
 
     @Test

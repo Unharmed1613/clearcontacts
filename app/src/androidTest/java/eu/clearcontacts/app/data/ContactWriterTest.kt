@@ -445,8 +445,7 @@ class ContactWriterTest {
     @Test
     fun unlinkSeparatesLinkedContactsAgain() = runBlocking {
         // Equal names, which Android may link by itself.
-        repeat(2) { TestContacts.create("ZZ Test Gleicher Name") }
-        val raws = rawIdsNamed("ZZ Test Gleicher Name")
+        val raws = List(2) { TestContacts.createRaw("ZZ Test Gleicher Name") }
         val contacts = raws.map { contactIdOf(it) }
         if (contacts[0] != contacts[1]) TestContacts.link(contacts[0], contacts[1])
         assertEquals(contactIdOf(raws[0]), contactIdOf(raws[1]))
@@ -622,15 +621,14 @@ class ContactWriterTest {
         // Without names in the messages: some belong to a person.
         val own = all.first()
         assertTrue(own.ref == device && own.kind == AccountKind.DEVICE && own.writable && own.acceptsNew)
-        val google = all.filter { it.ref.type == "com.google" }
-        assertTrue("One Google account", google.size == 1)
-        google.single().run {
-            assertTrue(kind == AccountKind.SYNCED && writable && acceptsNew && label == ref.name)
-            assertTrue(accounts.kindOf(ref) == AccountKind.SYNCED)
-        }
         assertTrue("Each only once", all.map { it.ref }.toSet().size == all.size)
         assertFalse(accounts.deviceLocked())
         assertTrue(accounts.defaultForNew() == null)
+
+        val google = all.filter { it.ref.type == "com.google" }
+        assumeTrue("Needs a Google account", google.isNotEmpty())
+        assertTrue(google.all { it.kind == AccountKind.SYNCED && it.writable && it.acceptsNew && it.label == it.ref.name })
+        assertTrue(google.all { accounts.kindOf(it.ref) == AccountKind.SYNCED })
     }
 
     @Test
@@ -675,14 +673,6 @@ class ContactWriterTest {
             check(it.moveToFirst())
             it.getLong(0)
         }
-
-    private fun rawIdsNamed(name: String): List<Long> = resolver.query(
-        RawContacts.CONTENT_URI,
-        arrayOf(RawContacts._ID),
-        "${RawContacts.ACCOUNT_TYPE} IS NULL AND ${RawContacts.DELETED}=0 AND ${RawContacts.DISPLAY_NAME_PRIMARY}=?",
-        arrayOf(name),
-        RawContacts._ID,
-    )!!.use { cursor -> buildList { while (cursor.moveToNext()) add(cursor.getLong(0)) } }
 
     /** Raw contacts of all accounts, also those waiting for their deletion to sync. */
     private fun rawCount(): Int = count(RawContacts.CONTENT_URI, null)

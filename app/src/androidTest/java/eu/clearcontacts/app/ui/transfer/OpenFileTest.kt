@@ -46,7 +46,10 @@ class OpenFileTest {
     private val activities = mutableListOf<Activity>()
 
     @Before
-    fun clean() = app.imports.close(app.imports.state.value)
+    fun clean() {
+        TestContacts.deleteAll()
+        app.imports.close(app.imports.state.value)
+    }
 
     @After
     fun tearDown() {
