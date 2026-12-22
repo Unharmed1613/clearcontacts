@@ -6,6 +6,7 @@ import eu.clearcontacts.app.core.AccountRef
 import eu.clearcontacts.app.core.Card
 import eu.clearcontacts.app.core.DataRow
 import eu.clearcontacts.app.core.Difference
+import eu.clearcontacts.app.core.MergePlan
 import eu.clearcontacts.app.core.MimeTypes
 import eu.clearcontacts.app.core.RawContact
 import eu.clearcontacts.app.core.RowChange
@@ -73,6 +74,14 @@ class BulkChangeRunningException : IllegalStateException("Another bulk change is
 /** Nothing was restored, because the copy could not be compared with the contacts once more. */
 class ComparisonFailedException(cause: Exception) : IOException("The safety copy cannot be compared", cause)
 
+/** Nothing was merged, because the Safety copy could not be made. */
+class NoSafetyCopyException(cause: Throwable) : IOException("The safety copy cannot be made", cause)
+
+/** One round of merging, from opening the screen with the Duplicates until it is left. It has one Safety copy, made before the first merge. */
+class CleanupSession {
+    internal var copy: SafetyCopy? = null
+}
+
 /** The reason of a [Failure]: the Account that a Contact belongs in is not on this phone any more. */
 class AccountGoneException : IOException("There is no such account")
 
@@ -91,6 +100,7 @@ class BulkActions(
     private val create: suspend (AccountRef, List<DataRow>, starred: Boolean) -> WriteResult,
     private val takesNew: suspend (AccountRef) -> Boolean,
     private val phone: RestoreAccess,
+    private val mergeInto: suspend (keep: RawContact, List<RowChange>, remove: RawContact) -> WriteResult,
     private val onProblem: (String, Exception) -> Unit = ::logProblem,
 ) {
     constructor(copies: SafetyCopies, writer: ContactWriter, accounts: Accounts, phone: RestoreAccess) : this(
@@ -98,6 +108,7 @@ class BulkActions(
         create = writer::create,
         takesNew = { account -> accounts.all().any { it.ref == account && it.acceptsNew } },
         phone = phone,
+        mergeInto = writer::merge,
     )
 
     private val turn = Mutex()
@@ -161,6 +172,27 @@ class BulkActions(
             val round = Round(stop, onProgress, concernsAll = { false }, concernsOne = { result, _ -> result !is WriteResult.Failed || result.cause is AccountGoneException })
             restoreAll(chosen.sortedBy { it.index }, using, now, missingDeviceTarget, round)
             round.result()
+        }
+    }
+
+    /**
+     * Merges two Contacts as [plan] tells, with the values that were [chosen]; see [MergePlan.changesWith]. The Safety copy
+     * of [session] is made first if there is none yet, or if it was deleted in the meantime.
+     *
+     * Either all of it is done or nothing. Without the copy it fails with a [NoSafetyCopyException].
+     */
+    suspend fun merge(plan: MergePlan, chosen: Map<String, DataRow>, session: CleanupSession): WriteResult {
+        if (!turn.tryLock()) return WriteResult.Failed(BulkChangeRunningException())
+        try {
+            return attempt {
+                val changes = plan.changesWith(chosen)
+                if (session.copy?.file?.exists() != true) {
+                    session.copy = makeCopy(Reason.MERGE, null).getOrElse { return@attempt WriteResult.Failed(NoSafetyCopyException(it)) }
+                }
+                mergeInto(plan.keep, changes, plan.remove)
+            }.also { if (it is WriteResult.Failed) onProblem("Merging two contacts failed", it.cause) }
+        } finally {
+            turn.unlock()
         }
     }
 

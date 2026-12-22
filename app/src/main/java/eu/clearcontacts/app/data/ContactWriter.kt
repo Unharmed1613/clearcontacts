@@ -23,6 +23,7 @@ import eu.clearcontacts.app.core.DataRow
 import eu.clearcontacts.app.core.MimeTypes
 import eu.clearcontacts.app.core.RawContact
 import eu.clearcontacts.app.core.RowChange
+import eu.clearcontacts.app.core.mergedCalls
 import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -106,25 +107,47 @@ class ContactWriter(private val resolver: ContentResolver, private val accounts:
      * Raw contact alone, unlike [setStarred]; null leaves that as it is.
      */
     suspend fun update(raw: RawContact, changes: List<RowChange>, starred: Boolean? = null): WriteResult = write {
+        val options = ContentValues().apply { if (starred != null) put(RawContacts.STARRED, if (starred) 1 else 0) }
         try {
-            applyChanges(raw, changes, starred)
+            applyChanges(raw, changes, options)
         } catch (e: TransactionTooLargeException) {
-            applyChanges(raw, changes.map(::withLighterPhoto).also { if (it == changes) throw e }, starred)
+            applyChanges(raw, changes.map(::withLighterPhoto).also { if (it == changes) throw e }, options)
         }
     }
 
-    private fun applyChanges(raw: RawContact, changes: List<RowChange>, starred: Boolean?): WriteResult {
-        val assertion = assertUnchanged(raw)
-        val operations = mutableListOf(assertion)
-        if (starred != null) operations += ContentProviderOperation.newUpdate(rawUri(raw.id)).withValue(RawContacts.STARRED, if (starred) 1 else 0).build()
+    /**
+     * Applies [changes] to [keep] and deletes [remove], a Raw contact of the same Account, if both still are as they were
+     * read. [keep] also becomes a Favorite if [remove] is one, and takes over what applies to its calls. For the rest see [update].
+     */
+    suspend fun merge(keep: RawContact, changes: List<RowChange>, remove: RawContact): WriteResult = write {
+        require(keep.id != remove.id && keep.account == remove.account) { "Only two contacts of one account can be merged" }
+        val calls = mergedCalls(keep, remove)
+        val options = ContentValues().apply {
+            if (remove.starred && !keep.starred) put(RawContacts.STARRED, 1)
+            if (calls.ringtone != keep.calls.ringtone) put(RawContacts.CUSTOM_RINGTONE, calls.ringtone)
+            if (calls.toVoicemail != keep.calls.toVoicemail) put(RawContacts.SEND_TO_VOICEMAIL, 1)
+        }
+        try {
+            applyChanges(keep, changes, options, remove)
+        } catch (e: TransactionTooLargeException) {
+            applyChanges(keep, changes.map(::withLighterPhoto).also { if (it == changes) throw e }, options, remove)
+        }
+    }
+
+    /** [options] are columns of [raw] itself. [remove] is deleted along with that, if there is one. */
+    private fun applyChanges(raw: RawContact, changes: List<RowChange>, options: ContentValues, remove: RawContact? = null): WriteResult {
+        val assertions = listOfNotNull(raw, remove).map(::assertUnchanged)
+        val operations = assertions.toMutableList()
+        if (options.size() > 0) operations += ContentProviderOperation.newUpdate(rawUri(raw.id)).withValues(options).build()
         changes.forEach { addChange(operations, raw, it) }
-        if (operations.size == 1) return WriteResult.Done(raw.id)
+        if (remove != null) operations += ContentProviderOperation.newDelete(rawUri(remove.id)).build()
+        if (operations.size == assertions.size) return WriteResult.Done(raw.id)
         return try {
             apply(operations)
             WriteResult.Done(raw.id)
         } catch (e: OperationApplicationException) {
-            // Either the assertion or one of the rows failed; only the first is a conflict.
-            if (isUnchanged(assertion)) WriteResult.Failed(e) else WriteResult.Conflict
+            // Either an assertion or one of the rows failed; only the first is a conflict.
+            if (areUnchanged(assertions)) WriteResult.Failed(e) else WriteResult.Conflict
         }
     }
 
@@ -149,18 +172,23 @@ class ContactWriter(private val resolver: ContentResolver, private val accounts:
         require(ids.size > 1) { "A Link needs two Raw contacts" }
         // Not TYPE_AUTOMATIC for separating: Android would link equal names again.
         val type = if (linked) AggregationExceptions.TYPE_KEEP_TOGETHER else AggregationExceptions.TYPE_KEEP_SEPARATE
-        val operations = ids.mapTo(mutableListOf(), ::assertExists)
-        ids.forEachIndexed { index, first ->
-            ids.drop(index + 1).forEach { second ->
-                operations += ContentProviderOperation.newUpdate(AggregationExceptions.CONTENT_URI)
-                    .withValue(AggregationExceptions.TYPE, type)
-                    .withValue(AggregationExceptions.RAW_CONTACT_ID1, first)
-                    .withValue(AggregationExceptions.RAW_CONTACT_ID2, second)
-                    .build()
-            }
-        }
-        applyIfExisting(operations, ids.first())
+        val pairs = ids.flatMapIndexed { index, first -> ids.drop(index + 1).map { second -> mark(type, first, second) } }
+        applyIfExisting(ids.map(::assertExists) + pairs, ids.first())
     }
+
+    /** Separates each of the Raw contacts [rawIds] from each of [others] for good. The Links among [rawIds] and among [others] stay. */
+    suspend fun separate(rawIds: List<Long>, others: List<Long>): WriteResult = write {
+        require(rawIds.isNotEmpty() && others.isNotEmpty() && rawIds.none { it in others }) { "Nothing to separate" }
+        val pairs = rawIds.flatMap { first -> others.map { second -> mark(AggregationExceptions.TYPE_KEEP_SEPARATE, first, second) } }
+        applyIfExisting((rawIds + others).map(::assertExists) + pairs, rawIds.first())
+    }
+
+    private fun mark(type: Int, first: Long, second: Long): ContentProviderOperation =
+        ContentProviderOperation.newUpdate(AggregationExceptions.CONTENT_URI)
+            .withValue(AggregationExceptions.TYPE, type)
+            .withValue(AggregationExceptions.RAW_CONTACT_ID1, first)
+            .withValue(AggregationExceptions.RAW_CONTACT_ID2, second)
+            .build()
 
     private suspend fun write(block: suspend () -> WriteResult): WriteResult = withContext(Dispatchers.IO) {
         try {
@@ -196,8 +224,8 @@ class ContactWriter(private val resolver: ContentResolver, private val accounts:
         .withExpectedCount(1)
         .build()
 
-    private fun isUnchanged(assertion: ContentProviderOperation): Boolean = try {
-        apply(listOf(assertion))
+    private fun areUnchanged(assertions: List<ContentProviderOperation>): Boolean = try {
+        apply(assertions)
         true
     } catch (_: OperationApplicationException) {
         false

@@ -19,6 +19,9 @@ internal object MimeTypes {
     const val SIP = "${PREFIX}sip_address"
     const val PHOTO = "${PREFIX}photo"
 
+    /** Column 1 is the id of the group, which belongs to one Account. */
+    const val GROUP = "${PREFIX}group_membership"
+
     /** Value of data2 that marks an event row as a birthday. */
     const val EVENT_TYPE_BIRTHDAY = "3"
 }
@@ -38,11 +41,13 @@ data class DataRow(
     val blob: ByteArray? = null,
     /** Whether it is the default one of its kind in the whole Contact, not only in its Raw contact. */
     val isSuperPrimary: Boolean = false,
+    /** Whether the row holds more than this: another app keeps something in it that is no text. It cannot be written anew. */
+    val isPartial: Boolean = false,
 ) {
     // Written out because a data class compares arrays by reference.
     override fun equals(other: Any?): Boolean = this === other ||
         other is DataRow && id == other.id && mimeType == other.mimeType && values == other.values &&
-        isPrimary == other.isPrimary && isSuperPrimary == other.isSuperPrimary && blob.contentEquals(other.blob)
+        isPrimary == other.isPrimary && isSuperPrimary == other.isSuperPrimary && isPartial == other.isPartial && blob.contentEquals(other.blob)
 
     override fun hashCode(): Int {
         var result = id.hashCode()
@@ -50,6 +55,7 @@ data class DataRow(
         result = 31 * result + values.hashCode()
         result = 31 * result + isPrimary.hashCode()
         result = 31 * result + isSuperPrimary.hashCode()
+        result = 31 * result + isPartial.hashCode()
         return 31 * result + blob.contentHashCode()
     }
 }
@@ -61,7 +67,12 @@ data class RawContact(
     val version: Int,
     val starred: Boolean,
     val rows: List<DataRow>,
+    /** What other apps can set for calls from this Contact. Only read for merging. */
+    val calls: CallOptions = CallOptions(),
 )
+
+/** The own [ringtone] of a Contact, if it has one, and whether its calls go [toVoicemail] at once. */
+data class CallOptions(val ringtone: String? = null, val toVoicemail: Boolean = false)
 
 data class Contact(
     val id: Long,

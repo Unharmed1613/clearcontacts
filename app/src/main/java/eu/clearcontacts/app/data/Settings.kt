@@ -3,6 +3,7 @@ package eu.clearcontacts.app.data
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -12,6 +13,7 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import eu.clearcontacts.app.core.AccountRef
 import eu.clearcontacts.app.core.NameOrder
+import java.io.File
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.Json
@@ -22,9 +24,19 @@ private val Context.settingsStore: DataStore<Preferences> by preferencesDataStor
     corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
 )
 
-/** App settings in DataStore. */
-class Settings(private val store: DataStore<Preferences>) {
-    constructor(context: Context) : this(context.applicationContext.settingsStore)
+/** What only makes sense on this phone, because it names Raw contacts by their ids. It is not backed up, unlike the settings. */
+private object PhoneStore {
+    private var store: DataStore<Preferences>? = null
+
+    @Synchronized
+    fun of(context: Context): DataStore<Preferences> = store ?: PreferenceDataStoreFactory.create(ReplaceFileCorruptionHandler { emptyPreferences() }) {
+        File(context.applicationContext.noBackupFilesDir, "phone.preferences_pb")
+    }.also { store = it }
+}
+
+/** App settings in DataStore; [phone] is for those that must not come along to another phone. */
+class Settings(private val store: DataStore<Preferences>, private val phone: DataStore<Preferences>) {
+    constructor(context: Context) : this(context.applicationContext.settingsStore, PhoneStore.of(context))
 
     /** By which part of the name the list is sorted. */
     val sortOrder: Flow<NameOrder> = store.data.map { it.nameOrder(SORT_ORDER) }
@@ -45,6 +57,14 @@ class Settings(private val store: DataStore<Preferences>) {
 
     /** True once the user refused to share the contacts, until access is granted. */
     val contactsDenied: Flow<Boolean> = store.data.map { it[CONTACTS_DENIED] ?: false }
+
+    /** Pairs that the user does not take for Duplicates; see [eu.clearcontacts.app.core.dismissalKeys]. */
+    val dismissedPairs: Flow<Set<String>> = phone.data.map { it[DISMISSED_PAIRS] ?: emptySet() }
+
+    suspend fun dismissPairs(keys: Set<String>) { phone.edit { it[DISMISSED_PAIRS] = it[DISMISSED_PAIRS].orEmpty() + keys } }
+
+    /** Suggests the pairs with [keys] again. */
+    suspend fun restorePairs(keys: Set<String>) { phone.edit { it[DISMISSED_PAIRS] = it[DISMISSED_PAIRS].orEmpty() - keys } }
 
     suspend fun setSortOrder(order: NameOrder) { store.edit { it[SORT_ORDER] = order.name } }
 
@@ -81,6 +101,7 @@ class Settings(private val store: DataStore<Preferences>) {
         val DISPLAY_ORDER = stringPreferencesKey("display_order")
         val HIDDEN_ACCOUNTS = stringSetPreferencesKey("hidden_accounts")
         val NEW_CONTACT_ACCOUNT = stringPreferencesKey("new_contact_account")
+        val DISMISSED_PAIRS = stringSetPreferencesKey("dismissed_pairs")
         val CONTACTS_DENIED = booleanPreferencesKey("contacts_denied")
     }
 }

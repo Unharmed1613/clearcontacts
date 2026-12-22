@@ -34,7 +34,7 @@ private val MARKS = Regex("\\p{M}+")
 private val SPACES = Regex("\\s+")
 
 /** Text in the form in which it is compared: lower case, without accents. */
-private fun fold(text: String): String =
+internal fun fold(text: String): String =
     Normalizer.normalize(text, Normalizer.Form.NFD).replace(MARKS, "").lowercase(Locale.ROOT).replace("ß", "ss")
 
 /** Where the character at [foldedIndex] of the folded text stands in [text] itself. */

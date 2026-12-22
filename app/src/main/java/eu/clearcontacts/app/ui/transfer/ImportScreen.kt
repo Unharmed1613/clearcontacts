@@ -49,6 +49,7 @@ private val FILE_TYPES = arrayOf("text/x-vcard", "text/vcard", "text/directory",
 fun ImportScreen(onBack: () -> Unit, onMessage: (Int) -> Unit, onOpenFile: (Uri) -> Unit, viewModel: ImportViewModel = viewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val step by viewModel.step.collectAsStateWithLifecycle()
+    val duplicates by viewModel.duplicates.collectAsStateWithLifecycle()
     val activity = checkNotNull(LocalActivity.current)
     LifecycleResumeEffect(Unit) {
         viewModel.refresh()
@@ -109,6 +110,8 @@ fun ImportScreen(onBack: () -> Unit, onMessage: (Int) -> Unit, onOpenFile: (Uri)
                             if (now.count.broken > 0) brokenText(now.count.broken) else null,
                         )
                     }
+                    // No obstacle: whoever wants can import them all the same.
+                    duplicates?.takeIf { it > 0 }?.let { count -> item { Hint(pluralStringResource(R.plurals.import_duplicates, count, count)) } }
                     when (val next = step) {
                         ImportStep.Loading -> Unit
                         ImportStep.NeedsAccess -> {

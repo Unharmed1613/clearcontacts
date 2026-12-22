@@ -11,6 +11,7 @@ import android.provider.ContactsContract.Data
 import android.provider.ContactsContract.RawContacts
 import android.provider.ContactsContract.RawContactsEntity
 import eu.clearcontacts.app.core.AccountRef
+import eu.clearcontacts.app.core.CallOptions
 import eu.clearcontacts.app.core.Contact
 import eu.clearcontacts.app.core.DataRow
 import eu.clearcontacts.app.core.RawContact
@@ -172,6 +173,25 @@ class ContactReader(context: Context, scope: CoroutineScope) {
     }
 
     /**
+     * [raw], which was read with its blobs, with all that merging has to carry over: the whole photo instead of the
+     * thumbnail, and what applies to its calls. Null if some of it cannot be read.
+     */
+    suspend fun forMerging(raw: RawContact): RawContact? = withContext(Dispatchers.IO) {
+        val shown = raw.shownPhoto
+        val full = fullPhoto(raw)
+        if (shown != null && full == null) return@withContext null
+        val calls = try {
+            query(RawContacts.CONTENT_URI, arrayOf(RawContacts.CUSTOM_RINGTONE, RawContacts.SEND_TO_VOICEMAIL), RawContacts._ID, raw.id) {
+                if (it.moveToFirst()) CallOptions(it.getString(0), it.getInt(1) != 0) else null
+            }
+        } catch (e: RuntimeException) {
+            logProblem("Reading the options for calls failed", e)
+            null
+        } ?: return@withContext null
+        raw.copy(rows = raw.rows.map { if (it.id == shown?.id) it.copy(blob = full) else it }, calls = calls)
+    }
+
+    /**
      * The Contact that had [contactId] and [lookupKey] at some time, including its blobs. Its id may
      * be another one by now, for example after linking.
      */
@@ -268,12 +288,13 @@ class ContactReader(context: Context, scope: CoroutineScope) {
     private fun dataRow(cursor: Cursor): DataRow? {
         val idColumn = cursor.getColumnIndexOrThrow(RawContacts.Entity.DATA_ID)
         if (cursor.isNull(idColumn)) return null
+        var isPartial = false
         val values = buildMap {
             VALUE_COLUMNS.forEach { (number, name) ->
                 val column = cursor.getColumnIndexOrThrow(name)
                 // Other apps may keep blobs in any column of their own rows; they are not text.
                 val type = cursor.getType(column)
-                if (type != Cursor.FIELD_TYPE_NULL && type != Cursor.FIELD_TYPE_BLOB) put(number, cursor.getString(column))
+                if (type == Cursor.FIELD_TYPE_BLOB) isPartial = true else if (type != Cursor.FIELD_TYPE_NULL) put(number, cursor.getString(column))
             }
         }
         val blobColumn = cursor.getColumnIndex(Data.DATA15)
@@ -284,6 +305,7 @@ class ContactReader(context: Context, scope: CoroutineScope) {
             isPrimary = cursor.getInt(cursor.getColumnIndexOrThrow(Data.IS_PRIMARY)) != 0,
             blob = if (blobColumn >= 0 && cursor.getType(blobColumn) == Cursor.FIELD_TYPE_BLOB) cursor.getBlob(blobColumn) else null,
             isSuperPrimary = cursor.getInt(cursor.getColumnIndexOrThrow(Data.IS_SUPER_PRIMARY)) != 0,
+            isPartial = isPartial,
         )
     }
 

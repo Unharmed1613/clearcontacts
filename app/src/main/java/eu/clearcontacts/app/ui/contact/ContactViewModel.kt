@@ -11,6 +11,7 @@ import eu.clearcontacts.app.data.AccountInfo
 import eu.clearcontacts.app.data.ContactRead
 import eu.clearcontacts.app.data.ContactReader
 import eu.clearcontacts.app.data.ContactsState
+import eu.clearcontacts.app.data.WriteResult
 import eu.clearcontacts.app.data.deviceCountryCode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
@@ -19,6 +20,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 /** What the contact screen shows. */
 sealed interface ContactScreenState {
@@ -64,6 +66,13 @@ class ContactViewModel(
             is ContactsState.Ready -> follow(state.contacts, displayOrder)
         }
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ContactScreenState.Loading)
+
+    /** Separates all parts of the Contact from each other. [onDone] gets the result and the ids of the parts. */
+    fun unlink(onDone: (WriteResult, List<Long>) -> Unit) {
+        val rawIds = shown?.contact?.raws?.map { it.id }.orEmpty()
+        // Not in the scope of the screen: the way back has to be offered even if that is left at once.
+        if (rawIds.size > 1) app.scope.launch(Dispatchers.Main.immediate) { onDone(app.writer.setLinked(rawIds, linked = false), rawIds) }
+    }
 
     /** What was shown last; stays if the Contact cannot be read for a while. */
     private var shown: ContactScreenState.Shown? = null

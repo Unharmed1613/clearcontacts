@@ -26,7 +26,7 @@ class RestoresTest {
             beforeCopy()
             Result.success(phone.copy)
         },
-        create = phone::create, takesNew = { true }, phone = phone, onProblem = { _, _ -> },
+        create = phone::create, takesNew = { true }, phone = phone, mergeInto = { _, _, _ -> error("not used") }, onProblem = { _, _ -> },
     )
     private val restores = Restores(scope, phone, bulk, settle = { settle() }, onProblem = { _, _ -> })
 

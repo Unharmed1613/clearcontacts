@@ -37,6 +37,7 @@ import eu.clearcontacts.app.ui.accounts.accountForNew
 import eu.clearcontacts.app.ui.accounts.standsIn
 import eu.clearcontacts.app.ui.photo.PhotoForm
 import eu.clearcontacts.app.ui.photo.PhotoInput
+import eu.clearcontacts.app.ui.undoText
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -69,11 +70,7 @@ enum class Leaving {
 /** Takes an edit back that turned [before] into [after]. */
 class EditUndo(private val before: RawContact, private val after: RawContact) {
     /** Writes nothing if the contact was changed since. Returns the text resource that says how it went. */
-    suspend fun run(writer: ContactWriter): Int = when (writer.update(after, inverse(before, after))) {
-        is WriteResult.Done -> R.string.undone
-        WriteResult.Conflict -> R.string.undo_conflict
-        else -> R.string.undo_failed
-    }
+    suspend fun run(writer: ContactWriter): Int = undoText(writer.update(after, inverse(before, after)))
 }
 
 data class EditState(

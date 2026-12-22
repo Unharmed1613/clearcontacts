@@ -206,6 +206,7 @@ class ImportTest {
             create = app.writer::create,
             takesNew = { true },
             phone = phone,
+            mergeInto = app.writer::merge,
         )
         val file = file(card("ZZ Test Einmal"))
         val first = async(Dispatchers.Default) { slow.import(file.cards(), device) {} }

@@ -5,11 +5,26 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import eu.clearcontacts.app.ClearContactsApp
 import eu.clearcontacts.app.core.AccountRef
+import eu.clearcontacts.app.core.duplicatesOnPhone
+import eu.clearcontacts.app.core.matchKeys
+import eu.clearcontacts.app.core.withoutAccounts
+import eu.clearcontacts.app.data.ContactsState
 import eu.clearcontacts.app.data.ImportState
+import eu.clearcontacts.app.data.deviceCountryCode
+import eu.clearcontacts.app.data.logProblem
 import eu.clearcontacts.app.ui.permission.canWriteContacts
+import java.io.IOException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
 
 /** Asks where the import goes and starts it; the import itself outlives the screen, see [eu.clearcontacts.app.data.Imports]. */
@@ -24,6 +39,25 @@ class ImportViewModel(application: Application) : AndroidViewModel(application) 
 
     val step: StateFlow<ImportStep> = choice.step(state, app.settings.newContactAccount, app.settings.hiddenAccounts)
         .stateIn(viewModelScope, SharingStarted.Eagerly, ImportStep.Loading)
+
+    /** How many Contacts of the file in the preview may be on the phone already; null as long as that is not known. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val duplicates: StateFlow<Int?> = state.transformLatest { file ->
+        emit(null)
+        if (file !is ImportState.Preview) return@transformLatest
+        val countryCode = deviceCountryCode(app)
+        val cards = try {
+            // Only what is compared stays in memory, not the photos.
+            file.file.cards().map { matchKeys(it.rows, countryCode).keys }.toList()
+        } catch (e: IOException) {
+            // It is only a hint, and the file may be gone because the import has just begun.
+            logProblem("Comparing the file with the contacts failed", e)
+            return@transformLatest
+        }
+        combine(app.contacts, app.settings.hiddenAccounts.distinctUntilChanged()) { contacts, hidden ->
+            (contacts as? ContactsState.Ready)?.let { duplicatesOnPhone(cards, it.contacts.withoutAccounts(hidden), countryCode) }
+        }.collect { emit(it) }
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     fun refresh() {
         viewModelScope.launch { choice.refresh() }

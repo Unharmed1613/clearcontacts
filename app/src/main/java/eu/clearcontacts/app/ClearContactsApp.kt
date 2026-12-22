@@ -9,6 +9,7 @@ import eu.clearcontacts.app.data.ContactWriter
 import eu.clearcontacts.app.data.ContactsState
 import eu.clearcontacts.app.data.Exports
 import eu.clearcontacts.app.data.Imports
+import eu.clearcontacts.app.data.Pairs
 import eu.clearcontacts.app.data.PendingDelete
 import eu.clearcontacts.app.data.PhotoOrigins
 import eu.clearcontacts.app.data.Restores
@@ -28,7 +29,8 @@ import kotlinx.coroutines.launch
 
 /** Holds what lives as long as the process. */
 class ClearContactsApp : Application() {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    /** For what has to come to its end, and be told, also if the screen that began it is left. */
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     override fun onCreate() {
         super.onCreate()
@@ -51,6 +53,7 @@ class ClearContactsApp : Application() {
     val safetyCopies by lazy { SafetyCopies(File(filesDir, "safety"), reader) }
     private val restoring by lazy { Restoring(safetyCopies, reader, writer, accounts, PhotoOrigins(File(filesDir, "photo-origins"))) { deviceCountryCode(this) } }
     val bulkActions by lazy { BulkActions(safetyCopies, writer, accounts, restoring) }
+    val pairs by lazy { Pairs(reader::loadByRaw, reader::forMerging, accounts::all, { pendingDelete.hidden.value }, { deviceCountryCode(this) }) }
     val restores by lazy { Restores(scope, restoring, bulkActions, settle = pendingDelete::settle) }
     val imports by lazy { Imports(scope, File(cacheDir, "import"), bulkActions) }
     val exports by lazy {

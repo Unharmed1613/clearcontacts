@@ -331,4 +331,70 @@
     <string name="restore_comparing_again">Kontakte werden verglichen</string>
     <string name="restore_renamed">%1$s wird zu %2$s. Bitte prüfe, ob das dieselbe Person ist.</string>
     <string name="restore_exists_in">Schon vorhanden in %1$s</string>
+    <plurals name="import_duplicates">
+        <item quantity="one">%1$d davon ist vielleicht schon auf diesem Handy. Duplikate kannst du danach verknüpfen oder zusammenführen.</item>
+        <item quantity="other">%1$d davon sind vielleicht schon auf diesem Handy. Duplikate kannst du danach verknüpfen oder zusammenführen.</item>
+    </plurals>
+    <string name="unlink">Verknüpfung trennen</string>
+    <string name="unlinked">Verknüpfung getrennt</string>
+    <string name="unlink_failed">Die Verknüpfung ließ sich nicht trennen.</string>
+    <string name="duplicates">Duplikate</string>
+    <string name="duplicates_searching">Duplikate werden gesucht</string>
+    <string name="duplicates_none">Keine möglichen Duplikate gefunden.</string>
+    <plurals name="duplicates_found">
+        <item quantity="one">%1$d mögliches Duplikat</item>
+        <item quantity="other">%1$d mögliche Duplikate</item>
+    </plurals>
+    <string name="duplicates_hint">Tippe auf ein Paar, um die beiden Kontakte zu verknüpfen oder zusammenzuführen oder um zu sagen, dass es nicht dieselbe Person ist.</string>
+    <string name="duplicates_common">Das haben mehr als 20 Kontakte gemeinsam, deshalb zählt es nicht als Hinweis auf ein Duplikat: %1$s</string>
+    <string name="duplicates_same_number">gleiche Nummer</string>
+    <string name="duplicates_same_email">gleiche E-Mail-Adresse</string>
+    <string name="duplicates_same_name">gleicher Name</string>
+    <plurals name="duplicates_bring_back">
+        <item quantity="one">%1$d ausgeblendetes Paar zurückholen</item>
+        <item quantity="other">%1$d ausgeblendete Paare zurückholen</item>
+    </plurals>
+    <string name="pair_title">Dieselbe Person?</string>
+    <string name="pair_link">Verknüpfen</string>
+    <string name="pair_link_hint">Beide Kontakte bleiben, wie sie sind, und erscheinen als einer.</string>
+    <string name="pair_merge">Zusammenführen …</string>
+    <string name="pair_dismiss">Kein Duplikat</string>
+    <string name="pair_dismissed">Das Paar wird nicht mehr vorgeschlagen</string>
+    <string name="pair_back">Das Paar wird wieder vorgeschlagen</string>
+    <string name="pair_gone">Das sind nicht mehr zwei Kontakte.</string>
+    <string name="pair_changed">Einer der Kontakte wurde inzwischen geändert. Es wurde nichts geschrieben. So sind sie jetzt.</string>
+    <string name="linked">Kontakte verknüpft</string>
+    <string name="link_failed">Die Kontakte ließen sich nicht verknüpfen.</string>
+    <string name="merge">Zusammenführen</string>
+    <string name="merge_removed">„%1$s“ (%2$s) wird gelöscht</string>
+    <string name="merge_removed_hint">Der Kontakt, der bleibt, bekommt alles, was unten steht. Das lässt sich nicht mit einem Tippen zurücknehmen, vorher werden aber alle Kontakte gesichert.</string>
+    <string name="merge_keep_value">vom Kontakt, der bleibt</string>
+    <string name="merge_other_value">vom Kontakt, der gelöscht wird</string>
+    <string name="merge_choose">Was soll bleiben? %1$s</string>
+    <string name="merge_result">Der zusammengeführte Kontakt</string>
+    <string name="merge_new">neu</string>
+    <string name="merge_favorite">Ist Favorit</string>
+    <plurals name="merge_groups">
+        <item quantity="one">Außerdem wird %1$d Gruppe übernommen.</item>
+        <item quantity="other">Außerdem werden %1$d Gruppen übernommen.</item>
+    </plurals>
+    <plurals name="merge_other_rows">
+        <item quantity="one">Außerdem wird %1$d Eintrag einer anderen App übernommen.</item>
+        <item quantity="other">Außerdem werden %1$d Einträge anderer Apps übernommen.</item>
+    </plurals>
+    <string name="merge_not_taken">Wird nicht übernommen</string>
+    <string name="merge_ringtone">Klingelton</string>
+    <string name="merge_ringtone_lost">der vom Kontakt, der gelöscht wird</string>
+    <string name="merge_start">Jetzt zusammenführen</string>
+    <string name="merge_working">Kontakte werden zusammengeführt</string>
+    <string name="merged">Zusammengeführt. Der Stand davor ist in der Sicherung, im Menü unter „Sicherungen“.</string>
+    <string name="merge_not_linked">Hier geht nur Verknüpfen: Einer von beiden besteht schon aus mehreren verknüpften Kontakten.</string>
+    <string name="merge_not_other_account">Hier geht nur Verknüpfen: Die beiden liegen in verschiedenen Konten.</string>
+    <string name="merge_not_read_only">Hier geht nur Verknüpfen: Ihr Konto erlaubt keine Änderungen.</string>
+    <string name="merge_not_unknown_data">Hier geht nur Verknüpfen: Eine andere App hat bei einem der beiden Daten abgelegt, die sich nicht übernehmen lassen.</string>
+    <string name="merge_not_unreadable">Gerade geht nur Verknüpfen: Nicht alles von den beiden lässt sich lesen.</string>
+    <string name="merge_no_copy">Die Sicherung ließ sich nicht erstellen, deshalb wurde nichts zusammengeführt. Bitte prüfe, ob auf dem Handy genug Speicher frei ist.</string>
+    <string name="merge_other_running">Es läuft noch eine andere Änderung an vielen Kontakten. Es wurde nichts zusammengeführt.</string>
+    <string name="merge_too_large">Zusammen haben die beiden zu viele Daten. Es wurde nichts geändert, du kannst sie aber verknüpfen.</string>
+    <string name="merge_failed">Zusammenführen hat nicht geklappt. Es wurde nichts geändert.</string>
 </resources>

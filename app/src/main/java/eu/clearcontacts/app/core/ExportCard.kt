@@ -39,7 +39,7 @@ private fun Contact.shownName(rows: List<DataRow>): DataRow? {
 }
 
 /** What two rows of the same kind have in common if they say the same. The type of a number or an address does not count. */
-private fun DataRow.meaning(countryCode: String): Any {
+internal fun DataRow.meaning(countryCode: String): Any {
     fun text(column: Int) = values[column].orEmpty().trim()
     fun texts(vararg columns: Int) = columns.map(::text)
     return when (mimeType) {

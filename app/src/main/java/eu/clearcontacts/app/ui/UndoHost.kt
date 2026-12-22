@@ -23,6 +23,14 @@ import kotlinx.coroutines.launch
 /** For TalkBack before Android 10, which cannot tell how much time the user needs. */
 private const val TOUCH_EXPLORATION_MS = 60_000L
 
+/** The message that tells how undoing went. */
+@StringRes
+fun undoText(result: WriteResult): Int = when (result) {
+    is WriteResult.Done -> R.string.undone
+    WriteResult.Conflict -> R.string.undo_conflict
+    else -> R.string.undo_failed
+}
+
 /** One message, with "Undo" if there is [undo]. */
 private class Message(
     @param:StringRes val text: Int,
@@ -71,7 +79,8 @@ class UndoHost(application: Application) : AndroidViewModel(application) {
     /** Shows [message] and runs [undo] if the user asks for it; [undo] returns the message that tells how it went. */
     fun offer(@StringRes message: Int, undo: suspend () -> Int) = say(Message(message, SnackbarDuration.Long) { tell(undo()) })
 
-    fun tell(@StringRes message: Int) = say(Message(message))
+    /** [isLong] is for more than a few words. */
+    fun tell(@StringRes message: Int, isLong: Boolean = false) = say(Message(message, if (isLong) SnackbarDuration.Long else SnackbarDuration.Short))
 
     private fun say(message: Message) = messages.update { it.copy(latest = message) }
 

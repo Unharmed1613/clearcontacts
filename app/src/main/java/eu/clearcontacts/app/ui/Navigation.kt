@@ -4,6 +4,8 @@ import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -22,9 +24,12 @@ import eu.clearcontacts.app.R
 import eu.clearcontacts.app.data.ContactsState
 import eu.clearcontacts.app.data.ImportState
 import eu.clearcontacts.app.data.RestoreState
+import eu.clearcontacts.app.data.WriteResult
 import eu.clearcontacts.app.data.isOver
 import eu.clearcontacts.app.ui.accounts.AccountsScreen
 import eu.clearcontacts.app.ui.contact.ContactScreen
+import eu.clearcontacts.app.ui.duplicates.DuplicatesScreen
+import eu.clearcontacts.app.ui.duplicates.PairScreen
 import eu.clearcontacts.app.ui.edit.EditScreen
 import eu.clearcontacts.app.ui.edit.SaveOutcome
 import eu.clearcontacts.app.ui.list.ListScreen
@@ -51,6 +56,11 @@ sealed interface Route {
     /** All visible Contacts, or only the one with [contactId]; see [Contact]. */
     @Serializable data class Export(val contactId: Long = ALL, val lookupKey: String = "") : Route
 
+    @Serializable data object Duplicates : Route
+
+    /** Two of the [Duplicates], each by one of its Raw contacts. Only opened from there. */
+    @Serializable data class Pair(val rawA: Long, val rawB: Long) : Route
+
     @Serializable data object SafetyCopies : Route
 
     /** Restoring from the Safety copy in the file [fileName]. */
@@ -70,6 +80,7 @@ fun ClearContactsNavHost(received: Uri?, onReceived: () -> Unit, navController: 
     val app = LocalContext.current.applicationContext as ClearContactsApp
     // Outside of the screens, so it belongs to the activity.
     val undoHost: UndoHost = viewModel()
+    val scope = rememberCoroutineScope()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(undoHost, lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { undoHost.tellFailures() } }
     LaunchedEffect(undoHost, lifecycle) {
@@ -104,6 +115,7 @@ fun ClearContactsNavHost(received: Uri?, onReceived: () -> Unit, navController: 
                         menu = listOf(
                             MenuEntry(R.string.import_contacts) { navController.navigate(Route.Import) { launchSingleTop = true } },
                             MenuEntry(R.string.export) { navController.navigate(Route.Export()) { launchSingleTop = true } },
+                            MenuEntry(R.string.duplicates) { navController.navigate(Route.Duplicates) { launchSingleTop = true } },
                             MenuEntry(R.string.safety_copies) { navController.navigate(Route.SafetyCopies) { launchSingleTop = true } },
                             MenuEntry(R.string.accounts) { navController.navigate(Route.Accounts) { launchSingleTop = true } },
                         ),
@@ -132,6 +144,10 @@ fun ClearContactsNavHost(received: Uri?, onReceived: () -> Unit, navController: 
                     onDelete = { rawIds ->
                         if (navController.shows(entry) && navController.popBackStack<Route.Contact>(inclusive = true)) undoHost.delete(rawIds)
                     },
+                    onUnlinked = { result, rawIds ->
+                        if (result is WriteResult.Done) undoHost.offer(R.string.unlinked) { undoText(app.writer.setLinked(rawIds, linked = true)) }
+                        else undoHost.tell(R.string.unlink_failed)
+                    },
                 )
             }
             composable<Route.Edit> { entry ->
@@ -156,7 +172,7 @@ fun ClearContactsNavHost(received: Uri?, onReceived: () -> Unit, navController: 
                 )
             }
             composable<Route.Import> {
-                ImportScreen(onBack = { navController.popBackStack<Route.Import>(inclusive = true) }, onMessage = undoHost::tell, onOpenFile = open)
+                ImportScreen(onBack = { navController.popBackStack<Route.Import>(inclusive = true) }, onMessage = { undoHost.tell(it) }, onOpenFile = open)
             }
             composable<Route.Export> { entry ->
                 val route = entry.toRoute<Route.Export>()
@@ -164,13 +180,51 @@ fun ClearContactsNavHost(received: Uri?, onReceived: () -> Unit, navController: 
                     contactId = route.contactId.takeIf { it != Route.ALL },
                     lookupKey = route.lookupKey,
                     onBack = { navController.popBackStack<Route.Export>(inclusive = true) },
-                    onMessage = undoHost::tell,
+                    onMessage = { undoHost.tell(it) },
+                )
+            }
+            composable<Route.Duplicates> { entry ->
+                DuplicatesScreen(
+                    onBack = { navController.popBackStack<Route.Duplicates>(inclusive = true) },
+                    onOpenPair = { pair ->
+                        if (navController.shows(entry)) navController.navigate(Route.Pair(pair.a.raws.first().id, pair.b.raws.first().id)) { launchSingleTop = true }
+                    },
+                )
+            }
+            composable<Route.Pair> { entry ->
+                val route = entry.toRoute<Route.Pair>()
+                // The visit with its Safety copy lasts until the list of the Duplicates is left.
+                val visit = remember(entry) { navController.getBackStackEntry<Route.Duplicates>() }
+                val leave = { navController.shows(entry) && navController.popBackStack<Route.Pair>(inclusive = true) }
+                PairScreen(
+                    rawA = route.rawA,
+                    rawB = route.rawB,
+                    duplicates = viewModel(visit),
+                    onBack = { leave() },
+                    onGone = { isOwnDoing -> if (leave() && !isOwnDoing) undoHost.tell(R.string.pair_gone) },
+                    onLinked = { a, b ->
+                        leave()
+                        undoHost.offer(R.string.linked) { undoText(app.writer.separate(a, b)) }
+                    },
+                    onMerged = {
+                        leave()
+                        undoHost.tell(R.string.merged, isLong = true)
+                    },
+                    onDismiss = { keys ->
+                        if (leave()) {
+                            scope.launch { app.settings.dismissPairs(keys) }
+                            undoHost.offer(R.string.pair_dismissed) {
+                                app.settings.restorePairs(keys)
+                                R.string.pair_back
+                            }
+                        }
+                    },
                 )
             }
             composable<Route.SafetyCopies> {
                 SafetyScreen(
                     onBack = { navController.popBackStack<Route.SafetyCopies>(inclusive = true) },
-                    onMessage = undoHost::tell,
+                    onMessage = { undoHost.tell(it) },
                     onRestore = { navController.navigate(Route.Restore(it.file.name)) { launchSingleTop = true } },
                 )
             }

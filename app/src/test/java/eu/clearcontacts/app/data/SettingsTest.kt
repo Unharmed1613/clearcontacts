@@ -23,7 +23,7 @@ private class MemoryStore : DataStore<Preferences> {
 }
 
 class SettingsTest {
-    private fun test(block: suspend (Settings) -> Unit) = runTest { block(Settings(MemoryStore())) }
+    private fun test(block: suspend (Settings) -> Unit) = runTest { block(Settings(MemoryStore(), MemoryStore())) }
 
     @Test
     fun `starts with first name first, nothing hidden and no account chosen`() = test { settings ->
@@ -66,5 +66,19 @@ class SettingsTest {
         }
         settings.setNewContactAccount(null)
         assertNull(settings.newContactAccount.first())
+    }
+
+    @Test
+    fun `pairs that are no duplicates are remembered and can come back`() = runTest {
+        val phone = MemoryStore()
+        val backedUp = MemoryStore()
+        Settings(backedUp, phone).run {
+            dismissPairs(setOf("1-2", "1-3"))
+            dismissPairs(setOf("4-5"))
+            restorePairs(setOf("1-2", "1-3"))
+        }
+
+        assertEquals("after a restart", setOf("4-5"), Settings(backedUp, phone).dismissedPairs.first())
+        assertEquals("another phone has other ids", emptyPreferences(), backedUp.data.value)
     }
 }

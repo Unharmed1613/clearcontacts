@@ -87,6 +87,7 @@ import eu.clearcontacts.app.core.RawContact
 import eu.clearcontacts.app.core.parseBirthday
 import eu.clearcontacts.app.core.title
 import eu.clearcontacts.app.data.AccountInfo
+import eu.clearcontacts.app.data.WriteResult
 import eu.clearcontacts.app.ui.ContactPhoto
 import eu.clearcontacts.app.ui.BackButton
 import eu.clearcontacts.app.ui.ChoiceDialog
@@ -107,7 +108,8 @@ import kotlinx.coroutines.launch
 
 /**
  * One Contact with its Quick actions. Editing concerns one of its Raw contacts, whose id [onEdit] gets;
- * deleting all that can be deleted, whose ids [onDelete] gets after the user has agreed.
+ * deleting all that can be deleted, whose ids [onDelete] gets after the user has agreed. [onUnlinked] gets the result of
+ * separating the parts, and their ids.
  */
 @Composable
 fun ContactScreen(
@@ -118,6 +120,7 @@ fun ContactScreen(
     onEdit: (Long) -> Unit,
     onExport: () -> Unit,
     onDelete: (List<Long>) -> Unit,
+    onUnlinked: (WriteResult, List<Long>) -> Unit,
 ) {
     val context = LocalContext.current
     val activity = checkNotNull(LocalActivity.current)
@@ -131,17 +134,18 @@ fun ContactScreen(
     val deletion = shown?.let { deletion(it.contact.raws, it.accounts) }
     var confirmingDelete by rememberSaveable { mutableStateOf(false) }
     val noAccess = stringResource(R.string.delete_no_access)
+    val noWriteAccess = stringResource(R.string.save_no_access)
     val openSettings = stringResource(R.string.permission_open_settings)
+    val tellNoAccess: (String) -> Unit = { text ->
+        scope.launch {
+            val result = snackbar.showSnackbar(text, openSettings, duration = SnackbarDuration.Long)
+            if (result == SnackbarResult.ActionPerformed) activity.openAppSettings()
+        }
+    }
+    val unlink = rememberWriteAccess { granted -> if (granted) viewModel.unlink(onUnlinked) else tellNoAccess(noWriteAccess) }
     // Before the question, so that nothing can stand in the way once the user has left the app.
     val askToDelete = rememberWriteAccess { granted ->
-        if (granted) {
-            confirmingDelete = true
-        } else {
-            scope.launch {
-                val result = snackbar.showSnackbar(noAccess, openSettings, duration = SnackbarDuration.Long)
-                if (result == SnackbarResult.ActionPerformed) activity.openAppSettings()
-            }
-        }
+        if (granted) confirmingDelete = true else tellNoAccess(noAccess)
     }
     val c = clearColors
 
@@ -174,7 +178,13 @@ fun ContactScreen(
                         }
                     }
                     if (shown != null) {
-                        OverflowMenu(listOfNotNull(MenuEntry(R.string.export, onExport), if (deletion != null) MenuEntry(R.string.delete, askToDelete) else null))
+                        OverflowMenu(
+                            listOfNotNull(
+                                MenuEntry(R.string.export, onExport),
+                                if (shown.contact.raws.size > 1) MenuEntry(R.string.unlink, unlink) else null,
+                                if (deletion != null) MenuEntry(R.string.delete, askToDelete) else null,
+                            ),
+                        )
                     }
                 },
             )

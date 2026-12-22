@@ -332,4 +332,70 @@
     <string name="restore_comparing_again">Comparing contacts</string>
     <string name="restore_renamed">%1$s becomes %2$s. Please check whether this is the same person.</string>
     <string name="restore_exists_in">Already present in %1$s</string>
+    <plurals name="import_duplicates">
+        <item quantity="one">%1$d of them may already be on this phone. You can link or merge duplicates afterwards.</item>
+        <item quantity="other">%1$d of them may already be on this phone. You can link or merge duplicates afterwards.</item>
+    </plurals>
+    <string name="unlink">Separate link</string>
+    <string name="unlinked">Link separated</string>
+    <string name="unlink_failed">The link could not be separated.</string>
+    <string name="duplicates">Duplicates</string>
+    <string name="duplicates_searching">Looking for duplicates</string>
+    <string name="duplicates_none">No possible duplicates found.</string>
+    <plurals name="duplicates_found">
+        <item quantity="one">%1$d possible duplicate</item>
+        <item quantity="other">%1$d possible duplicates</item>
+    </plurals>
+    <string name="duplicates_hint">Tap a pair to link or merge the two contacts, or to say that they are not the same person.</string>
+    <string name="duplicates_common">More than 20 contacts share this, so it does not count as a sign of a duplicate: %1$s</string>
+    <string name="duplicates_same_number">same number</string>
+    <string name="duplicates_same_email">same email address</string>
+    <string name="duplicates_same_name">same name</string>
+    <plurals name="duplicates_bring_back">
+        <item quantity="one">Bring back %1$d hidden pair</item>
+        <item quantity="other">Bring back %1$d hidden pairs</item>
+    </plurals>
+    <string name="pair_title">The same person?</string>
+    <string name="pair_link">Link</string>
+    <string name="pair_link_hint">Both contacts stay as they are and appear as one.</string>
+    <string name="pair_merge">Merge …</string>
+    <string name="pair_dismiss">Not a duplicate</string>
+    <string name="pair_dismissed">The pair is no longer suggested</string>
+    <string name="pair_back">The pair is suggested again</string>
+    <string name="pair_gone">These are no longer two contacts.</string>
+    <string name="pair_changed">One of the contacts has been changed in the meantime. Nothing was written. This is how they are now.</string>
+    <string name="linked">Contacts linked</string>
+    <string name="link_failed">The contacts could not be linked.</string>
+    <string name="merge">Merge</string>
+    <string name="merge_removed">“%1$s” (%2$s) will be deleted</string>
+    <string name="merge_removed_hint">The contact that stays gets everything shown below. This cannot be undone with a tap, but a safety copy of all contacts is made before.</string>
+    <string name="merge_keep_value">of the contact that stays</string>
+    <string name="merge_other_value">of the contact that is deleted</string>
+    <string name="merge_choose">Which one should stay? %1$s</string>
+    <string name="merge_result">The merged contact</string>
+    <string name="merge_new">new</string>
+    <string name="merge_favorite">Is a favorite</string>
+    <plurals name="merge_groups">
+        <item quantity="one">%1$d group is also taken over.</item>
+        <item quantity="other">%1$d groups are also taken over.</item>
+    </plurals>
+    <plurals name="merge_other_rows">
+        <item quantity="one">%1$d entry of another app is also taken over.</item>
+        <item quantity="other">%1$d entries of other apps are also taken over.</item>
+    </plurals>
+    <string name="merge_not_taken">Not taken over</string>
+    <string name="merge_ringtone">Ringtone</string>
+    <string name="merge_ringtone_lost">the one of the contact that is deleted</string>
+    <string name="merge_start">Merge now</string>
+    <string name="merge_working">Merging the contacts</string>
+    <string name="merged">Merged. How it was before is in the safety copy, under Safety copies in the menu.</string>
+    <string name="merge_not_linked">They can only be linked: one of them already consists of several linked contacts.</string>
+    <string name="merge_not_other_account">They can only be linked: they are in different accounts.</string>
+    <string name="merge_not_read_only">They can only be linked: their account does not allow changes.</string>
+    <string name="merge_not_unknown_data">They can only be linked: another app keeps data with one of them that cannot be taken over.</string>
+    <string name="merge_not_unreadable">They can only be linked right now: not everything about them can be read.</string>
+    <string name="merge_no_copy">The safety copy could not be made, so nothing was merged. Please check whether there is enough free space on the phone.</string>
+    <string name="merge_other_running">Another change of many contacts is still running. Nothing was merged.</string>
+    <string name="merge_too_large">Together the two hold too much data. Nothing was changed, but you can link them.</string>
+    <string name="merge_failed">Merging did not work. Nothing was changed.</string>
 </resources>

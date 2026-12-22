@@ -54,6 +54,7 @@ class ImportsTest {
                 },
                 takesNew = { true },
                 phone = FakePhone(),
+                mergeInto = { _, _, _ -> error("not used") },
                 onProblem = { _, _ -> },
             ),
             freeSpace = { freeSpace },

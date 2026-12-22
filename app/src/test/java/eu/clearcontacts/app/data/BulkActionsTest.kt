@@ -45,6 +45,7 @@ class BulkActionsTest {
         },
         takesNew = { accountsProblem?.let { throw it } ?: takesNew },
         phone = FakePhone(),
+        mergeInto = { _, _, _ -> error("not used") },
         onProblem = { _, _ -> },
     )
 
