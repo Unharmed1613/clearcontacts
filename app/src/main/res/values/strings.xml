@@ -148,4 +148,73 @@
     <string name="safety_share">Share the copy of %1$s</string>
     <string name="safety_sharing">Preparing the copy</string>
     <string name="safety_share_failed">This copy could not be shared.</string>
+    <string name="import_contacts">Import</string>
+    <string name="import_hint">Choose a vCard file (.vcf). You will see what is in it before anything is imported.</string>
+    <string name="import_choose">Choose file</string>
+    <string name="import_reading">Reading the file</string>
+    <string name="import_unreadable">This file cannot be opened.</string>
+    <string name="import_empty">There are no contacts in this file that can be imported.</string>
+    <plurals name="import_found">
+        <item quantity="one">%1$d contact in this file</item>
+        <item quantity="other">%1$d contacts in this file</item>
+    </plurals>
+    <plurals name="import_broken">
+        <item quantity="one">%1$d entry in the file is unreadable or empty and is left out.</item>
+        <item quantity="other">%1$d entries in the file are unreadable or empty and are left out.</item>
+    </plurals>
+    <string name="import_account">Where should the contacts be stored?</string>
+    <string name="import_hidden">This account is hidden, so the contacts will not appear in the list.</string>
+    <string name="import_no_undo">An import cannot be undone in one go.</string>
+    <string name="import_start">Import now</string>
+    <string name="import_no_access">Without access to your contacts nothing can be imported.</string>
+    <string name="import_copying">Making a safety copy</string>
+    <string name="import_writing">Importing contacts</string>
+    <string name="import_goes_on">You can leave this screen. The import goes on, but Android may pause it while you use other apps.</string>
+    <string name="import_running">An import is still running. Please open the file again afterwards.</string>
+    <string name="import_result_first">Please look at the result of the last import first and then open the file again.</string>
+    <string name="import_other_running">Another change of many contacts is still running. Nothing was imported.</string>
+    <string name="import_no_copy">The safety copy could not be made, so nothing was imported. Please check whether there is enough free space on the phone.</string>
+    <string name="import_over">The import has ended. You find the result under Import in the menu.</string>
+    <plurals name="import_done">
+        <item quantity="one">%1$d contact imported</item>
+        <item quantity="other">%1$d contacts imported</item>
+    </plurals>
+    <plurals name="import_left">
+        <item quantity="one">%1$d contact was not tried any more.</item>
+        <item quantity="other">%1$d contacts were not tried any more.</item>
+    </plurals>
+    <string name="progress">%1$d of %2$d</string>
+    <string name="stop">Stop</string>
+    <string name="stopping">Stopping</string>
+    <string name="done">Done</string>
+    <string name="end_stopped">You stopped it.</string>
+    <string name="end_unreadable">The file could not be read to the end.</string>
+    <string name="end_same_reason">It was ended because many contacts in a row failed for the same reason.</string>
+    <string name="result_failed">Failed (%1$d)</string>
+    <string name="result_without_photo">Without their photo, because it cannot be used (%1$d)</string>
+    <string name="failure_rejected">The account did not accept this contact.</string>
+    <string name="failure_no_access">Access to your contacts is missing.</string>
+    <string name="failure_too_large">This contact holds too much data.</string>
+    <string name="failure_other">Android could not save this contact.</string>
+    <string name="export">Export</string>
+    <string name="share">Share</string>
+    <plurals name="export_count">
+        <item quantity="one">%1$d contact will be written to a vCard file.</item>
+        <item quantity="other">%1$d contacts will be written to one vCard file.</item>
+    </plurals>
+    <string name="export_leaves_out">Contacts of hidden accounts are left out.</string>
+    <string name="export_nothing">So there is nothing to export.</string>
+    <string name="export_writing">Writing the file</string>
+    <plurals name="export_done">
+        <item quantity="one">%1$d contact written to the file</item>
+        <item quantity="other">%1$d contacts written to the file</item>
+    </plurals>
+    <plurals name="export_photos_lost">
+        <item quantity="one">%1$d photo could not be read in full and is small or missing in the file.</item>
+        <item quantity="other">%1$d photos could not be read in full and are small or missing in the file.</item>
+    </plurals>
+    <string name="export_failed">The file could not be written.</string>
+    <string name="export_stopped">The export was stopped.</string>
+    <string name="export_leftover">An incomplete file is left over. Please delete it yourself.</string>
+    <string name="export_over">The export has ended. You find the result under Export in the menu.</string>
 </resources>

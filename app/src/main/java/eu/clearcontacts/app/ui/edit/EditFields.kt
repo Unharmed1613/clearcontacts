@@ -1,7 +1,6 @@
 package eu.clearcontacts.app.ui.edit
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
@@ -44,7 +43,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -64,7 +62,6 @@ import eu.clearcontacts.app.core.FormRow
 import eu.clearcontacts.app.core.MimeTypes
 import eu.clearcontacts.app.core.newRowId
 import eu.clearcontacts.app.core.parseBirthday
-import eu.clearcontacts.app.ui.contact.accountLabel
 import eu.clearcontacts.app.ui.contact.dateText
 import eu.clearcontacts.app.ui.contact.typeLabel
 import eu.clearcontacts.app.ui.theme.clearColors
@@ -129,39 +126,6 @@ fun FormCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() 
         verticalArrangement = Arrangement.spacedBy(8.dp),
         content = content,
     )
-}
-
-/** Where the contact is stored; [onPick] is null if that cannot be changed here. */
-@Composable
-fun AccountCard(state: EditState, onPick: (() -> Unit)?) {
-    val c = clearColors
-    val label = state.account?.let { accountLabel(it, state.accounts, stringResource(R.string.account_device)) }
-    Row(
-        Modifier
-            .padding(horizontal = 16.dp, vertical = 6.dp)
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(c.raised)
-            .then(if (onPick != null) Modifier.clickable(role = Role.Button, onClick = onPick) else Modifier)
-            .heightIn(min = 56.dp)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                if (label == null) stringResource(R.string.choose_account) else stringResource(R.string.account, label),
-                style = MaterialTheme.typography.bodyLarge,
-                color = c.heading,
-            )
-            if (state.accountStandsIn && label != null) {
-                Text(stringResource(R.string.account_stands_in, label), style = MaterialTheme.typography.bodyMedium, color = c.heading)
-            }
-            if (onPick != null && state.account?.key in state.hiddenAccounts) {
-                Text(stringResource(R.string.account_hidden), style = MaterialTheme.typography.bodySmall, color = c.body)
-            }
-        }
-        if (onPick != null) Icon(Icons.Filled.ArrowDropDown, contentDescription = null, tint = c.mark)
-    }
 }
 
 @Composable

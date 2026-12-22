@@ -116,6 +116,7 @@ fun ContactScreen(
     snackbar: SnackbarHostState,
     onBack: () -> Unit,
     onEdit: (Long) -> Unit,
+    onExport: () -> Unit,
     onDelete: (List<Long>) -> Unit,
 ) {
     val context = LocalContext.current
@@ -172,7 +173,9 @@ fun ContactScreen(
                             Icon(Icons.Filled.Edit, contentDescription = stringResource(R.string.edit))
                         }
                     }
-                    if (deletion != null) OverflowMenu(listOf(MenuEntry(R.string.delete, askToDelete)))
+                    if (shown != null) {
+                        OverflowMenu(listOfNotNull(MenuEntry(R.string.export, onExport), if (deletion != null) MenuEntry(R.string.delete, askToDelete) else null))
+                    }
                 },
             )
         },

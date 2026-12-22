@@ -23,6 +23,14 @@ fun Contact.title(order: NameOrder): String? {
 
 private fun firstValue(rows: List<DataRow>): String? = rows.firstNotNullOfOrNull { row -> row.values[1]?.takeIf { it.isNotBlank() } }
 
+/** What the user would call a Contact made of [rows]: its name, else organization, nickname, email or phone; null if there is none of them. */
+fun titleOf(rows: List<DataRow>): String? {
+    val name = rows.firstOrNull { it.mimeType == MimeTypes.NAME }?.values.orEmpty()
+    return name[1]?.takeIf { it.isNotBlank() }
+        ?: listOf(4, 2, 5, 3, 6).mapNotNull { name[it] }.filter { it.isNotBlank() }.joinToString(" ").ifEmpty { null }
+        ?: standIns(rows).firstOrNull()
+}
+
 /** Sorted by title in [sort] order as [locale] does; Contacts without a title come last. */
 fun List<Contact>.sortedByTitle(sort: NameOrder, locale: Locale): List<Contact> {
     // PRIMARY ignores case and accents.

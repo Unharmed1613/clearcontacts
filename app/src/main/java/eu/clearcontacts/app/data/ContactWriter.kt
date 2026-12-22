@@ -23,15 +23,11 @@ import eu.clearcontacts.app.core.MimeTypes
 import eu.clearcontacts.app.core.RawContact
 import eu.clearcontacts.app.core.RowChange
 import java.io.ByteArrayOutputStream
-import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 
-/** How a write ended. Only [Done] changed anything, apart from the two exceptions named at [ContactWriter]. */
+/** How a write ended. Only [Done] changed anything. */
 sealed interface WriteResult {
     /** [rawId] is the Raw contact written to, the first one if there were several. */
     data class Done(val rawId: Long) : WriteResult
@@ -50,57 +46,54 @@ sealed interface WriteResult {
 /** The contacts provider refuses a batch from 500 operations on unless it may be split, which would leave it half done. */
 private const val MAX_OPERATIONS = 499
 
-/** The provider stores photos in the background; this is how long it may take. */
-private const val PHOTO_TIMEOUT_MS = 10_000L
-private const val PHOTO_POLL_MS = 50L
-
 /** For a photo that would not fit otherwise, as a JPEG quality. */
 private const val LOW_QUALITY = 60
 
-/**
- * The only place that changes Android's contacts. Each call is written completely or not at all, with
- * two exceptions, both reported as [WriteResult.Failed]: if a new contact's photo cannot be stored and
- * removing the contact fails too, it stays without the photo. And a photo that Android did not store
- * in time may still arrive later.
- */
+/** For a photo with far more pixels than Android keeps. */
+private const val HIGH_QUALITY = 90
+
+/** The only place that changes Android's contacts. Each call is written completely or not at all. */
 class ContactWriter(private val resolver: ContentResolver, private val accounts: Accounts) {
 
     /**
      * Creates a Raw contact in [account]. A photo row needs its blob, which becomes the display photo;
      * of several photos only the primary or else the first is kept, as a Raw contact shows just one.
+     * If all of it is too much for one transaction, the photo is compressed more, once.
      */
     suspend fun create(account: AccountRef, rows: List<DataRow>, starred: Boolean = false): WriteResult = write {
         // Android would accept an unknown Account and drop its Contacts the next time it checks the Accounts.
         val kind = accounts.kindOf(account) ?: return@write WriteResult.Rejected
         if (kind == AccountKind.SYNCED && !accounts.sendsBack(account)) return@write WriteResult.Rejected
         val (photos, others) = rows.partition { it.mimeType == MimeTypes.PHOTO }
-        val photo = (photos.firstOrNull { it.isPrimary } ?: photos.firstOrNull())?.let(::picture)
-        val operations = buildList {
-            add(
-                ContentProviderOperation.newInsert(RawContacts.CONTENT_URI)
-                    // Always explicit, even if null: otherwise Android picks the Account.
-                    .withValue(RawContacts.ACCOUNT_NAME, account.name)
-                    .withValue(RawContacts.ACCOUNT_TYPE, account.type)
-                    .withValue(RawContacts.DATA_SET, account.dataSet)
-                    .withValue(RawContacts.STARRED, if (starred) 1 else 0)
-                    .build(),
-            )
-            others.forEach {
-                add(ContentProviderOperation.newInsert(Data.CONTENT_URI).withValueBackReference(Data.RAW_CONTACT_ID, 0).withValues(insertValues(it)).build())
-            }
+        val photo = (photos.firstOrNull { it.isPrimary } ?: photos.firstOrNull())?.let(::withFittingPhoto)
+        val kept = others + listOfNotNull(photo)
+        try {
+            insert(account, kind, kept, starred)
+        } catch (e: TransactionTooLargeException) {
+            insert(account, kind, kept.map(::withLighterPhoto).also { if (it == kept) throw e }, starred)
         }
-        val rawId = try {
-            ContentUris.parseId(checkNotNull(apply(operations).first().uri))
+    }
+
+    private fun insert(account: AccountRef, kind: AccountKind, rows: List<DataRow>, starred: Boolean): WriteResult {
+        val operations = mutableListOf(
+            ContentProviderOperation.newInsert(RawContacts.CONTENT_URI)
+                // Always explicit, even if null: otherwise Android picks the Account.
+                .withValue(RawContacts.ACCOUNT_NAME, account.name)
+                .withValue(RawContacts.ACCOUNT_TYPE, account.type)
+                .withValue(RawContacts.DATA_SET, account.dataSet)
+                .withValue(RawContacts.STARRED, if (starred) 1 else 0)
+                .build(),
+        )
+        rows.forEach { addInsert(operations, it) { withValueBackReference(Data.RAW_CONTACT_ID, 0) } }
+        return try {
+            WriteResult.Done(ContentUris.parseId(checkNotNull(apply(operations).first().uri)))
         } catch (e: IllegalArgumentException) {
-            return@write when {
+            when {
                 kind == AccountKind.SYNCED -> WriteResult.Rejected
                 accounts.deviceLocked() -> WriteResult.DeviceLocked
                 else -> WriteResult.Failed(e)
             }
         }
-        // From here on the contact exists, so a cancelled caller must not leave it without its photo.
-        if (photo != null) withContext(NonCancellable) { storePhotoOrRemove(rawId, photo) }
-        WriteResult.Done(rawId)
     }
 
     /**
@@ -178,8 +171,7 @@ class ContactWriter(private val resolver: ContentResolver, private val accounts:
 
     /** Runs [operations] in one transaction. */
     private fun apply(operations: List<ContentProviderOperation>): Array<ContentProviderResult> {
-        // Not an IllegalArgumentException: that is how Android refuses an Account.
-        check(operations.size <= MAX_OPERATIONS) { "Too many operations for one transaction: ${operations.size}" }
+        if (operations.size > MAX_OPERATIONS) throw TransactionTooLargeException("${operations.size} operations")
         return resolver.applyBatch(ContactsContract.AUTHORITY, ArrayList(operations))
     }
 
@@ -210,15 +202,7 @@ class ContactWriter(private val resolver: ContentResolver, private val accounts:
 
     private fun addChange(operations: MutableList<ContentProviderOperation>, raw: RawContact, change: RowChange) {
         when (change) {
-            is RowChange.Insert -> {
-                val photo = if (change.row.mimeType == MimeTypes.PHOTO) picture(change.row) else null
-                operations += ContentProviderOperation.newInsert(Data.CONTENT_URI)
-                    .withValue(Data.RAW_CONTACT_ID, raw.id)
-                    .withValues(insertValues(change.row))
-                    .build()
-                // The provider skips a photo it cannot decode without an error.
-                if (photo != null) operations += assertStored(photo, arrayOf("")) { withSelectionBackReference(0, operations.lastIndex) }
-            }
+            is RowChange.Insert -> addInsert(operations, change.row) { withValue(Data.RAW_CONTACT_ID, raw.id) }
             is RowChange.Update -> {
                 val values = updateValues(raw.row(change.row.id), change.row)
                 if (values.size() > 0) operations += ofRow(ContentProviderOperation.newUpdate(Data.CONTENT_URI), raw, change.row.id).withValues(values).build()
@@ -229,6 +213,18 @@ class ContactWriter(private val resolver: ContentResolver, private val accounts:
             is RowChange.Delete ->
                 operations += ofRow(ContentProviderOperation.newDelete(Data.CONTENT_URI), raw, raw.row(change.rowId).id).build()
         }
+    }
+
+    /** Adds a new row; [ofRaw] tells which Raw contact it belongs to. */
+    private fun addInsert(
+        operations: MutableList<ContentProviderOperation>,
+        row: DataRow,
+        ofRaw: ContentProviderOperation.Builder.() -> ContentProviderOperation.Builder,
+    ) {
+        val photo = if (row.mimeType == MimeTypes.PHOTO) picture(row) else null
+        operations += ContentProviderOperation.newInsert(Data.CONTENT_URI).ofRaw().withValues(insertValues(row)).build()
+        // The provider skips a photo it cannot decode without an error.
+        if (photo != null) operations += assertStored(photo, arrayOf("")) { withSelectionBackReference(0, operations.lastIndex) }
     }
 
     /** Fails if the row with the id [rowId] does not hold [photo], or only its thumbnail because the file could not be written. */
@@ -256,6 +252,19 @@ class ContactWriter(private val resolver: ContentResolver, private val accounts:
         val picture = BitmapFactory.decodeByteArray(row.blob, 0, row.blob.size) ?: return row
         val lighter = ByteArrayOutputStream().also { picture.compress(Bitmap.CompressFormat.JPEG, LOW_QUALITY, it) }.toByteArray()
         return if (lighter.isNotEmpty() && lighter.size < row.blob.size) row.copy(blob = lighter) else row
+    }
+
+    /**
+     * Android decodes a photo whole before it scales it down, so one with a huge number of pixels, which may come from any
+     * file, could be too much for its memory. Such a photo becomes a smaller one here, still at least as large as Android keeps it.
+     */
+    private fun withFittingPhoto(row: DataRow): DataRow {
+        val blob = picture(row)
+        val scale = Integer.highestOneBit(longerSide(blob) / photoSize(DisplayPhoto.DISPLAY_MAX_DIM))
+        if (scale < 2) return row
+        val options = BitmapFactory.Options().apply { inSampleSize = scale }
+        val picture = requireNotNull(BitmapFactory.decodeByteArray(blob, 0, blob.size, options)) { "Not a picture" }
+        return row.copy(blob = ByteArrayOutputStream().also { picture.compress(Bitmap.CompressFormat.JPEG, HIGH_QUALITY, it) }.toByteArray())
     }
 
     private fun RawContact.row(rowId: Long): DataRow =
@@ -310,51 +319,14 @@ class ContactWriter(private val resolver: ContentResolver, private val accounts:
     }
 
     /** Up to this size Android keeps a photo only as the thumbnail in its row, without a file. */
-    private fun thumbnailSize(): Int = checkNotNull(
-        resolver.query(DisplayPhoto.CONTENT_MAX_DIMENSIONS_URI, arrayOf(DisplayPhoto.THUMBNAIL_MAX_DIM), null, null, null),
+    private fun thumbnailSize(): Int = photoSize(DisplayPhoto.THUMBNAIL_MAX_DIM)
+
+    private fun photoSize(column: String): Int = checkNotNull(
+        resolver.query(DisplayPhoto.CONTENT_MAX_DIMENSIONS_URI, arrayOf(column), null, null, null),
     ).use {
         check(it.moveToFirst())
         it.getInt(0)
     }
-
-    private suspend fun storePhotoOrRemove(rawId: Long, jpeg: ByteArray) {
-        try {
-            storePhoto(rawId, jpeg)
-        } catch (e: Exception) {
-            try {
-                apply(listOf(ContentProviderOperation.newDelete(rawUri(rawId)).build()))
-            } catch (removal: Exception) {
-                e.addSuppressed(removal)
-            }
-            throw e
-        }
-    }
-
-    /** Hands [jpeg] to the provider as the first photo of a new contact and waits until it is stored; throws if that does not happen. */
-    private suspend fun storePhoto(rawId: Long, jpeg: ByteArray) {
-        val uri = Uri.withAppendedPath(rawUri(rawId), RawContacts.DisplayPhoto.CONTENT_DIRECTORY)
-        val file = checkNotNull(resolver.openAssetFileDescriptor(uri, "rw"))
-        val problem = try {
-            file.createOutputStream().use { it.write(jpeg) }
-            null
-        } catch (e: IOException) {
-            // Also happens if the picture ends before the data does, as in motion photos. So only the result counts.
-            e
-        }
-        withTimeoutOrNull(PHOTO_TIMEOUT_MS) {
-            while (!hasPhoto(rawId)) delay(PHOTO_POLL_MS)
-        } ?: throw IOException("The photo was not stored", problem)
-    }
-
-    private fun hasPhoto(rawId: Long): Boolean = checkNotNull(
-        resolver.query(
-            Data.CONTENT_URI,
-            arrayOf(Data._ID),
-            "${Data.RAW_CONTACT_ID}=? AND ${Data.MIMETYPE}=?",
-            arrayOf(rawId.toString(), MimeTypes.PHOTO),
-            null,
-        ),
-    ).use { it.count > 0 }
 
     private fun firstRawId(contactId: Long): Long? = checkNotNull(
         resolver.query(

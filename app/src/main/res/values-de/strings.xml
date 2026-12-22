@@ -147,4 +147,73 @@
     <string name="safety_share">Sicherung vom %1$s teilen</string>
     <string name="safety_sharing">Sicherung wird vorbereitet</string>
     <string name="safety_share_failed">Diese Sicherung konnte nicht geteilt werden.</string>
+    <string name="import_contacts">Importieren</string>
+    <string name="import_hint">Wähle eine vCard-Datei (.vcf). Du siehst, was darin ist, bevor etwas importiert wird.</string>
+    <string name="import_choose">Datei auswählen</string>
+    <string name="import_reading">Datei wird gelesen</string>
+    <string name="import_unreadable">Diese Datei lässt sich nicht öffnen.</string>
+    <string name="import_empty">In dieser Datei sind keine Kontakte, die sich importieren lassen.</string>
+    <plurals name="import_found">
+        <item quantity="one">%1$d Kontakt in dieser Datei</item>
+        <item quantity="other">%1$d Kontakte in dieser Datei</item>
+    </plurals>
+    <plurals name="import_broken">
+        <item quantity="one">%1$d Eintrag der Datei ist unlesbar oder leer und wird ausgelassen.</item>
+        <item quantity="other">%1$d Einträge der Datei sind unlesbar oder leer und werden ausgelassen.</item>
+    </plurals>
+    <string name="import_account">Wo sollen die Kontakte gespeichert werden?</string>
+    <string name="import_hidden">Dieses Konto ist ausgeblendet, die Kontakte erscheinen also nicht in der Liste.</string>
+    <string name="import_no_undo">Ein Import lässt sich nicht in einem Schritt rückgängig machen.</string>
+    <string name="import_start">Jetzt importieren</string>
+    <string name="import_no_access">Ohne Zugriff auf deine Kontakte lässt sich nichts importieren.</string>
+    <string name="import_copying">Sicherung wird erstellt</string>
+    <string name="import_writing">Kontakte werden importiert</string>
+    <string name="import_goes_on">Du kannst diesen Bildschirm verlassen. Der Import läuft weiter, Android kann ihn aber anhalten, während du andere Apps benutzt.</string>
+    <string name="import_running">Es läuft noch ein Import. Bitte öffne die Datei danach noch einmal.</string>
+    <string name="import_result_first">Bitte sieh dir zuerst das Ergebnis des letzten Imports an und öffne die Datei dann noch einmal.</string>
+    <string name="import_other_running">Es läuft noch eine andere Änderung an vielen Kontakten. Es wurde nichts importiert.</string>
+    <string name="import_no_copy">Die Sicherung ließ sich nicht erstellen, deshalb wurde nichts importiert. Bitte prüfe, ob auf dem Handy genug Speicher frei ist.</string>
+    <string name="import_over">Der Import ist beendet. Das Ergebnis findest du im Menü unter „Importieren“.</string>
+    <plurals name="import_done">
+        <item quantity="one">%1$d Kontakt importiert</item>
+        <item quantity="other">%1$d Kontakte importiert</item>
+    </plurals>
+    <plurals name="import_left">
+        <item quantity="one">%1$d Kontakt wurde nicht mehr importiert.</item>
+        <item quantity="other">%1$d Kontakte wurden nicht mehr importiert.</item>
+    </plurals>
+    <string name="progress">%1$d von %2$d</string>
+    <string name="stop">Anhalten</string>
+    <string name="stopping">Wird angehalten</string>
+    <string name="done">Fertig</string>
+    <string name="end_stopped">Du hast den Vorgang angehalten.</string>
+    <string name="end_unreadable">Die Datei ließ sich nicht bis zum Ende lesen.</string>
+    <string name="end_same_reason">Der Vorgang wurde beendet, weil viele Kontakte nacheinander aus demselben Grund gescheitert sind.</string>
+    <string name="result_failed">Nicht geklappt (%1$d)</string>
+    <string name="result_without_photo">Ohne Foto, weil es sich nicht verwenden lässt (%1$d)</string>
+    <string name="failure_rejected">Das Konto hat diesen Kontakt nicht angenommen.</string>
+    <string name="failure_no_access">Der Zugriff auf deine Kontakte fehlt.</string>
+    <string name="failure_too_large">Dieser Kontakt enthält zu viele Daten.</string>
+    <string name="failure_other">Android konnte diesen Kontakt nicht speichern.</string>
+    <string name="export">Exportieren</string>
+    <string name="share">Teilen</string>
+    <plurals name="export_count">
+        <item quantity="one">%1$d Kontakt wird in eine vCard-Datei geschrieben.</item>
+        <item quantity="other">%1$d Kontakte werden in eine vCard-Datei geschrieben.</item>
+    </plurals>
+    <string name="export_leaves_out">Kontakte ausgeblendeter Konten fehlen darin.</string>
+    <string name="export_nothing">Deshalb gibt es nichts zu exportieren.</string>
+    <string name="export_writing">Datei wird geschrieben</string>
+    <plurals name="export_done">
+        <item quantity="one">%1$d Kontakt in die Datei geschrieben</item>
+        <item quantity="other">%1$d Kontakte in die Datei geschrieben</item>
+    </plurals>
+    <plurals name="export_photos_lost">
+        <item quantity="one">%1$d Foto ließ sich nicht vollständig lesen und ist in der Datei klein oder fehlt.</item>
+        <item quantity="other">%1$d Fotos ließen sich nicht vollständig lesen und sind in der Datei klein oder fehlen.</item>
+    </plurals>
+    <string name="export_failed">Die Datei konnte nicht geschrieben werden.</string>
+    <string name="export_stopped">Der Export wurde angehalten.</string>
+    <string name="export_leftover">Eine unvollständige Datei ist übrig geblieben. Bitte lösche sie selbst.</string>
+    <string name="export_over">Der Export ist beendet. Das Ergebnis findest du im Menü unter „Exportieren“.</string>
 </resources>

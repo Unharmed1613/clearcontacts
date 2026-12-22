@@ -34,7 +34,6 @@ import eu.clearcontacts.app.core.photoWrite
 import java.io.ByteArrayOutputStream
 import kotlin.random.Random
 import java.io.FileNotFoundException
-import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -121,16 +120,49 @@ class ContactWriterTest {
     }
 
     @Test
-    fun createRemovesTheContactWhenItsPhotoCannotBeStored() = runBlocking {
+    fun createWritesNothingWhenThePhotoCannotBeStored() = runBlocking {
         val before = rawCount()
-        // Has a size, but no picture, so it only fails once the contact exists.
+        // Has a size, but no picture, so only Android finds out.
         val broken = undecodable(jpeg(Color.RED))
 
         val result = writer.create(device, listOf(name("ZZ Test Halb"), photo(broken)))
 
-        // An IOException comes from storing the photo, so the contact did exist.
-        assertTrue("$result", result is WriteResult.Failed && result.cause is IOException)
+        assertTrue("$result", result is WriteResult.Failed && result.cause is OperationApplicationException)
         assertEquals(before, rawCount())
+    }
+
+    @Test
+    fun createCompressesAPhotoMoreIfOtherwiseItIsTooMuchAtOnce() = runBlocking {
+        val noise = noise()
+        val note = note("x".repeat((1024 * 1024 - noise.size) / 2 + 20_000))
+
+        val rawId = done(writer.create(device, listOf(name("ZZ Test Viel Neu"), note, photo(noise))))
+
+        assertTrue(note.values[1] == raw(rawId).only(MimeTypes.NOTE).values[1])
+        assertWhole(rawId)
+    }
+
+    @Test
+    fun createWritesNothingIfItIsTooMuchAtOnceInAnyCase() = runBlocking {
+        val before = rawCount()
+        listOf(listOf(note("x".repeat(600_000))), listOf(note("x".repeat(490_000)), photo(noise())), List(600) { phone("0421 $it") }).forEach { rows ->
+            val result = writer.create(device, listOf(name("ZZ Test Zu Viel Neu")) + rows)
+            assertTrue("$result", result is WriteResult.Failed && result.cause is TransactionTooLargeException)
+        }
+        assertEquals(before, rawCount())
+    }
+
+    @Test
+    fun createMakesAPhotoWithVeryManyPixelsSmallerItself() = runBlocking {
+        val huge = Bitmap.createBitmap(6_000, 6_000, Bitmap.Config.RGB_565).run {
+            eraseColor(Color.GREEN)
+            ByteArrayOutputStream().also { compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        }
+
+        val rawId = done(writer.create(device, listOf(name("ZZ Test Riesig"), photo(huge))))
+
+        assertWhole(rawId)
+        assertColor(Color.GREEN, rawId)
     }
 
     @Test

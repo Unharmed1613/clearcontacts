@@ -1,9 +1,5 @@
 package eu.clearcontacts.app.ui.safety
 
-import android.content.ActivityNotFoundException
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
 import android.text.format.DateUtils
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
@@ -49,6 +45,7 @@ import eu.clearcontacts.app.data.SafetyCopy
 import eu.clearcontacts.app.ui.BackButton
 import eu.clearcontacts.app.ui.ClearTopBar
 import eu.clearcontacts.app.ui.groupShape
+import eu.clearcontacts.app.ui.shareContacts
 import eu.clearcontacts.app.ui.theme.clearColors
 
 /** The Safety copies there are, the newest first. */
@@ -146,17 +143,3 @@ private val Reason.label: Int
         Reason.MOVE -> R.string.safety_move
         Reason.RESTORE -> R.string.safety_restore
     }
-
-/** Lets the user choose an app for the vCard file at [uri]; false if that is not possible. */
-private fun Context.shareContacts(uri: Uri): Boolean {
-    val send = Intent(Intent.ACTION_SEND)
-        .setType("text/x-vcard")
-        .putExtra(Intent.EXTRA_STREAM, uri)
-        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    return try {
-        startActivity(Intent.createChooser(send, null))
-        true
-    } catch (_: ActivityNotFoundException) {
-        false
-    }
-}

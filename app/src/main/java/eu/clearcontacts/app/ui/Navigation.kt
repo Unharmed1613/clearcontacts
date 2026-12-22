@@ -1,5 +1,6 @@
 package eu.clearcontacts.app.ui
 
+import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -10,6 +11,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -18,6 +20,8 @@ import androidx.navigation.toRoute
 import eu.clearcontacts.app.ClearContactsApp
 import eu.clearcontacts.app.R
 import eu.clearcontacts.app.data.ContactsState
+import eu.clearcontacts.app.data.ImportState
+import eu.clearcontacts.app.data.isOver
 import eu.clearcontacts.app.ui.accounts.AccountsScreen
 import eu.clearcontacts.app.ui.contact.ContactScreen
 import eu.clearcontacts.app.ui.edit.EditScreen
@@ -25,6 +29,9 @@ import eu.clearcontacts.app.ui.edit.SaveOutcome
 import eu.clearcontacts.app.ui.list.ListScreen
 import eu.clearcontacts.app.ui.permission.PermissionScreen
 import eu.clearcontacts.app.ui.safety.SafetyScreen
+import eu.clearcontacts.app.ui.transfer.ExportScreen
+import eu.clearcontacts.app.ui.transfer.ImportScreen
+import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
 /** The screens of the app. */
@@ -37,22 +44,47 @@ sealed interface Route {
     /** The form for one Raw contact, or for a new one with [NEW]. */
     @Serializable data class Edit(val rawId: Long = NEW) : Route
 
+    @Serializable data object Import : Route
+
+    /** All visible Contacts, or only the one with [contactId]; see [Contact]. */
+    @Serializable data class Export(val contactId: Long = ALL, val lookupKey: String = "") : Route
+
     @Serializable data object SafetyCopies : Route
 
     @Serializable data object Accounts : Route
 
     companion object {
         const val NEW = 0L
+        const val ALL = 0L
     }
 }
 
+/** [received] is a vCard file from another app that is to be opened; [onReceived] is called as soon as that is done. */
 @Composable
-fun ClearContactsNavHost(navController: NavHostController = rememberNavController()) {
+fun ClearContactsNavHost(received: Uri?, onReceived: () -> Unit, navController: NavHostController = rememberNavController()) {
     val app = LocalContext.current.applicationContext as ClearContactsApp
     // Outside of the screens, so it belongs to the activity.
     val undoHost: UndoHost = viewModel()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(undoHost, lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { undoHost.tellFailures() } }
+    LaunchedEffect(undoHost, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            // Whoever has left the screen meanwhile would not notice that something went wrong.
+            launch { app.imports.state.collect { if (it is ImportState.Finished && !navController.shows<Route.Import>()) undoHost.tell(R.string.import_over) } }
+            launch { app.exports.state.collect { if (it.isOver && !navController.shows<Route.Export>()) undoHost.tell(R.string.export_over) } }
+        }
+    }
+    val open: (Uri) -> Unit = { uri ->
+        if (!app.imports.open { app.contentResolver.openInputStream(uri) }) {
+            undoHost.tell(if (app.imports.state.value is ImportState.Running) R.string.import_running else R.string.import_result_first)
+        }
+    }
+    LaunchedEffect(received) {
+        if (received == null) return@LaunchedEffect
+        open(received)
+        navController.navigate(Route.Import) { launchSingleTop = true }
+        onReceived()
+    }
     MessageArea(undoHost.snackbar) {
         NavHost(navController = navController, startDestination = Route.Home) {
             composable<Route.Home> {
@@ -64,6 +96,8 @@ fun ClearContactsNavHost(navController: NavHostController = rememberNavControlle
                     if (state is ContactsState.Ready) LaunchedEffect(Unit) { app.settings.setContactsDenied(false) }
                     ListScreen(
                         menu = listOf(
+                            MenuEntry(R.string.import_contacts) { navController.navigate(Route.Import) { launchSingleTop = true } },
+                            MenuEntry(R.string.export) { navController.navigate(Route.Export()) { launchSingleTop = true } },
                             MenuEntry(R.string.safety_copies) { navController.navigate(Route.SafetyCopies) { launchSingleTop = true } },
                             MenuEntry(R.string.accounts) { navController.navigate(Route.Accounts) { launchSingleTop = true } },
                         ),
@@ -86,6 +120,9 @@ fun ClearContactsNavHost(navController: NavHostController = rememberNavControlle
                     // While it fades out a screen can still be tapped. A contact being deleted must not be edited
                     // any more, and one being edited not be deleted.
                     onEdit = { rawId -> if (navController.shows(entry)) navController.navigate(Route.Edit(rawId)) { launchSingleTop = true } },
+                    onExport = {
+                        if (navController.shows(entry)) navController.navigate(Route.Export(route.contactId, route.lookupKey)) { launchSingleTop = true }
+                    },
                     onDelete = { rawIds ->
                         if (navController.shows(entry) && navController.popBackStack<Route.Contact>(inclusive = true)) undoHost.delete(rawIds)
                     },
@@ -112,6 +149,18 @@ fun ClearContactsNavHost(navController: NavHostController = rememberNavControlle
                     },
                 )
             }
+            composable<Route.Import> {
+                ImportScreen(onBack = { navController.popBackStack<Route.Import>(inclusive = true) }, onMessage = undoHost::tell, onOpenFile = open)
+            }
+            composable<Route.Export> { entry ->
+                val route = entry.toRoute<Route.Export>()
+                ExportScreen(
+                    contactId = route.contactId.takeIf { it != Route.ALL },
+                    lookupKey = route.lookupKey,
+                    onBack = { navController.popBackStack<Route.Export>(inclusive = true) },
+                    onMessage = undoHost::tell,
+                )
+            }
             composable<Route.SafetyCopies> {
                 SafetyScreen(onBack = { navController.popBackStack<Route.SafetyCopies>(inclusive = true) }, onMessage = undoHost::tell)
             }
@@ -121,6 +170,9 @@ fun ClearContactsNavHost(navController: NavHostController = rememberNavControlle
         }
     }
 }
+
+/** Whether a screen of the kind [T] is the current one. */
+private inline fun <reified T : Route> NavHostController.shows(): Boolean = currentDestination?.hasRoute<T>() == true
 
 /** Whether [entry] is the current screen and not one on its way out. */
 private fun NavHostController.shows(entry: NavBackStackEntry): Boolean = currentBackStackEntry?.id == entry.id

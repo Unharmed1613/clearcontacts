@@ -3,13 +3,17 @@ package eu.clearcontacts.app
 import android.app.Application
 import eu.clearcontacts.app.core.withoutRawContacts
 import eu.clearcontacts.app.data.Accounts
+import eu.clearcontacts.app.data.BulkActions
 import eu.clearcontacts.app.data.ContactReader
 import eu.clearcontacts.app.data.ContactWriter
 import eu.clearcontacts.app.data.ContactsState
+import eu.clearcontacts.app.data.Exports
+import eu.clearcontacts.app.data.Imports
 import eu.clearcontacts.app.data.PendingDelete
 import eu.clearcontacts.app.data.SafetyCopies
 import eu.clearcontacts.app.data.Settings
 import eu.clearcontacts.app.data.ShareFiles
+import eu.clearcontacts.app.data.deviceCountryCode
 import eu.clearcontacts.app.ui.photo.PhotoFiles
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
@@ -42,6 +46,11 @@ class ClearContactsApp : Application() {
 
     /** Reads the contacts itself, because [contacts] leaves some out. The folder is not backed up; see res/xml/backup_rules.xml. */
     val safetyCopies by lazy { SafetyCopies(File(filesDir, "safety"), reader) }
+    val bulkActions by lazy { BulkActions(safetyCopies, writer, accounts) }
+    val imports by lazy { Imports(scope, File(cacheDir, "import"), bulkActions) }
+    val exports by lazy {
+        Exports(scope, shareFiles, reader::withThumbnails, { reader.find(it.id, it.lookupKey) }, reader::fullPhoto, { deviceCountryCode(this) })
+    }
     val pendingDelete by lazy { PendingDelete(scope, awaitReload = { reader.reload() }) { writer.delete(it) } }
 
     /** The phone's contacts as every screen shows them: without those that are being deleted. */

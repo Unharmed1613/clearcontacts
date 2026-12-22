@@ -43,6 +43,7 @@ import eu.clearcontacts.app.core.Overlap
 import eu.clearcontacts.app.ui.BackButton
 import eu.clearcontacts.app.ui.ClearTopBar
 import eu.clearcontacts.app.ui.Unreadable
+import eu.clearcontacts.app.ui.accounts.AccountCard
 import eu.clearcontacts.app.ui.accounts.AccountPicker
 import eu.clearcontacts.app.ui.permission.openAppSettings
 import eu.clearcontacts.app.ui.permission.rememberWriteAccess
@@ -123,7 +124,11 @@ fun EditScreen(rawId: Long?, onBack: () -> Unit, onSaved: (SaveOutcome) -> Unit)
             // Anew for each attempt, so that TalkBack reads the same problem again.
             key(state.problemCount) { state.problem?.let { Problem(it, onOpenSettings = activity::openAppSettings) } }
             if (state.overlaps.isNotEmpty()) Overlaps(state.overlaps)
-            AccountCard(state, onPick = viewModel::pickAccount.takeIf { rawId == null })
+            AccountCard(
+                state.account, state.accounts, state.accountStandsIn,
+                hiddenNote = if (rawId == null && state.account?.key in state.hiddenAccounts) stringResource(R.string.account_hidden) else null,
+                onPick = viewModel::pickAccount.takeIf { rawId == null },
+            )
             PhotoCard(photo, form, enabled = !state.saving, photoSources)
             FormFields(form, viewModel::update)
             Button(
