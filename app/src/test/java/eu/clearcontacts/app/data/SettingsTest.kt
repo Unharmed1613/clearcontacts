@@ -1,11 +1,10 @@
 package eu.clearcontacts.app.data
 
-import androidx.datastore.core.DataStore
-import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
 import eu.clearcontacts.app.core.AccountRef
 import eu.clearcontacts.app.core.NameOrder
-import kotlinx.coroutines.flow.MutableStateFlow
+import java.time.LocalDate
+import java.time.LocalTime
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -13,14 +12,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-
-/** Preferences in memory; the file-backed store needs Android to move files. */
-private class MemoryStore : DataStore<Preferences> {
-    override val data = MutableStateFlow(emptyPreferences())
-
-    override suspend fun updateData(transform: suspend (Preferences) -> Preferences): Preferences =
-        transform(data.value).also { data.value = it }
-}
 
 class SettingsTest {
     private fun test(block: suspend (Settings) -> Unit) = runTest { block(Settings(MemoryStore(), MemoryStore())) }
@@ -89,5 +80,33 @@ class SettingsTest {
         settings.dismissPairs(setOf("1-2", "3-4"))
         settings.replaceRawId(1, 9)
         assertEquals(setOf("2-9", "3-4"), settings.dismissedPairs.first())
+    }
+
+    @Test
+    fun `the birthday reminder starts at 9 without a choice, and keeps both`() = test { settings ->
+        assertNull(settings.birthdayReminder.first())
+        assertEquals(LocalTime.of(9, 0), settings.reminderTime.first())
+
+        settings.setBirthdayReminder(false)
+        settings.setReminderTime(LocalTime.of(18, 45))
+
+        assertEquals("a choice as well", false, settings.birthdayReminder.first())
+        assertEquals(LocalTime.of(18, 45), settings.reminderTime.first())
+    }
+
+    @Test
+    fun `on which day was reminded does not come along to another phone`() = runTest {
+        val phone = MemoryStore()
+        val backedUp = MemoryStore()
+        val settings = Settings(backedUp, phone)
+        assertNull(settings.remindedOn.first())
+        assertNull(settings.birthdaysCheckedOn.first())
+
+        settings.setRemindedOn(LocalDate.of(2026, 12, 30))
+        settings.setBirthdaysCheckedOn(LocalDate.of(2026, 12, 31))
+
+        assertEquals(LocalDate.of(2026, 12, 30), settings.remindedOn.first())
+        assertEquals(LocalDate.of(2026, 12, 31), settings.birthdaysCheckedOn.first())
+        assertEquals(emptyPreferences(), backedUp.data.value)
     }
 }

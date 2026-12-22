@@ -78,7 +78,7 @@
     <string name="contact_unreadable">The contact cannot be read right now. Please open it again later.</string>
     <string name="save_failed">Could not save. Nothing was changed. Please try again.</string>
     <string name="accounts">Accounts</string>
-    <string name="accounts_hint">Contacts of accounts that are switched off do not appear in the list and the search. Nothing is deleted.</string>
+    <string name="accounts_hint">Contacts of accounts that are switched off do not appear in the list, the search and the birthdays. Nothing is deleted.</string>
     <string name="account_locked">Android currently stores new contacts only in the account that is chosen as default in the settings.</string>
     <string name="account_takes_no_new">This account takes no new contacts.</string>
     <string name="account_read_only">This account does not allow changes.</string>
@@ -483,4 +483,30 @@
     <string name="merge_not_locked">They can only be linked: something of the contact that would stay is protected against changes.</string>
     <string name="move_interrupted_maybe">A contact was being moved when the app was closed. It may now exist twice. Please compare the two and delete one of them.</string>
     <string name="move_defaults_unchecked">Android did not answer, so the app could not check whether other contacts have lost the mark for their default number or address.</string>
+    <string name="birthdays">Birthdays</string>
+    <string name="birthdays_reading">Reading birthdays</string>
+    <string name="birthdays_none">None of the contacts shown has a birthday.</string>
+    <string name="birthdays_on_day">Today</string>
+    <string name="birthdays_next">Coming up</string>
+    <string name="birthday_turns">%1$s · turns %2$d</string>
+    <plurals name="birthdays_unreadable">
+        <item quantity="one">The birthday of %1$d contact cannot be read as a date, so it is missing in the list:</item>
+        <item quantity="other">The birthdays of %1$d contacts cannot be read as dates, so they are missing in the list:</item>
+    </plurals>
+    <plurals name="birthdays_today">
+        <item quantity="one">Birthday today</item>
+        <item quantity="other">%1$d birthdays today</item>
+    </plurals>
+    <string name="name_with_age">%1$s (%2$d)</string>
+    <string name="reminder_channel">Birthday reminder</string>
+    <string name="settings">Settings</string>
+    <string name="settings_sort">Sort list by</string>
+    <string name="settings_sort_first">First name</string>
+    <string name="settings_sort_last">Last name</string>
+    <string name="settings_reminder">Remind me of birthdays</string>
+    <string name="settings_reminder_hint">One notification on the day itself, with all birthdays of that day. Contacts of hidden accounts are left out.</string>
+    <string name="settings_reminder_time">Time</string>
+    <string name="settings_cleardays">cleardays is installed on this phone. That is all clearcontacts can see, not whether cleardays reminds you of birthdays.</string>
+    <string name="settings_reminder_refused">Without permission for notifications, clearcontacts cannot remind you. You can grant it in Android\'s settings.</string>
+    <string name="settings_reminder_blocked">No reminder can appear right now, because notifications of clearcontacts are switched off in Android.</string>
 </resources>

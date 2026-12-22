@@ -157,7 +157,7 @@ internal val MESSENGERS = listOf(
  * [placeholderYear]. A text that is no date stays as it is.
  */
 internal fun eventDate(text: String, placeholderYear: String? = null): String {
-    val date = parseBirthday(text) ?: return text
+    val date = parseWritten(text) ?: return text
     return when {
         date.year == null || date.year == placeholderYear?.trim()?.toIntOrNull() -> date.copy(year = null).stored()
         // May have a time as well.

@@ -77,7 +77,7 @@
     <string name="contact_unreadable">Der Kontakt lässt sich gerade nicht lesen. Bitte öffne ihn später noch einmal.</string>
     <string name="save_failed">Speichern hat nicht geklappt. Es wurde nichts geändert. Bitte noch einmal versuchen.</string>
     <string name="accounts">Konten</string>
-    <string name="accounts_hint">Kontakte aus ausgeschalteten Konten erscheinen nicht in Liste und Suche. Gelöscht wird dabei nichts.</string>
+    <string name="accounts_hint">Kontakte aus ausgeschalteten Konten erscheinen nicht in Liste, Suche und Geburtstagen. Gelöscht wird dabei nichts.</string>
     <string name="account_locked">Android speichert neue Kontakte zurzeit nur im Konto, das in den Einstellungen als Standard gewählt ist.</string>
     <string name="account_takes_no_new">Dieses Konto nimmt keine neuen Kontakte an.</string>
     <string name="account_read_only">Dieses Konto erlaubt keine Änderungen.</string>
@@ -482,4 +482,30 @@
     <string name="merge_not_locked">Hier geht nur Verknüpfen: Etwas von dem Kontakt, der bleiben würde, ist vor Änderungen geschützt.</string>
     <string name="move_interrupted_maybe">Ein Kontakt wurde gerade verschoben, als die App beendet wurde. Es gibt ihn jetzt vielleicht doppelt. Bitte vergleiche die beiden und lösche einen davon.</string>
     <string name="move_defaults_unchecked">Android hat nicht geantwortet. Deshalb konnte die App nicht prüfen, ob andere Kontakte die Markierung für ihre Standardnummer oder Standardadresse verloren haben.</string>
+    <string name="birthdays">Geburtstage</string>
+    <string name="birthdays_reading">Geburtstage werden gelesen</string>
+    <string name="birthdays_none">Bei keinem der angezeigten Kontakte ist ein Geburtstag eingetragen.</string>
+    <string name="birthdays_on_day">Heute</string>
+    <string name="birthdays_next">Demnächst</string>
+    <string name="birthday_turns">%1$s · wird %2$d</string>
+    <plurals name="birthdays_unreadable">
+        <item quantity="one">Bei %1$d Kontakt lässt sich der Geburtstag nicht als Datum lesen, deshalb fehlt er in der Liste:</item>
+        <item quantity="other">Bei %1$d Kontakten lässt sich der Geburtstag nicht als Datum lesen, deshalb fehlen sie in der Liste:</item>
+    </plurals>
+    <plurals name="birthdays_today">
+        <item quantity="one">Geburtstag heute</item>
+        <item quantity="other">%1$d Geburtstage heute</item>
+    </plurals>
+    <string name="name_with_age">%1$s (%2$d)</string>
+    <string name="reminder_channel">Erinnerung an Geburtstage</string>
+    <string name="settings">Einstellungen</string>
+    <string name="settings_sort">Liste sortieren nach</string>
+    <string name="settings_sort_first">Vorname</string>
+    <string name="settings_sort_last">Nachname</string>
+    <string name="settings_reminder">An Geburtstage erinnern</string>
+    <string name="settings_reminder_hint">Eine Mitteilung am Tag selbst, mit allen Geburtstagen des Tages. Kontakte ausgeblendeter Konten fehlen darin.</string>
+    <string name="settings_reminder_time">Uhrzeit</string>
+    <string name="settings_cleardays">cleardays ist auf diesem Handy installiert. clearcontacts erkennt nur das, nicht ob cleardays an Geburtstage erinnert.</string>
+    <string name="settings_reminder_refused">Ohne die Erlaubnis für Mitteilungen kann clearcontacts nicht erinnern. Du kannst sie in den Einstellungen von Android geben.</string>
+    <string name="settings_reminder_blocked">Zurzeit kann keine Erinnerung erscheinen, weil Mitteilungen von clearcontacts in Android ausgeschaltet sind.</string>
 </resources>

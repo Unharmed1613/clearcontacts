@@ -8,6 +8,8 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -15,6 +17,8 @@ import eu.clearcontacts.app.core.AccountRef
 import eu.clearcontacts.app.core.NameOrder
 import eu.clearcontacts.app.core.dismissalKeysWith
 import java.io.File
+import java.time.LocalDate
+import java.time.LocalTime
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.Json
@@ -59,6 +63,20 @@ class Settings(private val store: DataStore<Preferences>, private val phone: Dat
     /** True once the user refused to share the contacts, until access is granted. */
     val contactsDenied: Flow<Boolean> = store.data.map { it[CONTACTS_DENIED] ?: false }
 
+    /** Whether the user wants to be reminded of birthdays; null without a choice. See [eu.clearcontacts.app.core.ownReminderActive]. */
+    val birthdayReminder: Flow<Boolean?> = store.data.map { it[BIRTHDAY_REMINDER] }
+
+    /** When the reminder of birthdays comes. */
+    val reminderTime: Flow<LocalTime> = store.data.map { prefs ->
+        prefs[REMINDER_MINUTE]?.let { LocalTime.of(it / 60, it % 60) } ?: LocalTime.of(9, 0)
+    }
+
+    /** For which day a reminder of birthdays was shown last. */
+    val remindedOn: Flow<LocalDate?> = phone.data.map { it[REMINDED_ON]?.let(LocalDate::ofEpochDay) }
+
+    /** For which day was looked for birthdays last, whether there were any or not. */
+    val birthdaysCheckedOn: Flow<LocalDate?> = phone.data.map { it[BIRTHDAYS_CHECKED_ON]?.let(LocalDate::ofEpochDay) }
+
     /** Pairs that the user does not take for Duplicates; see [eu.clearcontacts.app.core.dismissalKeys]. */
     val dismissedPairs: Flow<Set<String>> = phone.data.map { it[DISMISSED_PAIRS] ?: emptySet() }
 
@@ -99,6 +117,14 @@ class Settings(private val store: DataStore<Preferences>, private val phone: Dat
 
     suspend fun setContactsDenied(denied: Boolean) { store.edit { it[CONTACTS_DENIED] = denied } }
 
+    suspend fun setBirthdayReminder(isWanted: Boolean) { store.edit { it[BIRTHDAY_REMINDER] = isWanted } }
+
+    suspend fun setReminderTime(time: LocalTime) { store.edit { it[REMINDER_MINUTE] = time.hour * 60 + time.minute } }
+
+    suspend fun setRemindedOn(day: LocalDate) { phone.edit { it[REMINDED_ON] = day.toEpochDay() } }
+
+    suspend fun setBirthdaysCheckedOn(day: LocalDate) { phone.edit { it[BIRTHDAYS_CHECKED_ON] = day.toEpochDay() } }
+
     private fun Preferences.nameOrder(key: Preferences.Key<String>): NameOrder =
         NameOrder.entries.firstOrNull { it.name == this[key] } ?: NameOrder.FIRST_LAST
 
@@ -108,6 +134,10 @@ class Settings(private val store: DataStore<Preferences>, private val phone: Dat
         val HIDDEN_ACCOUNTS = stringSetPreferencesKey("hidden_accounts")
         val NEW_CONTACT_ACCOUNT = stringPreferencesKey("new_contact_account")
         val DISMISSED_PAIRS = stringSetPreferencesKey("dismissed_pairs")
+        val BIRTHDAY_REMINDER = booleanPreferencesKey("birthday_reminder")
+        val REMINDER_MINUTE = intPreferencesKey("reminder_minute")
+        val REMINDED_ON = longPreferencesKey("reminded_on")
+        val BIRTHDAYS_CHECKED_ON = longPreferencesKey("birthdays_checked_on")
         val CONTACTS_DENIED = booleanPreferencesKey("contacts_denied")
     }
 }

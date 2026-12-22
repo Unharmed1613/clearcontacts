@@ -13,6 +13,13 @@ data class Birthday(val month: Int, val day: Int, val year: Int?) {
         return (date.year - year - if (date < thisYear) 1 else 0).takeIf { it >= 0 }
     }
 
+    /** The next time it comes round, [today] included; 29 February falls on the 28th in years without one. */
+    internal fun nextFrom(today: LocalDate): LocalDate {
+        // A leap year, or 29 February would not be possible.
+        val inLeapYear = LocalDate.of(2000, month, day)
+        return inLeapYear.withYear(today.year).takeIf { it >= today } ?: inLeapYear.withYear(today.year + 1)
+    }
+
     /** As Android stores it: 1985-05-03 or --05-03. */
     fun stored(): String {
         val date = "%02d-%02d".format(Locale.ROOT, month, day)
@@ -23,8 +30,14 @@ data class Birthday(val month: Int, val day: Int, val year: Int?) {
 /** 1985-05-03, 19850503 or without a year --05-03; some apps add a time. */
 private val DATE = Regex("""(?:(\d{4})-?|--)(\d{2})-?(\d{2})(?:T.*)?""")
 
+/** Google and Android give this year to a birthday without one. */
+private const val NO_YEAR = 1604
+
 /** The date in [text] as Android stores it; null if it is none. */
-fun parseBirthday(text: String): Birthday? {
+fun parseBirthday(text: String): Birthday? = parseWritten(text)?.let { if (it.year == NO_YEAR) it.copy(year = null) else it }
+
+/** Like [parseBirthday], but with the year as it is written there, whatever it stands for. */
+internal fun parseWritten(text: String): Birthday? {
     val (year, month, day) = DATE.matchEntire(text.trim())?.destructured ?: return null
     return try {
         // Without a year, 29 February has to be possible.
@@ -34,3 +47,41 @@ fun parseBirthday(text: String): Birthday? {
         null
     }
 }
+
+/**
+ * The next [birthday] of [contact], on [date]. [turns] is the age that is reached then; null if the year is not known, in the
+ * future or that of the birth itself.
+ */
+data class Upcoming(val contact: Contact, val date: LocalDate, val turns: Int?, val birthday: Birthday)
+
+/**
+ * The next birthday of each of [contacts], the nearest first and those of one day in the order of [contacts].
+ *
+ * If the linked parts of a Contact have birthdays that fall on different dates, it appears once for each date, because
+ * nobody knows which one is right. For one date it appears only once, without a year if several are given for it.
+ */
+fun upcoming(contacts: List<Contact>, today: LocalDate): List<Upcoming> = contacts.flatMap { contact ->
+    contact.birthdayTexts.mapNotNull(::parseBirthday).groupBy { it.nextFrom(today) }.map { (date, birthdays) ->
+        val year = birthdays.mapNotNull { it.year }.distinct().singleOrNull()
+        val birthday = birthdays.firstOrNull { it.year == year } ?: birthdays.first().copy(year = null)
+        Upcoming(contact, date, birthday.ageOn(date)?.takeIf { it > 0 }, birthday)
+    }
+}.sortedBy { it.date }
+
+/** Those of [contacts] who have a birthday, but none that can be read, so that they are missing in [upcoming]. */
+fun unreadableBirthdays(contacts: List<Contact>): List<Contact> =
+    contacts.filter { contact -> contact.birthdayTexts.let { texts -> texts.isNotEmpty() && texts.all { parseBirthday(it) == null } } }
+
+/** The birthdays of all parts as they are stored. */
+val Contact.birthdayTexts: List<String>
+    get() = raws.flatMap { it.rows }
+        .filter { it.mimeType == MimeTypes.EVENT && it.values[2] == MimeTypes.EVENT_TYPE_BIRTHDAY }
+        .mapNotNull { row -> row.values[1]?.takeIf { it.isNotBlank() } }
+
+/**
+ * Whether clearcontacts itself reminds of birthdays. It does not unless the user has chosen so, and what the user has chosen
+ * counts whether cleardays is installed or not. So [clearDaysInstalled] changes nothing for as long as the reminder is off
+ * at the start.
+ */
+@Suppress("UNUSED_PARAMETER")
+fun ownReminderActive(userChoice: Boolean?, clearDaysInstalled: Boolean): Boolean = userChoice ?: false

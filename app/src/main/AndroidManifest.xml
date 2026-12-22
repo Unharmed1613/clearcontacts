@@ -3,12 +3,18 @@
 
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <uses-permission android:name="android.permission.WRITE_CONTACTS" />
+    <!-- For the reminder of birthdays, which is off until the user switches it on. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <!-- Without this Android 12 and newer hide which other apps sync contacts and send changes back. -->
     <queries>
         <intent>
             <action android:name="android.content.SyncAdapter" />
         </intent>
+        <!-- cleardays can remind of birthdays as well; the settings say so if it is there. -->
+        <package android:name="eu.cleardays.app" />
+        <package android:name="eu.cleardays.app.debug" />
     </queries>
 
     <application
@@ -39,6 +45,22 @@
                 <data android:mimeType="text/vcard" />
             </intent-filter>
         </activity>
+
+        <receiver
+            android:name=".reminders.AlarmReceiver"
+            android:exported="false" />
+
+        <!-- Not exported: all of these come from Android itself, which reaches it anyway. -->
+        <receiver
+            android:name=".reminders.BootReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
 
         <!-- Lets the camera app write into one file of the cache and others read one that is shared with them; every address is handed out by hand. -->
         <provider

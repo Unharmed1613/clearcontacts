@@ -141,6 +141,9 @@ class ContactReader(context: Context, scope: CoroutineScope) {
         }
     }
 
+    /** The Contacts of all Accounts as [state] has them, but read just now. Throws if that is not possible, also without access. */
+    suspend fun loadNow(): List<Contact> = withContext(Dispatchers.IO) { read(contactId = null) }
+
     /** [contact] with the blobs of its photo rows, which are only thumbnails if there is a file. Throws if they cannot all be read. */
     suspend fun withThumbnails(contact: Contact): Contact = withContext(Dispatchers.IO) {
         val ids = contact.raws.flatMap { it.photos }.map { it.id }

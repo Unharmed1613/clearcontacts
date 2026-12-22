@@ -25,6 +25,8 @@ import eu.clearcontacts.app.data.UnfinishedMove
 import eu.clearcontacts.app.data.UnfinishedMoves
 import eu.clearcontacts.app.data.deviceCountryCode
 import eu.clearcontacts.app.data.logProblem
+import eu.clearcontacts.app.reminders.AndroidReminderPhone
+import eu.clearcontacts.app.reminders.BirthdayReminder
 import eu.clearcontacts.app.ui.photo.PhotoFiles
 import java.io.File
 import kotlinx.coroutines.CancellationException
@@ -99,6 +101,13 @@ class ClearContactsApp : Application() {
         Exports(scope, shareFiles, reader::withThumbnails, { reader.find(it.id, it.lookupKey) }, reader::fullPhoto, { deviceCountryCode(this) })
     }
     val pendingDelete by lazy { PendingDelete(scope, awaitReload = { reader.reload() }) { writer.delete(it) } }
+
+    val birthdayReminder by lazy {
+        BirthdayReminder(
+            settings,
+            AndroidReminderPhone(this, load = { reader.loadNow().withoutRawContacts(pendingDelete.hidden.value) }, displayOrder = { settings.displayOrder.first() }),
+        )
+    }
 
     /** The phone's contacts as every screen shows them: without those that are being deleted. */
     val contacts: Flow<ContactsState> by lazy {

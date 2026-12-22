@@ -29,6 +29,7 @@ import eu.clearcontacts.app.data.RestoreState
 import eu.clearcontacts.app.data.WriteResult
 import eu.clearcontacts.app.data.isOver
 import eu.clearcontacts.app.ui.accounts.AccountsScreen
+import eu.clearcontacts.app.ui.birthdays.BirthdaysScreen
 import eu.clearcontacts.app.ui.contact.ContactScreen
 import eu.clearcontacts.app.ui.duplicates.DuplicatesScreen
 import eu.clearcontacts.app.ui.duplicates.PairScreen
@@ -41,6 +42,7 @@ import eu.clearcontacts.app.ui.move.MoveScreen
 import eu.clearcontacts.app.ui.permission.PermissionScreen
 import eu.clearcontacts.app.ui.safety.RestoreScreen
 import eu.clearcontacts.app.ui.safety.SafetyScreen
+import eu.clearcontacts.app.ui.settings.SettingsScreen
 import eu.clearcontacts.app.ui.transfer.ExportScreen
 import eu.clearcontacts.app.ui.transfer.ImportScreen
 import kotlinx.coroutines.launch
@@ -76,15 +78,28 @@ sealed interface Route {
 
     @Serializable data object Accounts : Route
 
+    @Serializable data object Birthdays : Route
+
+    @Serializable data object Settings : Route
+
     companion object {
         const val NEW = 0L
         const val ALL = 0L
     }
 }
 
-/** [received] is a vCard file from another app that is to be opened; [onReceived] is called as soon as that is done. */
+/**
+ * [received] is a vCard file from another app that is to be opened, [reminded] the screen that a tapped reminder leads to;
+ * [onReceived] and [onReminded] are called as soon as that is done.
+ */
 @Composable
-fun ClearContactsNavHost(received: Uri?, onReceived: () -> Unit, navController: NavHostController = rememberNavController()) {
+fun ClearContactsNavHost(
+    received: Uri?,
+    onReceived: () -> Unit,
+    reminded: Route?,
+    onReminded: () -> Unit,
+    navController: NavHostController = rememberNavController(),
+) {
     val app = LocalContext.current.applicationContext as ClearContactsApp
     // Outside of the screens, so it belongs to the activity.
     val undoHost: UndoHost = viewModel()
@@ -109,6 +124,12 @@ fun ClearContactsNavHost(received: Uri?, onReceived: () -> Unit, navController: 
         open(received)
         navController.navigate(Route.Import) { launchSingleTop = true }
         onReceived()
+    }
+    LaunchedEffect(reminded) {
+        if (reminded == null) return@LaunchedEffect
+        // A Contact on top may be another one, whose screen must not be taken over.
+        navController.navigate(reminded) { launchSingleTop = reminded !is Route.Contact }
+        onReminded()
     }
     val interrupted by app.interruptedMove.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
@@ -136,11 +157,13 @@ fun ClearContactsNavHost(received: Uri?, onReceived: () -> Unit, navController: 
                     if (state is ContactsState.Ready) LaunchedEffect(Unit) { app.settings.setContactsDenied(false) }
                     ListScreen(
                         menu = listOf(
+                            MenuEntry(R.string.birthdays) { navController.navigate(Route.Birthdays) { launchSingleTop = true } },
+                            MenuEntry(R.string.duplicates) { navController.navigate(Route.Duplicates) { launchSingleTop = true } },
                             MenuEntry(R.string.import_contacts) { navController.navigate(Route.Import) { launchSingleTop = true } },
                             MenuEntry(R.string.export) { navController.navigate(Route.Export()) { launchSingleTop = true } },
-                            MenuEntry(R.string.duplicates) { navController.navigate(Route.Duplicates) { launchSingleTop = true } },
                             MenuEntry(R.string.safety_copies) { navController.navigate(Route.SafetyCopies) { launchSingleTop = true } },
                             MenuEntry(R.string.accounts) { navController.navigate(Route.Accounts) { launchSingleTop = true } },
+                            MenuEntry(R.string.settings) { navController.navigate(Route.Settings) { launchSingleTop = true } },
                         ),
                         onAdd = { navController.navigate(Route.Edit()) { launchSingleTop = true } },
                         onOpenContact = {
@@ -267,6 +290,15 @@ fun ClearContactsNavHost(received: Uri?, onReceived: () -> Unit, navController: 
             }
             composable<Route.Accounts> {
                 AccountsScreen(onBack = { navController.popBackStack<Route.Accounts>(inclusive = true) })
+            }
+            composable<Route.Birthdays> {
+                BirthdaysScreen(
+                    onBack = { navController.popBackStack<Route.Birthdays>(inclusive = true) },
+                    onOpenContact = { navController.navigate(Route.Contact(it.id, it.lookupKey)) { launchSingleTop = true } },
+                )
+            }
+            composable<Route.Settings> {
+                SettingsScreen(onBack = { navController.popBackStack<Route.Settings>(inclusive = true) })
             }
         }
     }
