@@ -15,6 +15,7 @@ import eu.clearcontacts.app.core.restoreDiff
 import eu.clearcontacts.app.core.shownPhoto
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 import java.time.Instant
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.asFlow
@@ -28,6 +29,9 @@ class FakePhone : RestoreAccess {
 
     var isLocked = false
     var separateResult: WriteResult? = null
+
+    /** How many Raw contacts [separate] manages before it fails, or null if it always works. */
+    var separationsUntilFailure: Int? = null
     val unreadablePhotos = mutableSetOf<Long>()
     private val originsFile = File.createTempFile("origins", null).also { it.deleteOnExit() }
     private var origins = PhotoOrigins(originsFile)
@@ -42,6 +46,9 @@ class FakePhone : RestoreAccess {
     /** Raw contacts, and which Contact each belongs to. */
     val raws = linkedMapOf<Long, RawContact>()
     val contactOf = mutableMapOf<Long, Long>()
+
+    /** Pairs of Raw contacts with Android's mark "keep separate". */
+    private val apart = mutableSetOf<Set<Long>>()
     private var nextId = 1L
 
     /** What the copy holds; see [takeCopy]. */
@@ -80,6 +87,11 @@ class FakePhone : RestoreAccess {
 
     fun join(vararg ids: Long) = ids.forEach { contactOf[it] = contactOf.getValue(ids.first()) }
 
+    /** Marks those of [ids] that belong to different Contacts, as separating them does. */
+    fun keepApart(vararg ids: Long) {
+        for (a in ids) for (b in ids) if (contactOf[a] != contactOf[b]) apart += setOf(a, b)
+    }
+
     fun number(id: Long) = raws.getValue(id).rows.firstOrNull { it.mimeType == MimeTypes.PHONE }?.values?.get(1)
     fun names() = raws.values.map { raw -> raw.rows.first { it.mimeType == MimeTypes.NAME }.values.getValue(1) }
 
@@ -111,14 +123,21 @@ class FakePhone : RestoreAccess {
     override suspend fun linkedWith(rawId: Long): Set<Long> = contactOf[rawId]?.let { own -> raws.keys.filter { contactOf[it] == own }.toSet() }.orEmpty()
     override fun photos(copy: SafetyCopy, indexes: Set<Int>) = photoFlow?.invoke(indexes) ?: photosInCopy.filterKeys { it in indexes }.toList().sortedBy { it.first }.asFlow()
 
-    /** Links the new Raw contact [id] with one of the same name and number, whatever its Account, as Android does by itself. */
-    private fun linkWithNamesake(id: Long) {
+    /**
+     * Links the new Raw contact [id] with everybody of the same name and number, whatever the Account, as Android does by
+     * itself. That links those with each other, too, unless one of them is marked to be kept separate from another.
+     */
+    private fun linkWithNamesakes(id: Long) {
         fun values(raw: RawContact, mimeType: String) = raw.rows.filter { it.mimeType == mimeType }.mapNotNull { it.values[1] }
         val own = raws.getValue(id)
-        val namesake = raws.values.firstOrNull { other ->
-            other.id != id && values(other, MimeTypes.NAME).any { it in values(own, MimeTypes.NAME) } && values(other, MimeTypes.PHONE).any { it in values(own, MimeTypes.PHONE) }
-        } ?: return
-        contactOf[id] = contactOf.getValue(namesake.id)
+        val namesakes = raws.values.filter { other ->
+            other.id != id && listOf(MimeTypes.NAME, MimeTypes.PHONE).all { kind -> values(other, kind).any { it in values(own, kind) } }
+        }
+        for (namesake in namesakes) {
+            val present = contacts().first { contact -> contact.raws.any { it.id == id } }.raws.map { it.id }
+            val joining = contactOf.filterValues { it == contactOf[namesake.id] }.keys.filter { it in raws }
+            if (present.none { a -> joining.any { b -> setOf(a, b) in apart } }) joining.forEach { contactOf[it] = contactOf.getValue(id) }
+        }
     }
 
     fun create(account: AccountRef, rows: List<DataRow>, starred: Boolean): WriteResult {
@@ -126,7 +145,7 @@ class FakePhone : RestoreAccess {
         createResult(rows)?.let { return it }
         if (account == device && isLocked) return WriteResult.DeviceLocked
         val id = add(*rows.map(::stored).toTypedArray(), account = account, starred = starred)
-        linkWithNamesake(id)
+        linkWithNamesakes(id)
         return WriteResult.Done(id)
     }
 
@@ -152,6 +171,7 @@ class FakePhone : RestoreAccess {
         linkResult?.let { return it }
         // Whoever is linked with one of them already comes along.
         val contacts = rawIds.map { contactOf.getValue(it) }.toSet()
+        apart.removeAll { rawIds.containsAll(it) }
         contactOf.filterValues { it in contacts }.keys.forEach { contactOf[it] = contacts.first() }
         return WriteResult.Done(rawIds.first())
     }
@@ -159,7 +179,13 @@ class FakePhone : RestoreAccess {
     override suspend fun separate(rawId: Long, others: Set<Long>): WriteResult {
         log += "separate"
         separateResult?.let { return it }
-        if (linkedWith(rawId).any { it in others }) contactOf[rawId] = nextId++
+        // One by one like the real one. They stay together, and so does everybody else with rawId.
+        val contact = nextId++
+        others.forEachIndexed { index, other ->
+            if (index == separationsUntilFailure) return WriteResult.Failed(IOException("in the middle"))
+            apart += setOf(rawId, other)
+            if (contactOf[other] == contactOf[rawId]) contactOf[other] = contact
+        }
         return WriteResult.Done(rawId)
     }
 

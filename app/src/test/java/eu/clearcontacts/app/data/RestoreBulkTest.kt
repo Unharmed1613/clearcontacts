@@ -396,6 +396,7 @@ class RestoreBulkTest {
         val all = listOf(hans("Vater"), phone.add(phone.name("Werkstatt"), phone.phone("0421 2")), hans("Sohn"), phone.add(phone.name("Praxis"), phone.phone("0421 3")))
         phone.join(all[0], all[1])
         phone.join(all[2], all[3])
+        phone.keepApart(all[0], all[2])
         phone.takeCopy()
         return all
     }
@@ -437,7 +438,7 @@ class RestoreBulkTest {
     @Test
     fun `a contact without a link is not linked with its namesake`() = runTest {
         val father = hans("Vater")
-        hans("Sohn")
+        phone.keepApart(father, hans("Sohn"))
         phone.takeCopy()
         phone.raws -= father
 
@@ -470,6 +471,7 @@ class RestoreBulkTest {
         phone.raws -= setOf(father, twin)
         // Two that the card in the cloud could be.
         val others = listOf("b", "c").map { hans(it, account = phone.cloud) }
+        phone.keepApart(others[0], others[1])
         val preview = preview()
         assertEquals(1, preview.diff.unclear.size)
 
@@ -520,6 +522,38 @@ class RestoreBulkTest {
     }
 
     @Test
+    fun `of two namesakes linked at once only the one that the copy knows is separated`() = runTest {
+        val father = hans("Vater")
+        val son = hans("Sohn")
+        phone.keepApart(father, son)
+        phone.takeCopy()
+        phone.raws -= father
+        val new = hans("Neu in der Cloud", account = phone.cloud)
+
+        val result = restore(preview().offered).getOrThrow()
+
+        assertEquals(BulkResult(1, emptyList(), linkedToo = listOf("Hans")), result)
+        assertEquals(setOf(setOf("Vater", "Neu in der Cloud"), setOf("Sohn")), links())
+        assertEquals("the new one is not separated", 2, phone.linkedWith(new).size)
+    }
+
+    @Test
+    fun `if separating fails halfway the result says so, and nobody else is linked`() = runTest {
+        val father = hans("Vater")
+        val sons = listOf("a", "b").map { hans(it) }
+        phone.join(sons[0], sons[1])
+        phone.keepApart(father, sons[0], sons[1])
+        phone.takeCopy()
+        phone.raws -= father
+        phone.separationsUntilFailure = 1
+
+        val result = restore(preview().offered).getOrThrow()
+
+        assertEquals(BulkResult(1, emptyList(), maybeLinked = listOf("Hans")), result)
+        assertEquals("one is separated, the other is not yet", setOf(setOf("Vater", "b"), setOf("a")), links())
+    }
+
+    @Test
     fun `whatever was deleted, afterwards everybody is linked as in the copy, in any order`() = runTest {
         val random = kotlin.random.Random(19)
         repeat(200) { round ->
@@ -530,6 +564,8 @@ class RestoreBulkTest {
                 if (who == "Werkstatt" || who == "Praxis") phone.add(phone.name(who), phone.phone("0421 2")) else hans(who)
             }
             groups.forEach { group -> phone.join(*group.map(ids::getValue).toLongArray()) }
+            // Or Android would have linked those of the same name long ago.
+            phone.keepApart(*ids.filterKeys { it != "Werkstatt" && it != "Praxis" }.values.toLongArray())
             phone.takeCopy()
             phone.raws -= ids.values.filter { random.nextInt(3) > 0 }.toSet()
 

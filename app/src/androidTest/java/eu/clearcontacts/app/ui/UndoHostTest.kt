@@ -66,7 +66,7 @@ class UndoHostTest {
     fun undoShowsTheUntouchedContactAgain() {
         val contact = create("ZZ Test Zurück")
 
-        delete(contact.raws.map { it.id })
+        delete(contact)
         waitUntil("hidden") { shown(contact.id) == null }
         onMain { host.snackbar.currentSnackbarData!!.performAction() }
 
@@ -79,7 +79,7 @@ class UndoHostTest {
     @Test
     fun leavingTheAppDeletesAndTheContactNeverComesBack() {
         val contact = create("ZZ Test Weg")
-        delete(contact.raws.map { it.id })
+        delete(contact)
         waitUntil("hidden") { shown(contact.id) == null }
 
         val seen = mutableListOf<Boolean>()
@@ -121,7 +121,7 @@ class UndoHostTest {
     fun aFailedDeletionIsToldAndTheContactIsBack() {
         val contact = create("ZZ Test Bleibt")
         // Refused for being too many before anything is written; besides, nobody has the other ids.
-        delete(contact.raws.map { it.id } + (1L..500L).map { Long.MAX_VALUE - it })
+        delete(listOf(ownPart(contact)) + (1L..500L).map { Long.MAX_VALUE - it })
         waitUntil("hidden") { shown(contact.id) == null }
 
         app.pendingDelete.commitNow()
@@ -144,9 +144,9 @@ class UndoHostTest {
         val visible = CoroutineScope(Job() + Dispatchers.Main)
         visible.launch { host.tellFailures() }
         // Refused for being too many before anything is written; besides, nobody has the other ids.
-        delete(failing.raws.map { it.id } + (1L..500L).map { Long.MAX_VALUE - it })
+        delete(listOf(ownPart(failing)) + (1L..500L).map { Long.MAX_VALUE - it })
 
-        delete(other.raws.map { it.id })
+        delete(other)
         waitUntil("the first one is back") { shown(failing.id) == failing }
         runBlocking { delay(500) }
         assertEquals(app.getString(R.string.deleting), message())
@@ -161,7 +161,7 @@ class UndoHostTest {
     fun anEditSavedMeanwhileWaitsForTheUndoOfADeletion() {
         val edited = create("ZZ Test Bearbeitet")
         val doomed = create("ZZ Test Andere")
-        delete(doomed.raws.map { it.id })
+        delete(doomed)
         val undo = changeNumber(edited)
 
         onMain { host.offer(R.string.saved) { undo.run(app.writer) } }
@@ -183,8 +183,8 @@ class UndoHostTest {
         val other = create("ZZ Test Andere")
         val visible = CoroutineScope(Job() + Dispatchers.Main)
         visible.launch { host.tellFailures() }
-        delete(failing.raws.map { it.id } + (1L..500L).map { Long.MAX_VALUE - it })
-        delete(other.raws.map { it.id })
+        delete(listOf(ownPart(failing)) + (1L..500L).map { Long.MAX_VALUE - it })
+        delete(other)
         onMain {
             host.offer(R.string.saved) { R.string.undone }
             host.tell(R.string.copied)
@@ -230,6 +230,17 @@ class UndoHostTest {
         assertEquals(1, ran)
         onMain { host.snackbar.currentSnackbarData!!.dismiss() }
         waitUntil("no message") { message() == null }
+    }
+
+    /** Deletes [contact], which has to consist of nothing but the one part that this test has created. */
+    private fun delete(contact: Contact) = delete(listOf(ownPart(contact)))
+
+    private fun ownPart(contact: Contact): Long {
+        val now = runBlocking { app.reader.load(contact.id).contact }!!.raws.map { it.id }
+        assertEquals("linked with somebody else", 1, now.size)
+        assertTrue("not created by the test", TestContacts.isOwn(now.single()))
+        assertEquals(contact.raws.map { it.id }, now)
+        return now.single()
     }
 
     private fun delete(rawIds: List<Long>) {

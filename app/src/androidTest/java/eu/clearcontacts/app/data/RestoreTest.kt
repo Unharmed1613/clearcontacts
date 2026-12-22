@@ -267,6 +267,29 @@ class RestoreTest {
         assertEquals(BulkResult(1, emptyList()), result)
     }
 
+    /** Android does not link two that become alike only by an edit. A third one like them must not link them for good. */
+    @Test
+    fun restoringANamesakeDoesNotLinkTwoOthersWithEachOther() = runBlocking {
+        val father = create("ZZ Test Hans", number("0421 1"), note("Vater"))
+        val others = listOf("8", "9").map { create("ZZ Test Sohn $it", number("0421 $it"), note(it)) }
+        for (id in others) {
+            assertTrue(app.writer.setLinked(listOf(father, id), linked = false) is WriteResult.Done)
+            setNumber(id, "0421 1")
+            val raw = raw(id)
+            val name = raw.rows.single { it.mimeType == MimeTypes.NAME }
+            assertTrue(app.writer.update(raw, listOf(RowChange.Update(name.copy(values = mapOf(1 to "ZZ Test Hans"))))) is WriteResult.Done)
+        }
+        assumeTrue("Android links them by the edit already", linkedWith(others[0]) == setOf(others[0]))
+        val copy = copy()
+        assertTrue(app.writer.delete(listOf(father)) is WriteResult.Done)
+
+        val result = bulk.restore(differences(copy), copy, null).getOrThrow()
+
+        val again = find("ZZ Test Hans", "Vater")
+        assertEquals("each for itself, as in the copy", (others + again).map { setOf(it) }, (others + again).map { linkedWith(it) })
+        assertEquals(BulkResult(1, emptyList()), result)
+    }
+
     @Test
     fun aContactChangedAfterThePreviewIsNotOverwritten() = runBlocking {
         val id = create("ZZ Test Neuer", number("0421 1"))
