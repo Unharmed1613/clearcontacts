@@ -102,8 +102,13 @@ sealed interface ExportState {
     ) : ExportState
 }
 
-/** Whether an export has ended and the user has to learn how. */
-val ExportState.isOver: Boolean get() = this is ExportState.Done || this is ExportState.Failed
+/** What was asked for, if the export has ended and the user has to learn how. The same object for as long as that is the last one. */
+val ExportState.finishedRequest: ExportRequest?
+    get() = when (this) {
+        is ExportState.Done -> request
+        is ExportState.Failed -> request
+        ExportState.Idle, is ExportState.Running -> null
+    }
 
 /** The file to hand on without another tap: only on the screen that asked for it with [own], as anywhere else nobody would expect it. */
 fun ExportState.fileToOffer(own: ExportRequest?): File? = (this as? ExportState.Done)?.takeIf { it.request === own }?.toShare

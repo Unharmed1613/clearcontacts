@@ -166,6 +166,10 @@
         <item quantity="one">%1$d Eintrag der Datei ist unlesbar oder leer und wird ausgelassen.</item>
         <item quantity="other">%1$d Einträge der Datei sind unlesbar oder leer und werden ausgelassen.</item>
     </plurals>
+    <plurals name="import_broken_done">
+        <item quantity="one">%1$d Eintrag der Datei war unlesbar oder leer und wurde ausgelassen.</item>
+        <item quantity="other">%1$d Einträge der Datei waren unlesbar oder leer und wurden ausgelassen.</item>
+    </plurals>
     <string name="import_account">Wo sollen die Kontakte gespeichert werden?</string>
     <string name="import_hidden">Dieses Konto ist ausgeblendet, die Kontakte erscheinen also nicht in der Liste.</string>
     <string name="import_no_undo">Ein Import lässt sich nicht in einem Schritt rückgängig machen.</string>
@@ -179,6 +183,7 @@
     <string name="import_other_running">Es läuft noch eine andere Änderung an vielen Kontakten. Es wurde nichts importiert.</string>
     <string name="import_no_copy">Die Sicherung ließ sich nicht erstellen, deshalb wurde nichts importiert. Bitte prüfe, ob auf dem Handy genug Speicher frei ist.</string>
     <string name="import_over">Der Import ist beendet. Das Ergebnis findest du im Menü unter „Importieren“.</string>
+    <string name="import_cut_off">Der letzte Import wurde abgebrochen, als die App beendet wurde. Ein Teil der Kontakte ist vielleicht schon da; ein neuer Import der Datei würde sie doppelt anlegen.</string>
     <plurals name="import_done">
         <item quantity="one">%1$d Kontakt importiert</item>
         <item quantity="other">%1$d Kontakte importiert</item>

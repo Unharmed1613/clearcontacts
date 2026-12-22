@@ -237,7 +237,7 @@ class ImportTest {
         val exports = exports()
         val request = ExportRequest(ExportScope.All)
         assertTrue(exports.save(request, target) { contacts })
-        val end = withTimeout(60_000) { exports.state.first { it.isOver } }
+        val end = withTimeout(60_000) { exports.state.first { it.finishedRequest != null } }
         assertEquals(ExportState.Done(request, contacts.size), end)
         return target.bytes.toString("UTF-8")
     }

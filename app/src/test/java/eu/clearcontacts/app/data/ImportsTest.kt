@@ -36,31 +36,37 @@ class ImportsTest {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val folder by lazy { File(temporary.root, "import") }
+    private val mark by lazy { File(temporary.root, "unfinished-import") }
     private val target = AccountRef(null, null)
     private val written = mutableListOf<List<DataRow>>()
     private var beforeCopy: suspend () -> Unit = {}
     private var freeSpace = Long.MAX_VALUE
     private var beforeWrite: suspend () -> Unit = {}
 
+    private val bulk by lazy {
+        BulkActions(
+            makeCopy = { reason, _, _ ->
+                beforeCopy()
+                Result.success(SafetyCopy(File("copy"), Instant.EPOCH, reason, 1))
+            },
+            create = { _, rows, _ ->
+                beforeWrite()
+                written += rows
+                WriteResult.Done(1)
+            },
+            takesNew = { true },
+            phone = FakePhone(),
+            merging = NoMerging, moving = FakePhone(),
+            onProblem = { _, _ -> },
+        )
+    }
+
     private val imports by lazy {
         Imports(
             scope,
             folder,
-            BulkActions(
-                makeCopy = { reason, _, _ ->
-                    beforeCopy()
-                    Result.success(SafetyCopy(File("copy"), Instant.EPOCH, reason, 1))
-                },
-                create = { _, rows, _ ->
-                    beforeWrite()
-                    written += rows
-                    WriteResult.Done(1)
-                },
-                takesNew = { true },
-                phone = FakePhone(),
-                merging = NoMerging, moving = FakePhone(),
-                onProblem = { _, _ -> },
-            ),
+            bulk,
+            mark = mark,
             freeSpace = { freeSpace },
             onProblem = { _, _ -> },
         )
@@ -268,5 +274,47 @@ class ImportsTest {
         delay(300)
 
         reading.cancelAndJoin()
+    }
+
+    @Test
+    fun `an import is marked while it writes, without anything about a contact`() = runBlocking {
+        val states = mutableListOf<Boolean>()
+        beforeCopy = { states += mark.exists() }
+        beforeWrite = {
+            states += mark.exists()
+            assertEquals(0, mark.length())
+        }
+
+        open(card("Anna"))
+        assertFalse("nobody has agreed yet", mark.exists())
+        imports.start(await(), target)
+        await<ImportState.Finished>()
+
+        assertEquals(listOf(false, true), states)
+        assertFalse(mark.exists())
+        assertFalse(imports.wasCutOff.value)
+    }
+
+    @Test
+    fun `an import that was cut off is told once`() {
+        mark.createNewFile()
+
+        assertTrue(imports.wasCutOff.value)
+        imports.onCutOffTold()
+
+        assertFalse(imports.wasCutOff.value)
+        assertFalse("not at the next start either", mark.exists())
+    }
+
+    @Test
+    fun `an import works without its mark`() = runBlocking {
+        File(temporary.root, "no-folder").writeText("x")
+        val imports = Imports(scope, folder, bulk, mark = File(temporary.root, "no-folder/mark"), freeSpace = { freeSpace }, onProblem = { _, _ -> })
+        imports.open { card("Anna").byteInputStream() }
+
+        imports.start(imports.state.first { it is ImportState.Preview } as ImportState.Preview, target)
+
+        val finished = imports.state.first { it is ImportState.Finished } as ImportState.Finished
+        assertEquals(BulkResult(1, emptyList()), finished.result.getOrThrow())
     }
 }

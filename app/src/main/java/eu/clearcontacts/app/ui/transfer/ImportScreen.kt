@@ -175,7 +175,7 @@ fun ImportScreen(onBack: () -> Unit, onMessage: (Int) -> Unit, onOpenFile: (Uri)
 
 /** How [finished] went in total. */
 private fun LazyListScope.result(finished: ImportState.Finished) = item {
-    val broken = if (finished.count.broken > 0) brokenText(finished.count.broken) else null
+    val broken = finished.count.broken.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.import_broken_done, it, it) }
     finished.result.fold(
         onSuccess = { result ->
             val end = endText(result.end)

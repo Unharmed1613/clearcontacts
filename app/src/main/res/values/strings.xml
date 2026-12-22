@@ -167,6 +167,10 @@
         <item quantity="one">%1$d entry in the file is unreadable or empty and is left out.</item>
         <item quantity="other">%1$d entries in the file are unreadable or empty and are left out.</item>
     </plurals>
+    <plurals name="import_broken_done">
+        <item quantity="one">%1$d entry in the file was unreadable or empty and was left out.</item>
+        <item quantity="other">%1$d entries in the file were unreadable or empty and were left out.</item>
+    </plurals>
     <string name="import_account">Where should the contacts be stored?</string>
     <string name="import_hidden">This account is hidden, so the contacts will not appear in the list.</string>
     <string name="import_no_undo">An import cannot be undone in one go.</string>
@@ -180,6 +184,7 @@
     <string name="import_other_running">Another change of many contacts is still running. Nothing was imported.</string>
     <string name="import_no_copy">The safety copy could not be made, so nothing was imported. Please check whether there is enough free space on the phone.</string>
     <string name="import_over">The import has ended. You find the result under Import in the menu.</string>
+    <string name="import_cut_off">The last import was cut off when the app was closed. Some of its contacts may be there already; importing the file again would create them twice.</string>
     <plurals name="import_done">
         <item quantity="one">%1$d contact imported</item>
         <item quantity="other">%1$d contacts imported</item>

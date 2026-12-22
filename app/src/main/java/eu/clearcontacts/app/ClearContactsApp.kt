@@ -11,10 +11,10 @@ import eu.clearcontacts.app.data.Exports
 import eu.clearcontacts.app.data.FoundTwice
 import eu.clearcontacts.app.data.Imports
 import eu.clearcontacts.app.data.InOrder
-import eu.clearcontacts.app.data.Pairs
 import eu.clearcontacts.app.data.Merging
 import eu.clearcontacts.app.data.Moves
 import eu.clearcontacts.app.data.Moving
+import eu.clearcontacts.app.data.Pairs
 import eu.clearcontacts.app.data.PendingDelete
 import eu.clearcontacts.app.data.PhotoOrigins
 import eu.clearcontacts.app.data.Restores
@@ -28,6 +28,7 @@ import eu.clearcontacts.app.data.deviceCountryCode
 import eu.clearcontacts.app.data.logProblem
 import eu.clearcontacts.app.reminders.AndroidReminderPhone
 import eu.clearcontacts.app.reminders.BirthdayReminder
+import eu.clearcontacts.app.ui.ToldRuns
 import eu.clearcontacts.app.ui.photo.PhotoFiles
 import java.io.File
 import kotlinx.coroutines.CancellationException
@@ -97,11 +98,13 @@ class ClearContactsApp : Application() {
     private val unfinishedMoves by lazy { UnfinishedMoves(File(filesDir, "unfinished-moves")) }
     val moves by lazy { Moves(scope, moving, bulkActions) }
     val restores by lazy { Restores(scope, restoring, bulkActions, settle = pendingDelete::settle) }
-    val imports by lazy { Imports(scope, File(cacheDir, "import"), bulkActions) }
+    val imports by lazy { Imports(scope, File(cacheDir, "import"), bulkActions, mark = File(filesDir, "unfinished-import")) }
     val exports by lazy {
         Exports(scope, shareFiles, reader::withThumbnails, { reader.find(it.id, it.lookupKey) }, reader::fullPhoto, { deviceCountryCode(this) })
     }
     val pendingDelete by lazy { PendingDelete(scope, awaitReload = { reader.reload() }) { writer.delete(it) } }
+
+    val toldRuns = ToldRuns()
 
     /** What the user changes on the settings screen. */
     val settingChanges by lazy { InOrder(scope) }

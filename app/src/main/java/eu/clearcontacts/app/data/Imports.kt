@@ -3,6 +3,7 @@ package eu.clearcontacts.app.data
 import eu.clearcontacts.app.core.AccountRef
 import java.io.File
 import java.io.FileNotFoundException
+import java.io.IOException
 import java.io.InputStream
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
@@ -39,12 +40,14 @@ sealed interface ImportState {
 
 /**
  * The one import there can be at a time, from the file to the result. It outlives the screens in [scope]; [folder] is
- * its own and holds the copy of the file.
+ * its own and holds the copy of the file. [mark] is an empty file that is there while Contacts are being written, so that
+ * the next start knows of an import that was cut off.
  */
 class Imports(
     private val scope: CoroutineScope,
     private val folder: File,
     private val bulk: BulkActions,
+    private val mark: File,
     private val freeSpace: (File) -> Long = File::getUsableSpace,
     private val onProblem: (String, Exception) -> Unit = ::logProblem,
 ) {
@@ -52,6 +55,11 @@ class Imports(
     val state: StateFlow<ImportState> = mutableState.asStateFlow()
 
     private val stop = MutableStateFlow(false)
+
+    private val mutableWasCutOff = MutableStateFlow(mark.exists())
+
+    /** The process was killed in the middle of the last import, until that [onCutOffTold]. */
+    val wasCutOff: StateFlow<Boolean> = mutableWasCutOff.asStateFlow()
 
     init {
         // Left over if the process was killed.
@@ -110,13 +118,31 @@ class Imports(
         stop.value = false
         scope.launch {
             val result = try {
-                bulk.import(preview.file.cards(), target, stop) { tried -> updateRunning { it.copy(tried = tried) } }
+                bulk.import(preview.file.cards(), target, stop) { tried ->
+                    // The Safety copy is there now, and the first Contact comes next.
+                    if (tried == 0) setMark()
+                    updateRunning { it.copy(tried = tried) }
+                }
             } finally {
+                mark.delete()
                 preview.file.delete()
             }
             mutableState.value = ImportState.Finished(preview.count, result)
         }
         return true
+    }
+
+    /** An import must not fail for the lack of it. */
+    private fun setMark() = try {
+        mark.createNewFile()
+    } catch (e: IOException) {
+        onProblem("Noting that an import has begun failed", e)
+    }
+
+    /** The user knows of the import that was cut off. */
+    fun onCutOffTold() {
+        // One that has begun meanwhile sets its own.
+        if (mutableWasCutOff.compareAndSet(expect = true, update = false) && mutableState.value !is ImportState.Running) mark.delete()
     }
 
     /** Ends a running import before the next Contact. */

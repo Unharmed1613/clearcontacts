@@ -1,6 +1,7 @@
 package eu.clearcontacts.app.ui
 
 import android.net.Uri
+import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -24,11 +25,11 @@ import eu.clearcontacts.app.R
 import eu.clearcontacts.app.data.ContactRead
 import eu.clearcontacts.app.data.ContactsState
 import eu.clearcontacts.app.data.ImportState
-import eu.clearcontacts.app.data.MoveState
 import eu.clearcontacts.app.data.LinkUndo
+import eu.clearcontacts.app.data.MoveState
 import eu.clearcontacts.app.data.RestoreState
 import eu.clearcontacts.app.data.WriteResult
-import eu.clearcontacts.app.data.isOver
+import eu.clearcontacts.app.data.finishedRequest
 import eu.clearcontacts.app.ui.accounts.AccountsScreen
 import eu.clearcontacts.app.ui.birthdays.BirthdaysScreen
 import eu.clearcontacts.app.ui.contact.ContactScreen
@@ -49,6 +50,7 @@ import eu.clearcontacts.app.ui.safety.SafetyScreen
 import eu.clearcontacts.app.ui.settings.SettingsScreen
 import eu.clearcontacts.app.ui.transfer.ExportScreen
 import eu.clearcontacts.app.ui.transfer.ImportScreen
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
@@ -118,10 +120,19 @@ fun ClearContactsNavHost(
     LaunchedEffect(undoHost, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             // Whoever has left the screen meanwhile would not notice that something went wrong.
-            launch { app.imports.state.collect { if (it is ImportState.Finished && !navController.shows<Route.Import>()) undoHost.tell(R.string.import_over) } }
-            launch { app.restores.state.collect { if (it is RestoreState.Finished && !navController.shows<Route.Restore>()) undoHost.tell(R.string.restore_over) } }
-            launch { app.moves.state.collect { if (it is MoveState.Finished && !navController.shows<Route.Move>()) undoHost.tell(R.string.move_over) } }
-            launch { app.exports.state.collect { if (it.isOver && !navController.shows<Route.Export>()) undoHost.tell(R.string.export_over) } }
+            // This starts anew with every return and rotation, so each run is remembered, also one whose result is on screen.
+            fun tell(run: Any?, isShown: Boolean, @StringRes message: Int) {
+                if (run != null && app.toldRuns.isNew(run) && !isShown) undoHost.tell(message)
+            }
+            launch { app.imports.state.collect { tell(it as? ImportState.Finished, navController.shows<Route.Import>(), R.string.import_over) } }
+            launch { app.restores.state.collect { tell(it as? RestoreState.Finished, navController.shows<Route.Restore>(), R.string.restore_over) } }
+            launch { app.moves.state.collect { tell(it as? MoveState.Finished, navController.shows<Route.Move>(), R.string.move_over) } }
+            launch { app.exports.state.collect { tell(it.finishedRequest, navController.shows<Route.Export>(), R.string.export_over) } }
+            launch {
+                app.imports.wasCutOff.first { it }
+                undoHost.tell(R.string.import_cut_off, isLong = true)
+                app.imports.onCutOffTold()
+            }
         }
     }
     val open: (Uri) -> Unit = { uri ->
