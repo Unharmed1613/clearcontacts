@@ -335,6 +335,35 @@ class EditViewModelTest {
 
     // --- Helpers ---
 
+    // --- Problems ---
+
+    @Test
+    fun aProblemStaysUntilTheFormTheAccountOrTheNextAttemptChangesIt() {
+        val form = openNew()
+        main { form.chooseAccount(device) }
+        fun refuse() {
+            main { form.save() }
+            assertEquals(SaveProblem.EMPTY, form.state.problem)
+        }
+
+        refuse()
+        form.edit { it.copy() }
+        assertEquals("nothing was changed", SaveProblem.EMPTY, form.state.problem)
+        form.edit { it.copy(firstName = "ZZ Test") }
+        assertNull(form.state.problem)
+
+        form.edit { it.copy(firstName = "") }
+        refuse()
+        main { form.chooseAccount(device) }
+        assertNull(form.state.problem)
+
+        main { form.report(SaveProblem.NO_ACCESS) }
+        form.edit { it.copy(firstName = "ZZ Test Neu") }
+        main { form.report(SaveProblem.NO_ACCESS) }
+        form.saved()
+        assertNull(form.state.problem)
+    }
+
     private fun open(rawId: Long, loaded: Boolean = true): EditViewModel {
         val viewModel = main { EditViewModel(app, rawId) }
         waitFor { viewModel.state.form != null || viewModel.state.missing }

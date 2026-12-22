@@ -18,14 +18,13 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -50,7 +49,7 @@ import eu.clearcontacts.app.ui.theme.clearColors
 
 /** The form for the Raw contact [rawId], or for a new contact if that is null. */
 @Composable
-fun EditScreen(rawId: Long?, snackbar: SnackbarHostState, onBack: () -> Unit, onSaved: (SaveOutcome) -> Unit) {
+fun EditScreen(rawId: Long?, onBack: () -> Unit, onSaved: (SaveOutcome) -> Unit) {
     val context = LocalContext.current
     val activity = checkNotNull(LocalActivity.current)
     val app = context.applicationContext as Application
@@ -67,14 +66,14 @@ fun EditScreen(rawId: Long?, snackbar: SnackbarHostState, onBack: () -> Unit, on
         }
     }
 
-    val problem = state.problem?.let { stringResource(problemText(it)) }
-    val openSettings = stringResource(R.string.permission_open_settings)
-    LaunchedEffect(state.problem) {
-        if (problem == null) return@LaunchedEffect
-        val action = openSettings.takeIf { state.problem == SaveProblem.NO_ACCESS }
-        val result = snackbar.showSnackbar(problem, action, duration = SnackbarDuration.Long)
-        viewModel.problemShown()
-        if (result == SnackbarResult.ActionPerformed) activity.openAppSettings()
+    val scroll = rememberScrollState()
+    // Kept, so that turning the phone does not scroll away from where the user is by now.
+    var seenProblems by rememberSaveable { mutableIntStateOf(0) }
+    LaunchedEffect(state.problemCount) {
+        if (state.problemCount == seenProblems) return@LaunchedEffect
+        seenProblems = state.problemCount
+        // The problem stands at the top, but the user may have saved from the lower end.
+        if (state.problem != null) scroll.animateScrollTo(0)
     }
 
     val save = rememberWriteAccess { granted -> if (granted) viewModel.save() else viewModel.report(SaveProblem.NO_ACCESS) }
@@ -106,7 +105,9 @@ fun EditScreen(rawId: Long?, snackbar: SnackbarHostState, onBack: () -> Unit, on
         },
     ) { padding ->
         val form = state.form ?: return@Scaffold
-        Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
+        Column(Modifier.fillMaxSize().padding(padding).verticalScroll(scroll).padding(bottom = 24.dp)) {
+            // Anew for each attempt, so that TalkBack reads the same problem again.
+            key(state.problemCount) { state.problem?.let { Problem(it, onOpenSettings = activity::openAppSettings) } }
             if (state.overlaps.isNotEmpty()) Overlaps(state.overlaps)
             AccountCard(state, onPick = viewModel::pickAccount.takeIf { rawId == null })
             FormFields(form, viewModel::update)
@@ -157,6 +158,23 @@ private fun problemText(problem: SaveProblem): Int = when (problem) {
     SaveProblem.REJECTED -> R.string.save_rejected
     SaveProblem.GONE -> R.string.save_gone
     SaveProblem.FAILED -> R.string.save_failed
+}
+
+/** Says why nothing was saved. */
+@Composable
+private fun Problem(problem: SaveProblem, onOpenSettings: () -> Unit) {
+    val c = clearColors
+    FormCard {
+        Text(
+            stringResource(problemText(problem)),
+            style = MaterialTheme.typography.titleMedium,
+            color = c.error,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        )
+        if (problem == SaveProblem.NO_ACCESS) {
+            TextButton(onClick = onOpenSettings) { Text(stringResource(R.string.permission_open_settings), color = c.mark) }
+        }
+    }
 }
 
 /** Names what was changed elsewhere and would be replaced by saving. */

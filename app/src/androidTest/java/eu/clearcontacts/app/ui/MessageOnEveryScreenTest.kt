@@ -56,17 +56,7 @@ class MessageOnEveryScreenTest {
 
     @Test
     fun aDeletionCanBeTakenBackFromEveryScreen() {
-        val contactId = TestContacts.create("ZZ Test Überall")
-        val rawIds = runBlocking { app.reader.load(contactId) }!!.raws.map { it.id }
-        val activity = instrumentation.startActivitySync(
-            Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-        ) as MainActivity
-        this.activity = activity
-        find(R.string.add_contact)
-
-        // More time than the test needs; the host then only adds its message to the same request.
-        app.pendingDelete.request(rawIds, delayMs = 60_000)
-        instrumentation.runOnMainSync { ViewModelProvider(activity)[UndoHost::class.java].delete(rawIds) }
+        val contactId = startWithPendingDeletion()
         assertApart(R.string.undo, R.string.add_contact)
 
         click(R.string.add_contact)
@@ -85,6 +75,45 @@ class MessageOnEveryScreenTest {
         assertNotNull(runBlocking { app.reader.load(contactId) })
     }
 
+    @Test
+    fun aRefusedSaveSaysSoWhileADeletionIsPending() {
+        startWithPendingDeletion()
+        click(R.string.add_contact)
+        find(R.string.field_first_name)
+
+        click(R.string.save)
+        find(R.string.save_empty)
+        find(R.string.undo)
+
+        // Again from the button at the lower end of the form, where the top is out of sight.
+        repeat(12) {
+            nodes(instrumentation.uiAutomation.rootInActiveWindow).firstOrNull { it.isScrollable }
+                ?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
+            Thread.sleep(300)
+        }
+        assertEquals("the problem is scrolled away", emptyList<AccessibilityNodeInfo>(), visible(R.string.save_empty))
+        val lower = visible(R.string.save).maxBy { it.bounds().top }
+        generateSequence(lower) { it.parent }.first { it.isClickable }.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        find(R.string.save_empty)
+        find(R.string.undo)
+    }
+
+    /** Opens the app with a test contact that is about to be deleted; returns its id. */
+    private fun startWithPendingDeletion(): Long {
+        val contactId = TestContacts.create("ZZ Test Überall")
+        val rawIds = runBlocking { app.reader.load(contactId) }!!.raws.map { it.id }
+        val activity = instrumentation.startActivitySync(
+            Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        ) as MainActivity
+        this.activity = activity
+        find(R.string.add_contact)
+
+        // More time than the test needs; the host then only adds its message to the same request.
+        app.pendingDelete.request(rawIds, delayMs = 60_000)
+        instrumentation.runOnMainSync { ViewModelProvider(activity)[UndoHost::class.java].delete(rawIds) }
+        return contactId
+    }
+
     private fun assertApart(@StringRes first: Int, @StringRes second: Int) {
         // Screens fade into each other and the message moves in.
         Thread.sleep(1_000)
@@ -100,15 +129,18 @@ class MessageOnEveryScreenTest {
 
     /** Waits for what carries the text [label], also as its description. */
     private fun find(@StringRes label: Int): AccessibilityNodeInfo {
-        val text = app.getString(label)
         val end = System.currentTimeMillis() + 5_000
         while (System.currentTimeMillis() < end) {
-            nodes(instrumentation.uiAutomation.rootInActiveWindow)
-                .firstOrNull { it.text?.toString() == text || it.contentDescription?.toString() == text }
-                ?.let { return it }
+            visible(label).firstOrNull()?.let { return it }
             Thread.sleep(50)
         }
-        throw AssertionError("Not on the screen: $text")
+        throw AssertionError("Not on the screen: ${app.getString(label)}")
+    }
+
+    private fun visible(@StringRes label: Int): List<AccessibilityNodeInfo> {
+        val text = app.getString(label)
+        return nodes(instrumentation.uiAutomation.rootInActiveWindow)
+            .filter { it.isVisibleToUser && (it.text?.toString() == text || it.contentDescription?.toString() == text) }.toList()
     }
 
     private fun nodes(node: AccessibilityNodeInfo?): Sequence<AccessibilityNodeInfo> = sequence {

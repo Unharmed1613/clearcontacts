@@ -13,13 +13,35 @@ import eu.clearcontacts.app.ClearContactsApp
 import eu.clearcontacts.app.R
 import eu.clearcontacts.app.data.WriteResult
 import eu.clearcontacts.app.data.logProblem
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /** For TalkBack before Android 10, which cannot tell how much time the user needs. */
 private const val TOUCH_EXPLORATION_MS = 60_000L
+
+/** One message, with "Undo" if there is [undo]. */
+private class Message(
+    @param:StringRes val text: Int,
+    val duration: SnackbarDuration = SnackbarDuration.Short,
+    val undo: (suspend () -> Unit)? = null,
+)
+
+/** What there is to say. Only [first] is shown; the others wait, and one that is pushed aside comes again. */
+private data class Messages(
+    /** Offers to undo the pending deletion, for as long as that is possible. */
+    val deletion: Message? = null,
+    val failure: Message? = null,
+    /** Of everything else the latest counts; an older one would only be in the way. */
+    val latest: Message? = null,
+) {
+    val first: Message? get() = deletion ?: failure ?: latest
+
+    fun without(message: Message) = Messages(deletion.takeIf { it !== message }, failure.takeIf { it !== message }, latest.takeIf { it !== message })
+}
 
 /**
  * Messages that outlive the screen they come from, with "Undo" if there is something to take back.
@@ -29,44 +51,53 @@ class UndoHost(application: Application) : AndroidViewModel(application) {
     val snackbar = SnackbarHostState()
 
     private val pendingDelete = (application as ClearContactsApp).pendingDelete
+    private val messages = MutableStateFlow(Messages())
+
+    init {
+        viewModelScope.launch { messages.map { it.first }.distinctUntilChanged().collectLatest { if (it != null) show(it) } }
+    }
 
     /**
      * Tells of deletions that did not work, for as long as it is collected. Only to be called while the app
      * is visible: a message also times out unseen, and until then the failures wait.
      */
     suspend fun tellFailures() {
-        pendingDelete.failures.collect {
-            if (it is WriteResult.Failed) logProblem("Deleting failed", it.cause)
-            tell(R.string.delete_failed, SnackbarDuration.Long)
+        pendingDelete.failures.collect { result ->
+            if (result is WriteResult.Failed) logProblem("Deleting failed", result.cause)
+            messages.update { it.copy(failure = Message(R.string.delete_failed, SnackbarDuration.Long)) }
         }
     }
 
     /** Shows [message] and runs [undo] if the user asks for it; [undo] returns the message that tells how it went. */
-    fun offer(@StringRes message: Int, undo: suspend () -> Int) = replace {
-        val result = snackbar.showSnackbar(text(message), actionLabel = text(R.string.undo), duration = SnackbarDuration.Long)
-        if (result == SnackbarResult.ActionPerformed) snackbar.showSnackbar(text(undo()))
-    }
+    fun offer(@StringRes message: Int, undo: suspend () -> Int) = say(Message(message, SnackbarDuration.Long) { tell(undo()) })
 
-    fun tell(@StringRes message: Int, duration: SnackbarDuration = SnackbarDuration.Short) =
-        replace { snackbar.showSnackbar(text(message), duration = duration) }
+    fun tell(@StringRes message: Int) = say(Message(message))
+
+    private fun say(message: Message) = messages.update { it.copy(latest = message) }
 
     /** Deletes the Raw contacts [rawIds] unless the user takes it back, which is offered for exactly as long as it is possible. */
     fun delete(rawIds: List<Long>) {
         pendingDelete.request(rawIds, timeToReact(pendingDelete.delayMs))
-        replace {
-            val undo = merge(
-                flow {
-                    val result = snackbar.showSnackbar(text(R.string.deleting), text(R.string.undo), duration = SnackbarDuration.Indefinite)
-                    emit(result == SnackbarResult.ActionPerformed)
-                },
-                flow {
-                    pendingDelete.awaitDecision()
-                    emit(false)
-                },
-            ).first()
-            // Says nothing if the deletion was faster.
-            if (undo && pendingDelete.undo()) snackbar.showSnackbar(text(R.string.contact_kept))
+        val offer = Message(R.string.deleting, SnackbarDuration.Indefinite) {
+            // Says nothing if the deletion was faster. What has waited so long is more important than this.
+            if (pendingDelete.undo()) messages.update { it.copy(latest = it.latest ?: Message(R.string.contact_kept)) }
         }
+        // An older message may be about the very contact that goes now.
+        messages.update { it.copy(deletion = offer, latest = null) }
+        viewModelScope.launch {
+            pendingDelete.awaitDecision()
+            messages.update { it.without(offer) }
+        }
+    }
+
+    /** Shows [message] until it is over or cancelled for a more important one. */
+    private suspend fun show(message: Message) {
+        // One that a screen shows by itself.
+        snackbar.currentSnackbarData?.dismiss()
+        val result = snackbar.showSnackbar(text(message.text), message.undo?.let { text(R.string.undo) }, duration = message.duration)
+        // Not in here: the next message would cancel it.
+        if (result == SnackbarResult.ActionPerformed) message.undo?.let { viewModelScope.launch { it() } }
+        messages.update { it.without(message) }
     }
 
     /** [millis], or longer if the user needs more time for messages with a button. */
@@ -80,12 +111,6 @@ class UndoHost(application: Application) : AndroidViewModel(application) {
             manager.isTouchExplorationEnabled -> TOUCH_EXPLORATION_MS
             else -> millis
         }
-    }
-
-    /** The latest message counts; an older one would only be in the way. */
-    private fun replace(show: suspend () -> Unit) {
-        snackbar.currentSnackbarData?.dismiss()
-        viewModelScope.launch { show() }
     }
 
     private fun text(@StringRes id: Int): String = getApplication<Application>().getString(id)

@@ -89,7 +89,6 @@ fun ClearContactsNavHost(navController: NavHostController = rememberNavControlle
                 val rawId = entry.toRoute<Route.Edit>().rawId.takeIf { it != Route.NEW }
                 EditScreen(
                     rawId = rawId,
-                    snackbar = undoHost.snackbar,
                     onBack = { navController.popBackStack<Route.Edit>(inclusive = true) },
                     onSaved = { outcome ->
                         // Only once, even if the form is drawn again while it is on its way out.

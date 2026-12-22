@@ -76,7 +76,10 @@ data class EditState(
     val pickingAccount: Boolean = false,
     /** Stays true after saving until the screen is left, so that a second tap cannot write again. */
     val saving: Boolean = false,
+    /** Why the last attempt to save did not work; until the input changes or the next attempt. */
     val problem: SaveProblem? = null,
+    /** Counts the problems, because the same one can come up twice in a row. */
+    val problemCount: Int = 0,
     /** The contact was changed elsewhere, and the user has to say how to go on. */
     val conflict: Boolean = false,
     /** What was changed elsewhere and would be replaced by saving. */
@@ -136,7 +139,9 @@ class EditViewModel(application: Application, private val rawId: Long?) : Androi
 
     fun update(change: (EditForm) -> EditForm) {
         // What is typed while saving would neither be saved nor asked about.
-        if (!state.saving) state = state.copy(form = state.form?.let(change))
+        if (state.saving) return
+        val form = state.form?.let(change)
+        if (form != state.form) state = state.copy(form = form, problem = null)
     }
 
     /** What leaving the form means right now. */
@@ -159,21 +164,18 @@ class EditViewModel(application: Application, private val rawId: Long?) : Androi
 
     /** Stores the new contact in [account], and further ones too. */
     fun chooseAccount(account: AccountRef) {
-        state = state.copy(account = account, accountStandsIn = false, pickingAccount = false)
+        state = state.copy(account = account, accountStandsIn = false, pickingAccount = false, problem = null)
         viewModelScope.launch { app.settings.setNewContactAccount(account) }
     }
 
     fun report(problem: SaveProblem) {
-        state = state.copy(problem = problem)
-    }
-
-    fun problemShown() {
-        state = state.copy(problem = null)
+        state = state.copy(problem = problem, problemCount = state.problemCount + 1)
     }
 
     fun save() {
         val form = state.form ?: return
         if (state.saving || state.conflict) return
+        state = state.copy(problem = null)
         if (rawId != null) return write { saveEdit(rawId, form) }
         val rows = changes(base, form).filterIsInstance<RowChange.Insert>().map { it.row }
         val account = state.account
@@ -185,7 +187,7 @@ class EditViewModel(application: Application, private val rawId: Long?) : Androi
     }
 
     private fun write(block: suspend () -> Unit) {
-        state = state.copy(saving = true, problem = null)
+        state = state.copy(saving = true)
         viewModelScope.launch { block() }
     }
 
@@ -229,7 +231,8 @@ class EditViewModel(application: Application, private val rawId: Long?) : Androi
     private fun WriteResult.Failed.problem() = if (cause is SecurityException) SaveProblem.NO_ACCESS else SaveProblem.FAILED
 
     private fun fail(problem: SaveProblem, accounts: List<AccountInfo> = state.accounts) {
-        state = state.copy(saving = false, problem = problem, accounts = accounts)
+        state = state.copy(saving = false, accounts = accounts)
+        report(problem)
     }
 
     private fun finish(outcome: SaveOutcome) {

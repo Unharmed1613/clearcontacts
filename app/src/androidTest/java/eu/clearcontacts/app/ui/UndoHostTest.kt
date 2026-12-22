@@ -11,7 +11,9 @@ import eu.clearcontacts.app.TestContacts
 import eu.clearcontacts.app.core.Contact
 import eu.clearcontacts.app.core.DataRow
 import eu.clearcontacts.app.core.MimeTypes
+import eu.clearcontacts.app.core.RowChange
 import eu.clearcontacts.app.data.ContactsState
+import eu.clearcontacts.app.ui.edit.EditUndo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -152,6 +154,62 @@ class UndoHostTest {
         waitUntil("the second one is back") { shown(other.id) == other }
         visible.cancel()
     }
+
+    @Test
+    fun anEditSavedMeanwhileWaitsForTheUndoOfADeletion() {
+        val edited = create("ZZ Test Bearbeitet")
+        val doomed = create("ZZ Test Andere")
+        delete(doomed.raws.map { it.id })
+        val undo = changeNumber(edited)
+
+        onMain { host.offer(R.string.saved) { undo.run(app.writer) } }
+        runBlocking { delay(500) }
+        assertEquals(app.getString(R.string.deleting), message())
+        onMain { host.snackbar.currentSnackbarData!!.performAction() }
+        waitUntil("the deleted one is back") { shown(doomed.id) == doomed }
+        assertEquals("only the deletion is taken back", "0421 2", numberOf(edited))
+
+        waitForMessage(R.string.saved)
+        onMain { host.snackbar.currentSnackbarData!!.performAction() }
+        waitForMessage(R.string.undone)
+        assertEquals("0421 1", numberOf(edited))
+    }
+
+    @Test
+    fun ofSeveralWaitingMessagesTheLatestComesAfterAFailure() {
+        val failing = create("ZZ Test Bleibt")
+        val other = create("ZZ Test Andere")
+        val visible = CoroutineScope(Job() + Dispatchers.Main)
+        visible.launch { host.tellFailures() }
+        delete(failing.raws.map { it.id } + (1L..500L).map { Long.MAX_VALUE - it })
+        delete(other.raws.map { it.id })
+        onMain {
+            host.offer(R.string.saved) { R.string.undone }
+            host.tell(R.string.copied)
+        }
+        waitUntil("the first one is back") { shown(failing.id) == failing }
+        runBlocking { delay(500) }
+        assertEquals(app.getString(R.string.deleting), message())
+
+        app.pendingDelete.undo()
+        waitForMessage(R.string.delete_failed)
+        // Stays until the user has seen it.
+        runBlocking { delay(1_000) }
+        assertEquals(app.getString(R.string.delete_failed), message())
+        onMain { host.snackbar.currentSnackbarData!!.dismiss() }
+        waitForMessage(R.string.copied)
+        visible.cancel()
+    }
+
+    /** An edit as the form makes it. */
+    private fun changeNumber(contact: Contact): EditUndo = runBlocking {
+        val before = app.reader.load(contact.id)!!.raws.single()
+        val phone = before.rows.single { it.mimeType == MimeTypes.PHONE }
+        app.writer.update(before, listOf(RowChange.Update(phone.copy(values = phone.values + (1 to "0421 2")))))
+        EditUndo(before, app.reader.load(contact.id)!!.raws.single())
+    }
+
+    private fun numberOf(contact: Contact): String? = runBlocking { app.reader.load(contact.id) }!!.phones.single().values[1]
 
     @Test
     fun theUndoOfAnEditStillRunsOnTap() {
