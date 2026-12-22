@@ -3,6 +3,7 @@ package eu.clearcontacts.app.ui.contact
 import eu.clearcontacts.app.core.AccountRef
 import eu.clearcontacts.app.core.DataRow
 import eu.clearcontacts.app.core.MimeTypes
+import eu.clearcontacts.app.core.NoteBlock
 import eu.clearcontacts.app.core.RawContact
 import eu.clearcontacts.app.data.AccountInfo
 import eu.clearcontacts.app.data.AccountKind
@@ -38,4 +39,15 @@ fun accountLabel(account: AccountRef, accounts: List<AccountInfo>, device: Strin
     val info = accounts.firstOrNull { it.ref == account }
     // The device's word comes from the screen, which knows the current language.
     return if (info?.kind == AccountKind.DEVICE) device else info?.label ?: account.name ?: account.type ?: device
+}
+
+/** One labelled text on the contact screen; [label] is null for the name of the row's own kind. */
+data class Entry(val label: String?, val value: String)
+
+/** What the screen lists for [row]: a note gives each Custom field and then its remaining text. */
+fun entries(row: DataRow): List<Entry> {
+    if (row.mimeType != MimeTypes.NOTE) return listOf(Entry(null, rowText(row)))
+    val note = NoteBlock.parse(rowText(row))
+    return note.fields.map { Entry(it.label, it.value) } +
+        listOfNotNull(note.text.takeIf { it.isNotBlank() }?.let { Entry(null, it) })
 }

@@ -111,6 +111,17 @@ class ContactSearchTest {
     }
 
     @Test
+    fun `note text and custom fields are found as written, the marker is not`() {
+        val anna = contact(1, "Anna", row(MimeTypes.NOTE, "Hallo\n\n [clearcontacts] \r\nKundennummer: 12345"))
+
+        assertEquals("Kundennummer: 12345", find("12345", anna).single().foundIn)
+        assertEquals("Kundennummer: 12345", find("kundennummer", anna).single().foundIn)
+        assertEquals("Hallo", find("hallo", anna).single().foundIn)
+        assertEquals(emptyList<Long>(), ids("clearcontacts", anna))
+        assertEquals("About [clearcontacts]", find("clearcontacts", contact(2, "Berta", row(MimeTypes.NOTE, "About [clearcontacts]"))).single().foundIn)
+    }
+
+    @Test
     fun `technical values are not found`() {
         val anna = contact(1, "Anna", row(MimeTypes.PHONE, "2", column = 2), row("vnd.android.cursor.item/group_membership", "2"))
 

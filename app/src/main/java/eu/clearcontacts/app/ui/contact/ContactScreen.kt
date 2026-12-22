@@ -289,9 +289,11 @@ private fun Part(raw: RawContact, accounts: List<AccountInfo>, linkedTitle: Stri
         }
         shownRows(raw).forEach { row ->
             val label = rowLabel(resources, row)
+            // Kept, because splitting a long note on every redraw is wasted work.
+            val listed = remember(row) { entries(row) }
             val birthday = if (row.mimeType == MimeTypes.EVENT) parseBirthday(rowText(row)) else null
             if (birthday == null) {
-                Field(label, rowText(row), onCopy = onCopy)
+                listed.forEach { Field(it.label ?: label, it.value, onCopy = onCopy) }
             } else {
                 val date = LocalDate.of(birthday.year ?: 2000, birthday.month, birthday.day).format(dateFormat(locale, birthday.year != null))
                 val age = birthday.ageOn(LocalDate.now()).takeIf { row.values[2] == MimeTypes.EVENT_TYPE_BIRTHDAY }
@@ -314,7 +316,8 @@ private fun Field(label: String, value: String, shown: String = value, onCopy: (
     Column(
         Modifier
             .fillMaxWidth()
-            .copyOnLongPress { onCopy(label, value) }
+            // A Custom field may have no value.
+            .then(if (value.isEmpty()) Modifier else Modifier.copyOnLongPress { onCopy(label, value) })
             .semantics(mergeDescendants = true) { }
             .heightIn(min = 48.dp)
             .padding(horizontal = 16.dp, vertical = 6.dp),

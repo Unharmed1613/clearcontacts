@@ -47,6 +47,27 @@ class ContactLogicTest {
         assertEquals(listOf(2L), shown(DataRow(2, MimeTypes.ORGANIZATION, mapOf(4 to "Leitung"))))
     }
 
+    private fun entriesOf(note: String) = entries(DataRow(1, MimeTypes.NOTE, mapOf(1 to note)))
+
+    @Test
+    fun `each custom field is its own entry, the rest of the note follows`() {
+        assertEquals(
+            listOf(Entry("Kundennummer", "12345"), Entry("Leer", ""), Entry(null, "Hallo")),
+            entriesOf("Hallo\n\n[clearcontacts]\nKundennummer: 12345\nLeer:"),
+        )
+    }
+
+    @Test
+    fun `a note of fields alone leaves no note entry`() {
+        assertEquals(listOf(Entry("A", "1")), entriesOf("[clearcontacts]\nA: 1"))
+        assertEquals(emptyList<Entry>(), entriesOf("[clearcontacts]"))
+    }
+
+    @Test
+    fun `other rows are one entry with their own label`() {
+        assertEquals(listOf(Entry(null, "A: 1")), entries(DataRow(1, MimeTypes.PHONE, mapOf(1 to "A: 1"))))
+    }
+
     @Test
     fun `account is called by its label, the device by its own word even if its account has a name`() {
         val google = AccountRef("anna@example.org", "com.google")

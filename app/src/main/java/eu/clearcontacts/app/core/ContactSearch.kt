@@ -95,7 +95,10 @@ class SearchIndex(
             if (row.mimeType == MimeTypes.PHONE) {
                 listOf(Field(value, Number(value, countryCode)))
             } else {
-                value.lines().filter { it.isNotBlank() }.map { Field(it.trim(), number = null) }
+                value.lines()
+                    // The marker of the Custom fields is nothing the user wrote.
+                    .filter { it.isNotBlank() && !(row.mimeType == MimeTypes.NOTE && NoteBlock.isMarker(it)) }
+                    .map { Field(it.trim(), number = null) }
             }
         }
 
