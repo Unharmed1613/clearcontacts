@@ -87,7 +87,7 @@ import eu.clearcontacts.app.core.RawContact
 import eu.clearcontacts.app.core.parseBirthday
 import eu.clearcontacts.app.core.title
 import eu.clearcontacts.app.data.AccountInfo
-import eu.clearcontacts.app.ui.Avatar
+import eu.clearcontacts.app.ui.ContactPhoto
 import eu.clearcontacts.app.ui.BackButton
 import eu.clearcontacts.app.ui.ChoiceDialog
 import eu.clearcontacts.app.ui.ChoiceRow
@@ -252,7 +252,7 @@ private fun ContactContent(shown: ContactScreenState.Shown, padding: PaddingValu
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Avatar(contact, contact.title(shown.displayOrder), size = 112.dp)
+        ContactPhoto(contact, contact.title(shown.displayOrder), size = 112.dp)
         val nameLabel = stringResource(R.string.field_name)
         Text(
             title,

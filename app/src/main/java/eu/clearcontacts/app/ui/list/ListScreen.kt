@@ -63,7 +63,7 @@ import eu.clearcontacts.app.R
 import eu.clearcontacts.app.core.Contact
 import eu.clearcontacts.app.core.NameOrder
 import eu.clearcontacts.app.core.title
-import eu.clearcontacts.app.ui.Avatar
+import eu.clearcontacts.app.ui.ContactPhoto
 import eu.clearcontacts.app.ui.MenuEntry
 import eu.clearcontacts.app.ui.OverflowMenu
 import eu.clearcontacts.app.ui.groupShape
@@ -237,7 +237,7 @@ private fun ContactRow(
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Avatar(contact, title)
+        ContactPhoto(contact, title)
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
             Text(

@@ -27,7 +27,10 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -45,15 +48,24 @@ private val photos = object : LruCache<String, Bitmap>(8 * 1024 * 1024) {
 
 /** The photo of [contact], else the first letter of [title], else a figure. Decoration only: the name stands beside it. */
 @Composable
-fun Avatar(contact: Contact, title: String?, modifier: Modifier = Modifier, size: Dp = 40.dp) {
+fun ContactPhoto(contact: Contact, title: String?, modifier: Modifier = Modifier, size: Dp = 40.dp) =
+    ContactPhoto(rememberPhoto(contact, size), title, modifier, size)
+
+/** [photo] in a circle, else the first letter of [title], else a figure; decoration only without a [description]. */
+@Composable
+fun ContactPhoto(photo: Bitmap?, title: String?, modifier: Modifier = Modifier, size: Dp = 40.dp, description: String? = null) {
     val c = clearColors
-    val photo = rememberPhoto(contact, size)
     // The circle does not grow with the font size, so neither does the letter.
     val letterSize = with(LocalDensity.current) { (size * 0.45f).toSp() }
     val letter = title?.trim()?.takeIf { it.isNotEmpty() }?.let { String(Character.toChars(it.codePointAt(0))) }
         ?.takeIf { Character.isLetter(it.codePointAt(0)) }
     Box(
-        modifier.size(size).clip(CircleShape).background(c.tint).clearAndSetSemantics { },
+        modifier.size(size).clip(CircleShape).background(c.tint).clearAndSetSemantics {
+            if (description != null) {
+                contentDescription = description
+                role = Role.Image
+            }
+        },
         contentAlignment = Alignment.Center,
     ) {
         when {

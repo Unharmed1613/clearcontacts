@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only photos on their way from the camera app into the form; see PhotoFiles. -->
+<paths>
+    <cache-path name="photos" path="photos/" />
+</paths>

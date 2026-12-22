@@ -8,6 +8,7 @@ import eu.clearcontacts.app.data.ContactWriter
 import eu.clearcontacts.app.data.ContactsState
 import eu.clearcontacts.app.data.PendingDelete
 import eu.clearcontacts.app.data.Settings
+import eu.clearcontacts.app.ui.photo.PhotoFiles
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -18,10 +19,17 @@ import kotlinx.coroutines.flow.combine
 class ClearContactsApp : Application() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+    override fun onCreate() {
+        super.onCreate()
+        // Left over if the process was killed while a photo was being taken.
+        photoFiles.clear()
+    }
+
     val reader by lazy { ContactReader(this, scope) }
     val accounts by lazy { Accounts(this) }
     val writer by lazy { ContactWriter(contentResolver, accounts) }
     val settings by lazy { Settings(this) }
+    val photoFiles by lazy { PhotoFiles(this) }
     val pendingDelete by lazy { PendingDelete(scope, awaitReload = { reader.reload() }) { writer.delete(it) } }
 
     /** The phone's contacts as every screen shows them: without those that are being deleted. */

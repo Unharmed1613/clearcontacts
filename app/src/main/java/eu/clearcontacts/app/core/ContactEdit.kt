@@ -148,7 +148,7 @@ fun isResultOf(before: RawContact, changes: List<RowChange>, after: RawContact):
 }
 
 /** What a value of the form is called. */
-enum class FormField { NAME, COMPANY, JOB_TITLE, NUMBER, EMAIL, ADDRESS, WEBSITE, BIRTHDAY, NOTE, CUSTOM_FIELDS }
+enum class FormField { NAME, COMPANY, JOB_TITLE, NUMBER, EMAIL, ADDRESS, WEBSITE, BIRTHDAY, NOTE, CUSTOM_FIELDS, PHOTO }
 
 /** A value that was changed elsewhere and in the form; [theirs] is empty if it was removed there. */
 data class Overlap(val field: FormField, val theirs: String)

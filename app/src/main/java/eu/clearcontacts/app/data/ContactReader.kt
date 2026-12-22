@@ -14,6 +14,8 @@ import eu.clearcontacts.app.core.AccountRef
 import eu.clearcontacts.app.core.Contact
 import eu.clearcontacts.app.core.DataRow
 import eu.clearcontacts.app.core.RawContact
+import eu.clearcontacts.app.core.shownPhoto
+import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -128,6 +130,21 @@ class ContactReader(context: Context, scope: CoroutineScope) {
             }
         }
         return contactId?.let { load(it) }
+    }
+
+    /** The photo of [raw] as large as Android has it; null if there is none or it cannot be read. */
+    suspend fun fullPhoto(raw: RawContact): ByteArray? = withContext(Dispatchers.IO) {
+        val photo = raw.shownPhoto ?: return@withContext null
+        // Small ones have no file; their row holds all there is.
+        if (photo.values[14] == null) return@withContext photo.blob
+        val uri = Uri.withAppendedPath(ContentUris.withAppendedId(RawContacts.CONTENT_URI, raw.id), RawContacts.DisplayPhoto.CONTENT_DIRECTORY)
+        try {
+            resolver.openInputStream(uri)?.use { it.readBytes() }
+        } catch (_: IOException) {
+            null
+        } catch (_: SecurityException) {
+            null
+        }
     }
 
     /**

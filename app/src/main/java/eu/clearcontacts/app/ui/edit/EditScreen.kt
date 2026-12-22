@@ -45,6 +45,9 @@ import eu.clearcontacts.app.ui.ClearTopBar
 import eu.clearcontacts.app.ui.accounts.AccountPicker
 import eu.clearcontacts.app.ui.permission.openAppSettings
 import eu.clearcontacts.app.ui.permission.rememberWriteAccess
+import eu.clearcontacts.app.ui.photo.CropScreen
+import eu.clearcontacts.app.ui.photo.PhotoInput
+import eu.clearcontacts.app.ui.photo.rememberPhotoSources
 import eu.clearcontacts.app.ui.theme.clearColors
 
 /** The form for the Raw contact [rawId], or for a new contact if that is null. */
@@ -76,6 +79,9 @@ fun EditScreen(rawId: Long?, onBack: () -> Unit, onSaved: (SaveOutcome) -> Unit)
         if (state.problem != null) scroll.animateScrollTo(0)
     }
 
+    val photo = viewModel.photo
+    val photoSources = rememberPhotoSources(photo)
+
     val save = rememberWriteAccess { granted -> if (granted) viewModel.save() else viewModel.report(SaveProblem.NO_ACCESS) }
 
     var confirmDiscard by rememberSaveable { mutableStateOf(false) }
@@ -86,7 +92,13 @@ fun EditScreen(rawId: Long?, onBack: () -> Unit, onSaved: (SaveOutcome) -> Unit)
             Leaving.GO -> onBack()
         }
     }
-    BackHandler(enabled = state.isTouched || state.saving, onBack = leave)
+    BackHandler(enabled = state.isTouched || photo.input != PhotoInput.Unchanged || state.saving, onBack = leave)
+
+    photo.cropping?.let { image ->
+        CropScreen(image, enabled = !photo.isWorking, onCancel = photo::cancelCrop, onCrop = photo::crop)
+        return
+    }
+    val canSave = state.form != null && !state.saving && !photo.isBusy
 
     Scaffold(
         containerColor = c.page,
@@ -97,7 +109,7 @@ fun EditScreen(rawId: Long?, onBack: () -> Unit, onSaved: (SaveOutcome) -> Unit)
                 stringResource(if (rawId == null) R.string.add_contact else R.string.edit),
                 navigationIcon = { BackButton(leave) },
                 actions = {
-                    TextButton(onClick = save, enabled = state.form != null && !state.saving) {
+                    TextButton(onClick = save, enabled = canSave) {
                         Text(stringResource(R.string.save), color = c.mark)
                     }
                 },
@@ -110,10 +122,11 @@ fun EditScreen(rawId: Long?, onBack: () -> Unit, onSaved: (SaveOutcome) -> Unit)
             key(state.problemCount) { state.problem?.let { Problem(it, onOpenSettings = activity::openAppSettings) } }
             if (state.overlaps.isNotEmpty()) Overlaps(state.overlaps)
             AccountCard(state, onPick = viewModel::pickAccount.takeIf { rawId == null })
+            PhotoCard(photo, form, enabled = !state.saving, photoSources)
             FormFields(form, viewModel::update)
             Button(
                 onClick = save,
-                enabled = !state.saving,
+                enabled = canSave,
                 colors = ButtonDefaults.buttonColors(containerColor = c.action, contentColor = c.onAction),
                 contentPadding = PaddingValues(vertical = 16.dp),
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
@@ -158,9 +171,10 @@ private fun problemText(problem: SaveProblem): Int = when (problem) {
     SaveProblem.REJECTED -> R.string.save_rejected
     SaveProblem.GONE -> R.string.save_gone
     SaveProblem.FAILED -> R.string.save_failed
+    SaveProblem.PHOTO -> R.string.save_photo_failed
 }
 
-/** Says why nothing was saved. */
+/** Says what was not saved and why. */
 @Composable
 private fun Problem(problem: SaveProblem, onOpenSettings: () -> Unit) {
     val c = clearColors
@@ -206,4 +220,5 @@ private fun fieldLabel(field: FormField): Int = when (field) {
     FormField.BIRTHDAY -> R.string.field_birthday
     FormField.NOTE -> R.string.field_note
     FormField.CUSTOM_FIELDS -> R.string.section_fields
+    FormField.PHOTO -> R.string.field_photo
 }

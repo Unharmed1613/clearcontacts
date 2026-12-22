@@ -113,4 +113,21 @@
     <string name="type_custom">Eigene Bezeichnung</string>
     <string name="pick_birthday">Geburtstag auswählen</string>
     <string name="birthday_without_year">Ohne Jahr</string>
+    <string name="field_photo">Foto</string>
+    <string name="photo_none">Kein Foto</string>
+    <string name="photo_take">Foto aufnehmen</string>
+    <string name="photo_choose">Foto auswählen</string>
+    <string name="photo_remove">Foto entfernen</string>
+    <string name="photo_loading">Bild wird geladen</string>
+    <string name="photo_nothing_chosen">Es wurde kein Foto ausgewählt.</string>
+    <string name="photo_unreadable">Dieses Bild lässt sich nicht öffnen. Bitte wähle ein anderes.</string>
+    <string name="photo_camera_failed">Das Foto ist hier nicht angekommen. Bitte nimm es noch einmal auf.</string>
+    <string name="photo_no_camera">Auf diesem Handy gibt es keine App, die Fotos aufnehmen kann.</string>
+    <string name="photo_no_gallery">Auf diesem Handy gibt es keine App, mit der sich Fotos auswählen lassen.</string>
+    <string name="photo_replaced">anderes Foto</string>
+    <string name="save_photo_failed">Deine übrigen Angaben sind gespeichert, das neue Foto aber nicht. Tippe noch einmal auf „Speichern“.</string>
+    <string name="crop_title">Ausschnitt</string>
+    <string name="crop_hint">Mit einem Finger verschieben, mit zweien vergrößern.</string>
+    <string name="crop_image">Ausschnitt des Fotos</string>
+    <string name="crop_apply">Übernehmen</string>
 </resources>

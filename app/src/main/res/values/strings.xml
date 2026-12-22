@@ -114,4 +114,21 @@
     <string name="type_custom">Custom label</string>
     <string name="pick_birthday">Choose birthday</string>
     <string name="birthday_without_year">Without year</string>
+    <string name="field_photo">Photo</string>
+    <string name="photo_none">No photo</string>
+    <string name="photo_take">Take photo</string>
+    <string name="photo_choose">Choose photo</string>
+    <string name="photo_remove">Remove photo</string>
+    <string name="photo_loading">Loading image</string>
+    <string name="photo_nothing_chosen">No photo was selected.</string>
+    <string name="photo_unreadable">This image cannot be opened. Please choose another one.</string>
+    <string name="photo_camera_failed">The photo did not arrive here. Please take it again.</string>
+    <string name="photo_no_camera">There is no app on this phone that can take a photo.</string>
+    <string name="photo_no_gallery">There is no app on this phone that can choose a photo.</string>
+    <string name="photo_replaced">another photo</string>
+    <string name="save_photo_failed">Your other details are saved, but the new photo is not. Save again to retry.</string>
+    <string name="crop_title">Crop photo</string>
+    <string name="crop_hint">Move with one finger, zoom with two.</string>
+    <string name="crop_image">Section of the photo</string>
+    <string name="crop_apply">Apply</string>
 </resources>

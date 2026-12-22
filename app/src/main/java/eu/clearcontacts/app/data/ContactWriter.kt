@@ -150,16 +150,18 @@ class ContactWriter(private val resolver: ContentResolver, private val accounts:
         applyIfExisting(operations, ids.first())
     }
 
-    /** Replaces the photo, or removes it if [jpeg] is null. */
-    suspend fun setPhoto(rawId: Long, jpeg: ByteArray?): WriteResult = write {
+    /** Replaces the photo, or removes it if [jpeg] is null; with [unchangedSince] only if the contact still is as it was read there. */
+    suspend fun setPhoto(rawId: Long, jpeg: ByteArray?, unchangedSince: RawContact? = null): WriteResult = write {
+        require(unchangedSince == null || unchangedSince.id == rawId) { "Not the same Raw contact" }
+        val assertion = unchangedSince?.let(::assertUnchanged) ?: assertExists(rawId)
         if (jpeg == null) {
             val removal = ContentProviderOperation.newDelete(Data.CONTENT_URI)
                 .withSelection("${Data.RAW_CONTACT_ID}=? AND ${Data.MIMETYPE}=?", arrayOf(rawId.toString(), MimeTypes.PHOTO))
                 .build()
-            return@write applyIfExisting(listOf(assertExists(rawId), removal), rawId)
+            return@write applyIfExisting(listOf(assertion, removal), rawId)
         }
         requirePicture(jpeg)
-        val existence = applyIfExisting(listOf(assertExists(rawId)), rawId)
+        val existence = applyIfExisting(listOf(assertion), rawId)
         if (existence is WriteResult.Done) withContext(NonCancellable) { storePhoto(rawId, jpeg) }
         existence
     }
@@ -181,7 +183,7 @@ class ContactWriter(private val resolver: ContentResolver, private val accounts:
         return resolver.applyBatch(ContactsContract.AUTHORITY, ArrayList(operations))
     }
 
-    /** [apply] for operations of which only the [assertExists] can fail. */
+    /** [apply] for operations of which only the assertion about the Raw contact can fail. */
     private fun applyIfExisting(operations: List<ContentProviderOperation>, rawId: Long): WriteResult = try {
         apply(operations)
         WriteResult.Done(rawId)
