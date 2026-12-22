@@ -60,12 +60,13 @@ fun PermissionScreen(settings: Settings, onGranted: () -> Unit) {
             // The dialog only pauses the activity, so no onStart follows that would load.
             onGranted()
         } else {
+            val before = rationale
             rationale = activity.showsContactsRationale()
             // Remembered, because a dismissed dialog and the final refusal look the same otherwise.
-            if (rationale) scope.launch { settings.setContactsDenied(true) }
+            if (isRefusal(before, rationale)) scope.launch { settings.setContactsDenied(true) }
         }
     }
-    val blocked = deniedBefore && !rationale
+    val blocked = leadsToSettings(deniedBefore, rationale)
     val c = clearColors
 
     Scaffold(
