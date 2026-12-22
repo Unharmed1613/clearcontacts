@@ -1,0 +1,49 @@
+package eu.clearcontacts.app.ui
+
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import eu.clearcontacts.app.R
+import eu.clearcontacts.app.ui.theme.clearColors
+
+/** Back arrow for top bars; mirrors itself in right-to-left languages. */
+@Composable
+fun BackButton(onBack: () -> Unit) {
+    IconButton(onClick = onBack) {
+        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
+    }
+}
+
+/** Top bar in the app's colours. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ClearTopBar(
+    title: String,
+    navigationIcon: @Composable () -> Unit = {},
+    actions: @Composable RowScope.() -> Unit = {},
+) {
+    val c = clearColors
+    TopAppBar(
+        title = { Text(title, modifier = Modifier.semantics { heading() }) },
+        navigationIcon = navigationIcon,
+        actions = actions,
+        colors = TopAppBarDefaults.topAppBarColors(
+            containerColor = c.page,
+            scrolledContainerColor = c.page,
+            titleContentColor = c.heading,
+            navigationIconContentColor = c.heading,
+            actionIconContentColor = c.heading,
+        ),
+    )
+}
