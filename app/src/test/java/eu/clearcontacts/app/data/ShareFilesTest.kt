@@ -57,4 +57,17 @@ class ShareFilesTest {
         assertTrue(result.exceptionOrNull() is IOException)
         assertEquals(emptyList<String>(), dir.list()!!.toList())
     }
+
+    @Test
+    fun `a clock that was set back does not keep files for good`() = runTest {
+        val file = files.create("a.vcf") { it.write(1) }
+        time -= 30_000
+        files.removeOld()
+        assertEquals("clocks are corrected by seconds all the time", true, file.exists())
+
+        time -= HOUR
+        files.removeOld()
+
+        assertEquals(false, file.exists())
+    }
 }

@@ -71,6 +71,8 @@
     <string name="save_no_access">Without access to your contacts nothing can be saved.</string>
     <string name="save_rejected">This account takes no new contacts. Please choose another one.</string>
     <string name="save_gone">This contact has been deleted in the meantime. Nothing was saved.</string>
+    <string name="save_unreadable">The contact cannot be read right now. Nothing was saved, your input is still here. Please try again.</string>
+    <string name="contact_unreadable">The contact cannot be read right now. Please open it again later.</string>
     <string name="save_failed">Could not save. Nothing was changed. Please try again.</string>
     <string name="accounts">Accounts</string>
     <string name="accounts_hint">Contacts of accounts that are switched off do not appear in the list and the search. Nothing is deleted.</string>

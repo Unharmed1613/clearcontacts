@@ -24,6 +24,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
 import eu.clearcontacts.app.DefaultAccountRule
 import eu.clearcontacts.app.TestContacts
+import eu.clearcontacts.app.contact
 import eu.clearcontacts.app.core.AccountRef
 import eu.clearcontacts.app.core.DataRow
 import eu.clearcontacts.app.core.MimeTypes
@@ -631,9 +632,9 @@ class ContactWriterTest {
     /** Creates a contact without the writer under test. */
     private fun create(name: String, vararg rows: DataRow): RawContact = rawIn(TestContacts.create(name, *rows))
 
-    private fun rawIn(contactId: Long): RawContact = runBlocking { reader.load(contactId)!!.raws.single() }
+    private fun rawIn(contactId: Long): RawContact = runBlocking { reader.load(contactId).contact!!.raws.single() }
 
-    private fun raw(rawId: Long): RawContact = runBlocking { reader.load(contactIdOf(rawId))!!.raws.single { it.id == rawId } }
+    private fun raw(rawId: Long): RawContact = runBlocking { reader.load(contactIdOf(rawId)).contact!!.raws.single { it.id == rawId } }
 
     private fun RawContact.only(mimeType: String): DataRow = rows.single { it.mimeType == mimeType }
 

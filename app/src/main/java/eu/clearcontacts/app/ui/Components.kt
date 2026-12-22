@@ -38,8 +38,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import eu.clearcontacts.app.R
@@ -129,6 +131,17 @@ fun ChoiceRow(text: String, details: String, enabled: Boolean = true, onClick: (
         // Not greyed: the reason has to be readable.
         if (details.isNotEmpty()) Text(details, style = MaterialTheme.typography.bodySmall, color = c.body)
     }
+}
+
+/** Stands where a contact would be that cannot be read right now. */
+@Composable
+fun Unreadable(modifier: Modifier = Modifier) {
+    Text(
+        stringResource(R.string.contact_unreadable),
+        style = MaterialTheme.typography.bodyLarge,
+        color = clearColors.heading,
+        modifier = modifier.padding(horizontal = 20.dp, vertical = 12.dp).semantics { liveRegion = LiveRegionMode.Polite },
+    )
 }
 
 /** How strongly Material shows what cannot be used. */

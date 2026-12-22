@@ -99,7 +99,10 @@ fun ClearContactsNavHost(navController: NavHostController = rememberNavControlle
                     onSaved = { outcome ->
                         // Only once, even if the form is drawn again while it is on its way out.
                         if (navController.popBackStack<Route.Edit>(inclusive = true)) when (outcome) {
-                            is SaveOutcome.Created -> outcome.contact?.let { navController.navigate(Route.Contact(it.id, it.lookupKey)) }
+                            is SaveOutcome.Created -> {
+                                val contact = outcome.contact
+                                if (contact == null) undoHost.tell(R.string.saved) else navController.navigate(Route.Contact(contact.id, contact.lookupKey))
+                            }
                             SaveOutcome.Unchanged -> Unit
                             is SaveOutcome.Changed -> {
                                 val undo = outcome.undo

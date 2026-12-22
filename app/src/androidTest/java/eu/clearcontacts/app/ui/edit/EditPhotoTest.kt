@@ -11,6 +11,7 @@ import androidx.test.rule.GrantPermissionRule
 import eu.clearcontacts.app.ClearContactsApp
 import eu.clearcontacts.app.R
 import eu.clearcontacts.app.TestContacts
+import eu.clearcontacts.app.contact
 import eu.clearcontacts.app.core.AccountRef
 import eu.clearcontacts.app.core.EditForm
 import eu.clearcontacts.app.core.FormField
@@ -436,7 +437,7 @@ class EditPhotoTest {
         }
     }
 
-    private fun create(name: String): RawContact = runBlocking { app.reader.load(TestContacts.create(name)) }!!.raws.single()
+    private fun create(name: String): RawContact = runBlocking { app.reader.load(TestContacts.create(name)).contact }!!.raws.single()
 
     private fun withPhoto(name: String, color: Int): RawContact = create(name).also { store(it.id, color) }.let { raw(it.id) }
 
@@ -446,7 +447,7 @@ class EditPhotoTest {
         assertTrue(runBlocking { app.writer.update(raw, listOf(raw.photoWrite(encoded(square)))) } is WriteResult.Done)
     }
 
-    private fun raw(rawId: Long): RawContact = runBlocking { app.reader.loadByRaw(rawId)!!.raws.single { it.id == rawId } }
+    private fun raw(rawId: Long): RawContact = runBlocking { app.reader.loadByRaw(rawId).contact!!.raws.single { it.id == rawId } }
 
     private val RawContact.company get() = rows.firstOrNull { it.mimeType == MimeTypes.ORGANIZATION }?.values?.get(1)
     private val RawContact.note get() = rows.single { it.mimeType == MimeTypes.NOTE }.values[1]

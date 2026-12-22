@@ -34,6 +34,11 @@ class SafetyViewModel(application: Application) : AndroidViewModel(application) 
     private val mutableState = MutableStateFlow(SafetyState())
     val state: StateFlow<SafetyState> = mutableState.asStateFlow()
 
+    init {
+        // Before the screen has come in completely, or it would be empty until then.
+        refresh()
+    }
+
     fun refresh() {
         viewModelScope.launch {
             val copies = withContext(Dispatchers.IO) { app.safetyCopies.list() }
@@ -62,4 +67,4 @@ class SafetyViewModel(application: Application) : AndroidViewModel(application) 
     fun outcomeSeen() = mutableState.update { it.copy(outcome = null) }
 }
 
-private val FILE_TIME get() = DateTimeFormatter.ofPattern("yyyy-MM-dd-HHmm", Locale.ROOT).withZone(ZoneId.systemDefault())
+private val FILE_TIME get() = DateTimeFormatter.ofPattern("yyyy-MM-dd-HHmmss", Locale.ROOT).withZone(ZoneId.systemDefault())

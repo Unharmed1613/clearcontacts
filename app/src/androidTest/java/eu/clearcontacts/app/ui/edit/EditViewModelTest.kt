@@ -6,8 +6,11 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
 import eu.clearcontacts.app.ClearContactsApp
 import eu.clearcontacts.app.DefaultAccountRule
+import eu.clearcontacts.app.FragileContacts
+import eu.clearcontacts.app.FragileContacts.Failure
 import eu.clearcontacts.app.R
 import eu.clearcontacts.app.TestContacts
+import eu.clearcontacts.app.contact
 import eu.clearcontacts.app.core.AccountRef
 import eu.clearcontacts.app.core.AddressParts
 import eu.clearcontacts.app.core.CustomField
@@ -18,6 +21,9 @@ import eu.clearcontacts.app.core.MimeTypes
 import eu.clearcontacts.app.core.RawContact
 import eu.clearcontacts.app.core.RowChange
 import eu.clearcontacts.app.data.WriteResult
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -56,8 +62,76 @@ class EditViewModelTest {
 
     @After
     fun tearDown() {
+        scope.cancel()
         TestContacts.deleteAll()
         runBlocking { app.settings.setNewContactAccount(chosenBefore) }
+    }
+
+    // --- Reading fails ---
+
+    private val contacts = FragileContacts()
+    private val scope = CoroutineScope(Job())
+
+    private fun fragileForm(rawId: Long?): EditViewModel = contacts.reader(scope).let { main { EditViewModel(app, rawId, it) } }
+
+    @Test
+    fun aContactThatCannotBeReadIsNotCalledDeleted() {
+        val rawId = create("ZZ Test Störung").id
+        contacts.failure = Failure.THROWS
+
+        val form = fragileForm(rawId)
+
+        waitFor { form.state.unreadable || form.state.missing }
+        assertFalse(form.state.missing)
+    }
+
+    @Test
+    fun savedWithoutUndoIfReadingBackFails() {
+        val rawId = create("ZZ Test Störung").id
+        val form = fragileForm(rawId)
+        waitFor { form.state.form != null }
+        form.edit { it.copy(note = "neu") }
+        contacts.failure = Failure.CUT_OFF
+
+        assertEquals(SaveOutcome.Changed(null), form.saved())
+        assertEquals("neu", raw(rawId).only(MimeTypes.NOTE).values[1])
+    }
+
+    @Test
+    fun createdEvenIfReadingBackFails() {
+        runBlocking { app.settings.setNewContactAccount(device) }
+        val form = fragileForm(null)
+        waitFor { form.state.form != null }
+        form.edit { it.copy(firstName = "ZZ Test Störung") }
+        contacts.failure = Failure.THROWS
+
+        assertEquals(SaveOutcome.Created(null), form.saved())
+        assertEquals(1, TestContacts.count())
+    }
+
+    @Test
+    fun aConflictThatCannotBeReadKeepsTheInput() {
+        val rawId = create("ZZ Test Störung", note("alt")).id
+        val form = fragileForm(rawId)
+        waitFor { form.state.form != null }
+        form.edit { it.copy(note = "meins") }
+        changeElsewhere(rawId) { RowChange.Update(it.only(MimeTypes.NOTE).copy(values = mapOf(1 to "anders"))) }
+
+        contacts.failure = Failure.THROWS
+        main { form.save() }
+        waitFor { form.state.problem != null }
+        assertEquals(SaveProblem.UNREADABLE, form.state.problem)
+        assertFalse(form.state.saving)
+
+        contacts.failure = Failure.NONE
+        main { form.save() }
+        waitFor { form.state.conflict }
+        contacts.failure = Failure.CUT_OFF
+        main { form.reload() }
+        waitFor { form.state.problem != null }
+        assertEquals(SaveProblem.UNREADABLE, form.state.problem)
+        assertEquals("meins", form.state.form!!.note)
+        assertEquals("anders", raw(rawId).only(MimeTypes.NOTE).values[1])
     }
 
     // --- Editing and undo ---
@@ -399,9 +473,9 @@ class EditViewModelTest {
     private fun note(text: String) = DataRow(0, MimeTypes.NOTE, mapOf(1 to text))
 
     private fun create(name: String, vararg rows: DataRow): RawContact =
-        runBlocking { app.reader.load(TestContacts.create(name, *rows))!!.raws.single() }
+        runBlocking { app.reader.load(TestContacts.create(name, *rows)).contact!!.raws.single() }
 
-    private fun raw(rawId: Long): RawContact = runBlocking { app.reader.loadByRaw(rawId)!!.raws.single { it.id == rawId } }
+    private fun raw(rawId: Long): RawContact = runBlocking { app.reader.loadByRaw(rawId).contact!!.raws.single { it.id == rawId } }
     private fun RawContact.only(mimeType: String): DataRow = rows.single { it.mimeType == mimeType }
 
     /** Everything but the ids, which change for rows that were deleted and written again. */

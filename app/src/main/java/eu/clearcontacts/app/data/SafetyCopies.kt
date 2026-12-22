@@ -4,19 +4,24 @@ import eu.clearcontacts.app.core.AccountRef
 import eu.clearcontacts.app.core.Card
 import eu.clearcontacts.app.core.CardMeta
 import eu.clearcontacts.app.core.Contact
+import eu.clearcontacts.app.core.DataRow
 import eu.clearcontacts.app.core.MimeTypes
 import eu.clearcontacts.app.core.RawContact
 import eu.clearcontacts.app.core.VCards
 import eu.clearcontacts.app.core.photoHash
-import eu.clearcontacts.app.core.photos
 import eu.clearcontacts.app.core.shownPhoto
 import eu.clearcontacts.app.core.withBestPhoto
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.OutputStream
+import java.nio.channels.FileChannel
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import java.nio.file.StandardOpenOption
+import java.security.DigestInputStream
+import java.security.DigestOutputStream
+import java.security.MessageDigest
 import java.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -44,7 +49,10 @@ data class SafetyCard(val card: Card, val photo: String?)
 /** All of a Safety copy but the photos themselves. [broken] is only more than 0 if the file was damaged after it was made. */
 data class SafetyContent(val cards: List<SafetyCard>, val broken: Int)
 
-/** The newest copies that stay; one that is being restored stays in addition. */
+/** Somebody changed the contacts while they were being copied. */
+class ContactsChangedException : IOException("The contacts have changed")
+
+/** The newest copies that stay. One that is being restored stays in addition, and so does the newest one that is not empty. */
 private const val KEPT = 3
 
 private const val UNFINISHED = ".tmp"
@@ -56,7 +64,8 @@ private val FILE_NAME = Regex("""(\d{1,18})-(\d{1,15})-([A-Z]+)-(\d{1,9})\.vcf""
  * The Safety copies in [dir]. There may only be one object for a folder.
  *
  * [load] gives the Contacts of all Accounts, also of hidden ones, and throws if it cannot. Their photos come one
- * Contact at a time, so that they need not fit into memory: [withThumbnails] adds the blobs of the photo rows, and
+ * Contact at a time, so that they need not fit into memory: [withThumbnails] adds the blobs of the photo rows or throws
+ * a [ContactsChangedException], after which everything is read once more, and
  * [fullPhoto] gives the photo of a Raw contact as large as there is one, or null if it cannot be read.
  * [through] is for tests, which damage there what is written.
  */
@@ -75,25 +84,27 @@ class SafetyCopies(
     private val turn = Mutex()
 
     /**
-     * Copies all Contacts and deletes the oldest copies, but never [keep]. The copy has been read back and is
+     * Copies all Contacts and deletes the oldest copies, but never [keep] or the last one that is not empty. The copy has been read back and is
      * complete when this returns; if it fails or is cancelled, the older ones are as they were.
      */
     suspend fun create(reason: Reason, keep: SafetyCopy? = null): Result<SafetyCopy> = withContext(Dispatchers.IO) {
         turn.withLock {
             try {
                 deleteUnfinished()
-                val createdAt = now().toEpochMilli()
-                val contacts = load()
                 dir.mkdirs()
                 val unfinished = File(dir, "safety$UNFINISHED")
-                verify(unfinished, write(contacts, unfinished))
+                val copy = try {
+                    copyTo(unfinished, reason)
+                } catch (_: ContactsChangedException) {
+                    // A sync, perhaps, which is over by now.
+                    copyTo(unfinished, reason)
+                }
                 currentCoroutineContext().ensureActive()
-                val number = (numbered().firstOrNull()?.first ?: 0) + 1
-                val file = File(dir, "$number-$createdAt-$reason-${contacts.size}.vcf")
                 // Unlike File.renameTo, this tells if it fails.
-                Files.move(unfinished.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE)
-                numbered().drop(KEPT).map { it.second.file }.filter { it.name != keep?.file?.name }.forEach { it.delete() }
-                Result.success(SafetyCopy(file, Instant.ofEpochMilli(createdAt), reason, contacts.size))
+                Files.move(unfinished.toPath(), copy.file.toPath(), StandardCopyOption.ATOMIC_MOVE)
+                syncFolder()
+                deleteOld(keep)
+                Result.success(copy)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -103,6 +114,29 @@ class SafetyCopies(
                 deleteUnfinished()
             }
         }
+    }
+
+    /** Writes all Contacts to [unfinished] and checks it. The result names the file that it is to become. */
+    private suspend fun copyTo(unfinished: File, reason: Reason): SafetyCopy {
+        val createdAt = now().toEpochMilli()
+        val contacts = load()
+        verify(unfinished, write(contacts, unfinished))
+        val number = (numbered().firstOrNull()?.first ?: 0) + 1
+        return SafetyCopy(File(dir, "$number-$createdAt-$reason-${contacts.size}.vcf"), Instant.ofEpochMilli(createdAt), reason, contacts.size)
+    }
+
+    /** Makes the new name last through a power failure before older copies go. Not every file system can do that. */
+    private fun syncFolder() = try {
+        FileChannel.open(dir.toPath(), StandardOpenOption.READ).use { it.force(true) }
+    } catch (_: IOException) {
+        // The copy itself is safe, and renaming has worked.
+    }
+
+    /** Leaves the newest copies, [keep], and the newest one that is not empty: it may be all there is to go back to. */
+    private fun deleteOld(keep: SafetyCopy?) {
+        val copies = list()
+        val filled = copies.firstOrNull { it.contacts > 0 }
+        copies.drop(KEPT).filter { it.file.name != keep?.file?.name && it != filled }.forEach { it.file.delete() }
     }
 
     /** All copies, the newest first. Reads only the names of the files. */
@@ -154,28 +188,24 @@ class SafetyCopies(
         number.toLong() to SafetyCopy(file, Instant.ofEpochMilli(time.toLong()), reason, contacts.toInt())
     }.sortedByDescending { it.first }
 
-    /** What has to be found again for one card; the [photos] by their hash. */
-    private class Written(val account: AccountRef, val rawId: Long, val photos: List<String>) {
-        fun isIn(card: Card) = card.meta?.account == account && card.meta.rawId == rawId && card.photoBlobs().map { it.photoHash() } == photos
-    }
-
-    private suspend fun write(contacts: List<Contact>, file: File): List<Written> {
-        val written = mutableListOf<Written>()
+    private suspend fun write(contacts: List<Contact>, file: File): WrittenFile {
+        val written = mutableListOf<WrittenCard>()
+        val digest = sha256()
         FileOutputStream(file).use { disk ->
-            through(disk.buffered()).use { out ->
+            DigestOutputStream(through(disk.buffered()), digest).use { out ->
                 for (contact in contacts) {
                     currentCoroutineContext().ensureActive()
                     val raws = withThumbnails(contact).raws.map { withPhoto(it) }
                     // Only has a meaning within this file.
                     val link = if (raws.size > 1) contact.id.toString() else null
                     VCards.write(raws, out, withMeta = true) { link }
-                    raws.mapTo(written) { raw -> Written(raw.account, raw.id, raw.photos.mapNotNull { it.blob?.photoHash() }) }
+                    raws.mapTo(written) { WrittenCard(it, link) }
                 }
                 out.flush()
                 disk.fd.sync()
             }
         }
-        return written
+        return WrittenFile(written, digest.digest())
     }
 
     /** [raw] with the best photo there is. One that cannot be read must not prevent every Bulk change for good. */
@@ -186,25 +216,28 @@ class SafetyCopies(
         val blob = best.rows.first { it.id == shown.id }.blob
         when {
             blob == null -> onProblem("A photo cannot be read and is missing in the safety copy", IOException())
-            blob !== full -> onProblem("A photo cannot be read; the safety copy has its thumbnail", IOException())
+            blob !== full -> onProblem("A photo cannot be read or is too large; the safety copy has its thumbnail", IOException())
         }
         return best
     }
 
-    /** Throws unless [file] holds exactly what was [written], in that order. */
-    private suspend fun verify(file: File, written: List<Written>) {
+    /** Throws unless [file] holds exactly what was [written], and that can be read as the same cards in the same order. */
+    private suspend fun verify(file: File, written: WrittenFile) {
         var count = 0
-        val broken = readCards(file) { card ->
-            if (written.getOrNull(count)?.isIn(card) != true) throw IOException("Card $count is not the one that was written")
+        val digest = sha256()
+        val broken = readCards(file, digest) { card ->
+            if (written.cards.getOrNull(count)?.isIn(card) != true) throw IOException("Card $count is not the one that was written")
             count++
         }
-        if (broken > 0 || count != written.size) throw IOException("$count of ${written.size} cards, $broken broken")
+        if (broken > 0 || count != written.cards.size) throw IOException("$count of ${written.cards.size} cards, $broken broken")
+        if (!digest.digest().contentEquals(written.hash)) throw IOException("Other bytes than those that were written")
     }
 
     /** Hands the cards of [file] to [onCard] one by one and returns the number of broken ones. */
-    private suspend fun readCards(file: File, onCard: (Card) -> Unit): Int = withContext(Dispatchers.IO) {
+    private suspend fun readCards(file: File, digest: MessageDigest? = null, onCard: (Card) -> Unit): Int = withContext(Dispatchers.IO) {
         file.inputStream().use { input ->
-            VCards.read(input) { card ->
+            // Reads to the end of the file, so the digest covers all of it.
+            VCards.read(if (digest == null) input else DigestInputStream(input, digest)) { card ->
                 ensureActive()
                 onCard(card)
             }
@@ -212,7 +245,23 @@ class SafetyCopies(
     }
 }
 
-private fun Card.photoBlobs(): List<ByteArray> = rows.filter { it.mimeType == MimeTypes.PHOTO }.mapNotNull { it.blob }
+/** What has to be found again of [raw], without keeping its photos. */
+internal class WrittenCard(raw: RawContact, link: String?) {
+    private val meta = CardMeta(raw.account, raw.starred, link, raw.id)
+
+    /** In the order of the rows, as in the file; [RawContact.photos] has another one. */
+    private val photos = raw.rows.photoHashes()
+
+    /** The other rows are not compared, because a vCard changes the form of some values. */
+    fun isIn(card: Card) = card.meta == meta && card.rows.photoHashes() == photos
+}
+
+/** The [cards] of a file and the SHA-256 of all its bytes, as the vCard writer handed them out. */
+private class WrittenFile(val cards: List<WrittenCard>, val hash: ByteArray)
+
+private fun sha256(): MessageDigest = MessageDigest.getInstance("SHA-256")
+
+private fun List<DataRow>.photoHashes(): List<String> = filter { it.mimeType == MimeTypes.PHOTO }.mapNotNull { it.blob?.photoHash() }
 
 /** The photo that Android showed, see [RawContact.shownPhoto]. */
 private fun Card.shownPhoto(): ByteArray? =

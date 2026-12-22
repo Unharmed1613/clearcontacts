@@ -14,6 +14,7 @@ import eu.clearcontacts.app.ClearContactsApp
 import eu.clearcontacts.app.MainActivity
 import eu.clearcontacts.app.R
 import eu.clearcontacts.app.TestContacts
+import eu.clearcontacts.app.contact
 import eu.clearcontacts.app.core.AccountRef
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -72,7 +73,7 @@ class MessageOnEveryScreenTest {
         find(R.string.contact_kept)
         assertEquals(emptySet<Long>(), app.pendingDelete.hidden.value)
         app.pendingDelete.commitNow()
-        assertNotNull(runBlocking { app.reader.load(contactId) })
+        assertNotNull(runBlocking { app.reader.load(contactId).contact })
     }
 
     @Test
@@ -101,7 +102,7 @@ class MessageOnEveryScreenTest {
     /** Opens the app with a test contact that is about to be deleted; returns its id. */
     private fun startWithPendingDeletion(): Long {
         val contactId = TestContacts.create("ZZ Test Überall")
-        val rawIds = runBlocking { app.reader.load(contactId) }!!.raws.map { it.id }
+        val rawIds = runBlocking { app.reader.load(contactId).contact }!!.raws.map { it.id }
         val activity = instrumentation.startActivitySync(
             Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
         ) as MainActivity

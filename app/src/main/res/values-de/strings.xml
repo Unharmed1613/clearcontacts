@@ -70,6 +70,8 @@
     <string name="save_no_access">Ohne Zugriff auf deine Kontakte lässt sich nichts speichern.</string>
     <string name="save_rejected">Dieses Konto nimmt keine neuen Kontakte an. Bitte wähle ein anderes.</string>
     <string name="save_gone">Der Kontakt wurde inzwischen gelöscht. Es wurde nichts gespeichert.</string>
+    <string name="save_unreadable">Der Kontakt lässt sich gerade nicht lesen. Es wurde nichts gespeichert, deine Eingaben sind noch da. Bitte noch einmal versuchen.</string>
+    <string name="contact_unreadable">Der Kontakt lässt sich gerade nicht lesen. Bitte öffne ihn später noch einmal.</string>
     <string name="save_failed">Speichern hat nicht geklappt. Es wurde nichts geändert. Bitte noch einmal versuchen.</string>
     <string name="accounts">Konten</string>
     <string name="accounts_hint">Kontakte aus ausgeschalteten Konten erscheinen nicht in Liste und Suche. Gelöscht wird dabei nichts.</string>

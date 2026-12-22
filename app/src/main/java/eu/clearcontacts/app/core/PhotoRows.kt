@@ -30,11 +30,17 @@ fun RawContact.withFullPhoto(full: ByteArray?): RawContact? {
 }
 
 /**
+ * The largest photo a Safety copy takes. As Base64 and with the costs of its lines it needs about 11 of the 12 MB
+ * that the reader allows for a card; the rest is for the other rows.
+ */
+private const val MAX_PHOTO = 5_800_000
+
+/**
  * This Raw contact as a Safety copy holds it: with [full] in place of the thumbnail of the photo that is shown, or
- * still with the thumbnail if [full] is no picture. Blobs that are no picture either are left out.
+ * still with the thumbnail if [full] is no picture or too large to be read again. Other blobs like that are left out.
  */
 fun RawContact.withBestPhoto(full: ByteArray?): RawContact {
-    fun usable(blob: ByteArray?) = blob?.takeIf { imageType(it) != null }
+    fun usable(blob: ByteArray?) = blob?.takeIf { it.size <= MAX_PHOTO && imageType(it) != null }
     val shown = shownPhoto
     return copy(
         rows = rows.map { row ->

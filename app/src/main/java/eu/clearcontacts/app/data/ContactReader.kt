@@ -113,9 +113,10 @@ class ContactReader(context: Context, scope: CoroutineScope) {
     /**
      * The Contacts of all Accounts for a Safety copy: only their ids and their Raw contacts, without blobs. This is
      * one query, so that none gets lost if it is linked at the same moment. Throws if they cannot all be read.
+     * Raw contacts that belong to no Contact, which no app shows, are left out and counted in the log.
      */
     suspend fun loadAll(): List<Contact> = withContext(Dispatchers.IO) {
-        readRaws(contactId = null).map { (id, raws) ->
+        readRaws(contactId = null) { if (it > 0) logNote("Raw contacts without a contact: $it") }.map { (id, raws) ->
             Contact(id, lookupKey = "", displayName = null, displayNameAlt = null, photoUri = null, raws = raws)
         }
     }
@@ -125,8 +126,8 @@ class ContactReader(context: Context, scope: CoroutineScope) {
         val ids = contact.raws.flatMap { it.photos }.map { it.id }
         if (ids.isEmpty()) return@withContext contact
         val blobs = query(Data.CONTENT_URI, arrayOf(Data._ID, Data.DATA15), Data._ID, id = null, "${Data._ID} IN (${ids.joinToString()})") { cursor ->
-            // Otherwise somebody has just replaced or deleted a photo, which would be missing without a word.
-            check(cursor.count == ids.size) { "The contact has changed" }
+            // Somebody has just replaced or deleted a photo, which would be missing without a word.
+            if (cursor.count != ids.size) throw ContactsChangedException()
             buildMap {
                 while (cursor.moveToNext()) if (cursor.getType(1) == Cursor.FIELD_TYPE_BLOB) put(cursor.getLong(0), cursor.getBlob(1))
                 cursor.checkComplete()
@@ -135,27 +136,24 @@ class ContactReader(context: Context, scope: CoroutineScope) {
         contact.copy(raws = contact.raws.map { raw -> raw.copy(rows = raw.rows.map { row -> blobs[row.id]?.let { row.copy(blob = it) } ?: row }) })
     }
 
-    /** One Contact including its blobs; null if it is gone or may not be read. */
-    suspend fun load(contactId: Long): Contact? = withContext(Dispatchers.IO) {
-        try {
-            read(contactId).firstOrNull()
-        } catch (_: SecurityException) {
-            null
+    /** One Contact including its blobs. */
+    suspend fun load(contactId: Long): ContactRead = readOne { read(contactId).firstOrNull() }
+
+    /** The Contact that the Raw contact [rawId] belongs to, including its blobs. */
+    suspend fun loadByRaw(rawId: Long): ContactRead = readOne {
+        val contactId = query(RawContacts.CONTENT_URI, arrayOf(RawContacts.CONTACT_ID), RawContacts._ID, rawId, "${RawContacts.DELETED}=0") {
+            if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else null
         }
+        contactId?.let { read(it).firstOrNull() }
     }
 
-    /** The Contact that the Raw contact [rawId] belongs to, including its blobs; null if it is gone or may not be read. */
-    suspend fun loadByRaw(rawId: Long): Contact? {
-        val contactId = withContext(Dispatchers.IO) {
-            try {
-                query(RawContacts.CONTENT_URI, arrayOf(RawContacts.CONTACT_ID), RawContacts._ID, rawId, "${RawContacts.DELETED}=0") {
-                    if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else null
-                }
-            } catch (_: SecurityException) {
-                null
-            }
+    private suspend fun readOne(block: () -> Contact?): ContactRead = withContext(Dispatchers.IO) {
+        try {
+            block()?.let(ContactRead::Found) ?: ContactRead.Gone
+        } catch (e: Exception) {
+            logProblem("Reading a contact failed", e)
+            ContactRead.Failed
         }
-        return contactId?.let { load(it) }
     }
 
     /** The photo of [raw] as large as Android has it; null if there is none or it cannot be read. */
@@ -175,17 +173,10 @@ class ContactReader(context: Context, scope: CoroutineScope) {
 
     /**
      * The Contact that had [contactId] and [lookupKey] at some time, including its blobs. Its id may
-     * be another one by now, for example after linking. Null if it is gone or may not be read.
+     * be another one by now, for example after linking.
      */
-    suspend fun find(contactId: Long, lookupKey: String): Contact? {
-        val current = withContext(Dispatchers.IO) {
-            try {
-                Contacts.lookupContact(resolver, Contacts.getLookupUri(contactId, lookupKey))
-            } catch (_: SecurityException) {
-                null
-            }
-        }
-        return current?.let { load(ContentUris.parseId(it)) }
+    suspend fun find(contactId: Long, lookupKey: String): ContactRead = readOne {
+        Contacts.lookupContact(resolver, Contacts.getLookupUri(contactId, lookupKey))?.let { read(ContentUris.parseId(it)).firstOrNull() }
     }
 
     /** Contacts that were read stay; otherwise nothing is known, not even that access is missing. */
@@ -224,12 +215,13 @@ class ContactReader(context: Context, scope: CoroutineScope) {
                         ),
                     )
                 }
+                cursor.checkComplete()
             }
         }
     }
 
-    /** Raw contacts and their rows in one pass, by contact id. */
-    private fun readRaws(contactId: Long?): Map<Long, List<RawContact>> {
+    /** Raw contacts and their rows in one pass, by contact id. [onSkipped] gets the number of those without one. */
+    private fun readRaws(contactId: Long?, onSkipped: (Int) -> Unit = {}): Map<Long, List<RawContact>> {
         val columns = if (contactId == null) RAW_COLUMNS else RAW_COLUMNS + Data.DATA15
         return query(
             RawContactsEntity.CONTENT_URI,
@@ -243,13 +235,18 @@ class ContactReader(context: Context, scope: CoroutineScope) {
             val rawColumn = cursor.getColumnIndexOrThrow(RawContacts._ID)
             val heads = LinkedHashMap<Long, Pair<Long, RawContact>>()
             val rows = HashMap<Long, MutableList<DataRow>>()
+            val skipped = mutableSetOf<Long>()
             while (cursor.moveToNext()) {
-                if (cursor.isNull(contactColumn)) continue
                 val rawId = cursor.getLong(rawColumn)
+                if (cursor.isNull(contactColumn)) {
+                    skipped += rawId
+                    continue
+                }
                 heads.getOrPut(rawId) { cursor.getLong(contactColumn) to rawContact(cursor, rawId) }
                 dataRow(cursor)?.let { rows.getOrPut(rawId) { mutableListOf() } += it }
             }
             cursor.checkComplete()
+            onSkipped(skipped.size)
             heads.values.groupBy({ it.first }, { (_, raw) -> raw.copy(rows = rows[raw.id].orEmpty()) })
         }
     }

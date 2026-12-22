@@ -1,6 +1,8 @@
 package eu.clearcontacts.app.data
 
 import eu.clearcontacts.app.core.AccountRef
+import eu.clearcontacts.app.core.Card
+import eu.clearcontacts.app.core.CardMeta
 import eu.clearcontacts.app.core.Contact
 import eu.clearcontacts.app.core.DataRow
 import eu.clearcontacts.app.core.MimeTypes
@@ -368,5 +370,95 @@ class SafetyCopiesTest {
 
         assertTrue(runCatching { copies.export(copy, ByteArrayOutputStream()) }.exceptionOrNull() is IOException)
         assertEquals(1, copies.read(copy).broken)
+    }
+
+    // --- Fix round 1 ---
+
+    @Test
+    fun `a photo row that is not the first one can be the one shown`() = runTest {
+        val other = photo(jpeg(500, 3), file = null).copy(id = 91)
+        val shown = photo(jpeg(500, 5), file = null).copy(id = 92, isPrimary = true)
+        contacts = listOf(contact(1, raw(11, "Anna", rows = arrayOf(other, shown))))
+        val copies = copies(fullPhoto = { shown.blob })
+
+        val copy = copies.create(Reason.MERGE).getOrThrow()
+
+        assertEquals(listOf(shown.blob!!.photoHash()), copies.read(copy).cards.map { it.photo })
+        assertArrayEquals(shown.blob, copies.photos(copy, setOf(0)).first().second)
+    }
+
+    @Test
+    fun `damage to any value is found`() = runTest {
+        contacts = listOf(contact(1, raw(11, "Anna", rows = arrayOf(DataRow(1, MimeTypes.PHONE, mapOf(1 to "0421 123"))))), contact(2, raw(12, "Ben"), raw(13, "Ben")))
+
+        assertRejected("another number") { it.replace("0421 123", "0421 124") }
+        assertRejected("a line is missing") { it.replace("TEL:0421 123\r\n", "") }
+        assertRejected("another name") { it.replace("Anna", "Anne") }
+        assertRejected("Favorite") { it.replaceFirst("STARRED:0", "STARRED:1") }
+        assertRejected("no Link") { it.replace(Regex("X-CLEARCONTACTS-LINK:.*\r\n"), "") }
+        assertRejected("something behind the last card") { "$it\r\n" }
+    }
+
+    @Test
+    fun `a card is only the written one if all we know about it is the same`() {
+        val raw = raw(11, "Anna", CLOUD, photo(jpeg(50, 3))).copy(starred = true)
+        val meta = CardMeta(CLOUD, starred = true, linkGroup = "5", rawId = 11)
+        val card = Card(raw.rows, meta)
+        val written = WrittenCard(raw, "5")
+
+        assertTrue(written.isIn(card))
+        assertFalse(written.isIn(card.copy(meta = null)))
+        assertFalse(written.isIn(card.copy(meta = meta.copy(account = PHONE_ACCOUNT))))
+        assertFalse(written.isIn(card.copy(meta = meta.copy(rawId = 12))))
+        assertFalse(written.isIn(card.copy(meta = meta.copy(starred = false))))
+        assertFalse(written.isIn(card.copy(meta = meta.copy(linkGroup = null))))
+        assertFalse(written.isIn(card.copy(rows = raw.rows.dropLast(1))))
+        assertFalse(written.isIn(card.copy(rows = raw.rows.dropLast(1) + photo(jpeg(50, 4)))))
+    }
+
+    @Test
+    fun `a photo that is too large for the reader is replaced by its thumbnail`() = runTest {
+        val thumbnail = jpeg(10, 1)
+        contacts = listOf(contact(1, raw(11, "Anna", rows = arrayOf(photo(thumbnail)))), contact(2, raw(12, "Ben", rows = arrayOf(photo(thumbnail)))))
+        val large = jpeg(5_700_000, 5)
+        val copies = copies(fullPhoto = { if (it.id == 11L) jpeg(9_500_000, 3) else large })
+
+        val cards = copies.read(copies.create(Reason.MERGE).getOrThrow()).cards
+
+        assertEquals(listOf(thumbnail.photoHash(), large.photoHash()), cards.map { it.photo })
+        assertEquals(1, problems.size)
+    }
+
+    @Test
+    fun `contacts that change while they are copied are read once more`() = runTest {
+        var loads = 0
+        var changes = 1
+        val copies = copies(
+            load = { if (loads++ == 0) contacts else contacts.dropLast(1) },
+            withThumbnails = { if (changes-- > 0) throw ContactsChangedException() else it },
+        )
+
+        val copy = copies.create(Reason.MERGE).getOrThrow()
+        assertEquals("from the second read", 1, copy.contacts)
+        assertEquals(listOf(11L), copies.read(copy).cards.map { it.card.meta?.rawId })
+        assertEquals(2, loads)
+
+        loads = 0
+        changes = 2
+        assertTrue(copies.create(Reason.MERGE).exceptionOrNull() is ContactsChangedException)
+        assertEquals("only once more", 2, loads)
+        assertEquals(listOf(copy), copies.list())
+    }
+
+    @Test
+    fun `empty copies never push out the last one with contacts`() = runTest {
+        val copies = copies()
+        copies.create(Reason.IMPORT).getOrThrow()
+        val good = copies.create(Reason.MERGE).getOrThrow()
+        contacts = emptyList()
+
+        val empty = List(5) { copies.create(Reason.IMPORT).getOrThrow() }
+
+        assertEquals(empty.takeLast(3).reversed() + good, copies.list())
     }
 }

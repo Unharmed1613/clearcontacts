@@ -29,6 +29,8 @@ import eu.clearcontacts.app.core.shownPhoto
 import eu.clearcontacts.app.core.toForm
 import eu.clearcontacts.app.core.withFullPhoto
 import eu.clearcontacts.app.data.AccountInfo
+import eu.clearcontacts.app.data.ContactRead
+import eu.clearcontacts.app.data.ContactReader
 import eu.clearcontacts.app.data.ContactWriter
 import eu.clearcontacts.app.data.WriteResult
 import eu.clearcontacts.app.ui.accounts.accountForNew
@@ -39,7 +41,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** Why nothing was saved. */
-enum class SaveProblem { EMPTY, NO_ACCESS, DEVICE_LOCKED, REJECTED, GONE, FAILED }
+enum class SaveProblem { EMPTY, NO_ACCESS, DEVICE_LOCKED, REJECTED, GONE, UNREADABLE, FAILED }
 
 /** How the form was left behind by saving. */
 sealed interface SaveOutcome {
@@ -48,7 +50,7 @@ sealed interface SaveOutcome {
     data object Unchanged : SaveOutcome
 
     /**
-     * [undo] is null if the old photo could not be read, or if somebody else wrote at the same time, whose
+     * [undo] is null if the old photo or the saved contact could not be read, or if somebody else wrote at the same time, whose
      * changes it would take back as well.
      */
     data class Changed(val undo: EditUndo?) : SaveOutcome
@@ -98,6 +100,8 @@ data class EditState(
     val overlaps: List<Overlap> = emptyList(),
     /** The contact to edit no longer exists. */
     val missing: Boolean = false,
+    /** The contact to edit could not be read, so there is no form. */
+    val unreadable: Boolean = false,
     val outcome: SaveOutcome? = null,
 ) {
     val isTouched: Boolean get() = outcome == null && form != initialForm
@@ -107,10 +111,14 @@ data class EditState(
  * The form for the Raw contact [rawId], or for a new one if that is null. The input is only kept here:
  * a long note would not fit into the saved instance state.
  */
-class EditViewModel(application: Application, private val rawId: Long?) : AndroidViewModel(application) {
+class EditViewModel(
+    application: Application,
+    private val rawId: Long?,
+    private val reader: ContactReader = (application as ClearContactsApp).reader,
+) : AndroidViewModel(application) {
     private val app = application as ClearContactsApp
 
-    val photo = PhotoForm(viewModelScope, app.contentResolver, app.reader, app.photoFiles, onInput = { state = state.copy(problem = null) })
+    val photo = PhotoForm(viewModelScope, app.contentResolver, reader, app.photoFiles, onInput = { state = state.copy(problem = null) })
 
     var state by mutableStateOf(EditState())
         private set
@@ -139,8 +147,11 @@ class EditViewModel(application: Application, private val rawId: Long?) : Androi
     }
 
     private suspend fun startEdit(rawId: Long) {
-        val raw = read(rawId)
-        if (raw == null) state = state.copy(missing = true) else show(raw, app.accounts.all())
+        when (val read = read(rawId)) {
+            is RawRead.Found -> show(read.raw, app.accounts.all())
+            RawRead.Gone -> state = state.copy(missing = true)
+            RawRead.Failed -> state = state.copy(unreadable = true)
+        }
     }
 
     private fun show(raw: RawContact, accounts: List<AccountInfo>) {
@@ -150,7 +161,18 @@ class EditViewModel(application: Application, private val rawId: Long?) : Androi
         state = EditState(form = form, initialForm = form, accounts = accounts, account = raw.account)
     }
 
-    private suspend fun read(rawId: Long): RawContact? = app.reader.loadByRaw(rawId)?.raws?.firstOrNull { it.id == rawId }
+    /** [ContactRead] for one part of the Contact. */
+    private sealed interface RawRead {
+        class Found(val raw: RawContact) : RawRead
+        data object Gone : RawRead
+        data object Failed : RawRead
+    }
+
+    private suspend fun read(rawId: Long): RawRead = when (val read = reader.loadByRaw(rawId)) {
+        is ContactRead.Found -> read.contact.raws.firstOrNull { it.id == rawId }?.let(RawRead::Found) ?: RawRead.Gone
+        ContactRead.Gone -> RawRead.Gone
+        ContactRead.Failed -> RawRead.Failed
+    }
 
     fun update(change: (EditForm) -> EditForm) {
         // What is typed while saving would neither be saved nor asked about.
@@ -212,7 +234,7 @@ class EditViewModel(application: Application, private val rawId: Long?) : Androi
 
     private suspend fun saveNew(account: AccountRef, rows: List<DataRow>) {
         when (val result = app.writer.create(account, rows)) {
-            is WriteResult.Done -> finish(SaveOutcome.Created(app.reader.loadByRaw(result.rawId)))
+            is WriteResult.Done -> finish(SaveOutcome.Created((reader.loadByRaw(result.rawId) as? ContactRead.Found)?.contact))
             // Android's default account has changed since the form was opened.
             WriteResult.DeviceLocked -> fail(SaveProblem.DEVICE_LOCKED, app.accounts.all())
             WriteResult.Rejected -> fail(SaveProblem.REJECTED, app.accounts.all())
@@ -231,15 +253,17 @@ class EditViewModel(application: Application, private val rawId: Long?) : Androi
         }
         if (changes.isEmpty()) return finish(SaveOutcome.Unchanged)
         // Read now, because afterwards the whole photo is gone. Without it there is no undo.
-        val undoable = if (input == PhotoInput.Unchanged) before else before.withFullPhoto(app.reader.fullPhoto(before))
+        val undoable = if (input == PhotoInput.Unchanged) before else before.withFullPhoto(reader.fullPhoto(before))
         when (val result = app.writer.update(before, changes)) {
             is WriteResult.Done -> {
-                val after = read(rawId)?.takeIf { isResultOf(before, changes, it) }
+                val after = (read(rawId) as? RawRead.Found)?.raw?.takeIf { isResultOf(before, changes, it) }
                 finish(SaveOutcome.Changed(if (undoable != null && after != null) EditUndo(undoable, after) else null))
             }
             WriteResult.Conflict -> {
-                val now = read(rawId)
+                val read = read(rawId)
+                val now = (read as? RawRead.Found)?.raw
                 when {
+                    read == RawRead.Failed -> fail(SaveProblem.UNREADABLE)
                     now == null -> fail(SaveProblem.GONE)
                     // Something changed that the form does not show, or not change of the photo, and saving leaves it alone.
                     now.toForm() == before.toForm() && now.version != before.version && photoOverlap(input, before, now) == null -> {
@@ -294,7 +318,14 @@ class EditViewModel(application: Application, private val rawId: Long?) : Androi
         val rawId = rawId ?: return
         if (!state.conflict) return
         state = state.copy(conflict = false, saving = true)
-        viewModelScope.launch { read(rawId)?.let(goOn) ?: fail(SaveProblem.GONE) }
+        viewModelScope.launch {
+            when (val read = read(rawId)) {
+                is RawRead.Found -> goOn(read.raw)
+                RawRead.Gone -> fail(SaveProblem.GONE)
+                // The next attempt to save comes upon the conflict again.
+                RawRead.Failed -> fail(SaveProblem.UNREADABLE)
+            }
+        }
     }
 
     override fun onCleared() = photo.close()

@@ -94,6 +94,7 @@ import eu.clearcontacts.app.ui.ChoiceRow
 import eu.clearcontacts.app.ui.ClearTopBar
 import eu.clearcontacts.app.ui.MenuEntry
 import eu.clearcontacts.app.ui.OverflowMenu
+import eu.clearcontacts.app.ui.Unreadable
 import eu.clearcontacts.app.ui.accounts.writableParts
 import eu.clearcontacts.app.ui.permission.canWriteContacts
 import eu.clearcontacts.app.ui.permission.openAppSettings
@@ -177,6 +178,7 @@ fun ContactScreen(
         },
     ) { padding ->
         if (shown != null) ContactContent(shown, padding, snackbar)
+        if (state == ContactScreenState.Unreadable) Unreadable(Modifier.padding(padding))
     }
 
     if (choosingPart && shown != null) {

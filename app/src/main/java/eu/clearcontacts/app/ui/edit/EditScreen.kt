@@ -42,6 +42,7 @@ import eu.clearcontacts.app.core.FormField
 import eu.clearcontacts.app.core.Overlap
 import eu.clearcontacts.app.ui.BackButton
 import eu.clearcontacts.app.ui.ClearTopBar
+import eu.clearcontacts.app.ui.Unreadable
 import eu.clearcontacts.app.ui.accounts.AccountPicker
 import eu.clearcontacts.app.ui.permission.openAppSettings
 import eu.clearcontacts.app.ui.permission.rememberWriteAccess
@@ -116,6 +117,7 @@ fun EditScreen(rawId: Long?, onBack: () -> Unit, onSaved: (SaveOutcome) -> Unit)
             )
         },
     ) { padding ->
+        if (state.unreadable) Unreadable(Modifier.padding(padding))
         val form = state.form ?: return@Scaffold
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(scroll).padding(bottom = 24.dp)) {
             // Anew for each attempt, so that TalkBack reads the same problem again.
@@ -170,6 +172,7 @@ private fun problemText(problem: SaveProblem): Int = when (problem) {
     SaveProblem.DEVICE_LOCKED -> R.string.account_locked
     SaveProblem.REJECTED -> R.string.save_rejected
     SaveProblem.GONE -> R.string.save_gone
+    SaveProblem.UNREADABLE -> R.string.save_unreadable
     SaveProblem.FAILED -> R.string.save_failed
 }
 

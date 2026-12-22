@@ -8,10 +8,12 @@ import androidx.test.rule.GrantPermissionRule
 import eu.clearcontacts.app.ClearContactsApp
 import eu.clearcontacts.app.R
 import eu.clearcontacts.app.TestContacts
+import eu.clearcontacts.app.contact
 import eu.clearcontacts.app.core.Contact
 import eu.clearcontacts.app.core.DataRow
 import eu.clearcontacts.app.core.MimeTypes
 import eu.clearcontacts.app.core.RowChange
+import eu.clearcontacts.app.data.ContactRead
 import eu.clearcontacts.app.data.ContactsState
 import eu.clearcontacts.app.ui.edit.EditUndo
 import kotlinx.coroutines.CoroutineScope
@@ -71,7 +73,7 @@ class UndoHostTest {
         waitForMessage(R.string.contact_kept)
         waitUntil("shown again") { shown(contact.id) == contact }
         app.pendingDelete.commitNow()
-        assertEquals(contact, runBlocking { app.reader.load(contact.id) }?.withoutBlobs())
+        assertEquals(contact, runBlocking { app.reader.load(contact.id).contact }?.withoutBlobs())
     }
 
     @Test
@@ -85,7 +87,7 @@ class UndoHostTest {
         scope.launch { ready().collect { contacts -> seen += contacts.any { it.id == contact.id } } }
         app.pendingDelete.commitNow()
 
-        waitUntil("deleted") { runBlocking { app.reader.load(contact.id) } == null }
+        waitUntil("deleted") { runBlocking { app.reader.load(contact.id) } == ContactRead.Gone }
         waitUntil("no longer hidden") { app.pendingDelete.hidden.value.isEmpty() }
         waitUntil("no message") { message() == null }
         // Any reload that Android's own notice about the change sets off.
@@ -125,7 +127,7 @@ class UndoHostTest {
         app.pendingDelete.commitNow()
 
         waitUntil("shown again") { shown(contact.id) == contact }
-        assertNotNull(runBlocking { app.reader.load(contact.id) })
+        assertNotNull(runBlocking { app.reader.load(contact.id).contact })
         runBlocking { delay(500) }
         assertNull("nobody would see it while the app is away", message())
 
@@ -203,13 +205,13 @@ class UndoHostTest {
 
     /** An edit as the form makes it. */
     private fun changeNumber(contact: Contact): EditUndo = runBlocking {
-        val before = app.reader.load(contact.id)!!.raws.single()
+        val before = app.reader.load(contact.id).contact!!.raws.single()
         val phone = before.rows.single { it.mimeType == MimeTypes.PHONE }
         app.writer.update(before, listOf(RowChange.Update(phone.copy(values = phone.values + (1 to "0421 2")))))
-        EditUndo(before, app.reader.load(contact.id)!!.raws.single())
+        EditUndo(before, app.reader.load(contact.id).contact!!.raws.single())
     }
 
-    private fun numberOf(contact: Contact): String? = runBlocking { app.reader.load(contact.id) }!!.phones.single().values[1]
+    private fun numberOf(contact: Contact): String? = runBlocking { app.reader.load(contact.id).contact }!!.phones.single().values[1]
 
     @Test
     fun theUndoOfAnEditStillRunsOnTap() {
@@ -233,7 +235,7 @@ class UndoHostTest {
     private fun delete(rawIds: List<Long>) {
         onMain { host.delete(rawIds) }
         waitForMessage(R.string.deleting)
-        assertNull("nothing is deleted yet", rawIds.firstOrNull { it < 1_000_000_000 && runBlocking { app.reader.loadByRaw(it) } == null })
+        assertNull("nothing is deleted yet", rawIds.firstOrNull { it < 1_000_000_000 && runBlocking { app.reader.loadByRaw(it) } == ContactRead.Gone })
     }
 
     private fun create(name: String): Contact {

@@ -1,19 +1,13 @@
 package eu.clearcontacts.app.data
 
 import android.Manifest
-import android.content.ContentProvider
-import android.content.ContentResolver
-import android.content.ContentValues
-import android.content.Context
-import android.content.ContextWrapper
-import android.database.Cursor
-import android.database.sqlite.SQLiteException
-import android.net.Uri
-import android.os.Build
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
+import eu.clearcontacts.app.FragileContacts
+import eu.clearcontacts.app.FragileContacts.Failure
 import eu.clearcontacts.app.TestContacts
+import eu.clearcontacts.app.contact
 import eu.clearcontacts.app.core.AccountRef
 import eu.clearcontacts.app.core.Contact
 import eu.clearcontacts.app.core.DataRow
@@ -31,7 +25,6 @@ import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
-import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -90,7 +83,7 @@ class ContactReaderTest {
         assertEquals(mapOf(1 to "first", 14 to "fourteenth"), unknown.values)
         assertNull(unknown.blob)
 
-        val loaded = reader.load(id)!!
+        val loaded = reader.load(id).contact!!
         assertArrayEquals(blob, loaded.raws.single().rows.single { it.mimeType == UNKNOWN }.blob)
         assertEquals(contact.lookupKey, loaded.lookupKey)
     }
@@ -100,18 +93,18 @@ class ContactReaderTest {
         val id = TestContacts.create("ZZ Test Gone")
         TestContacts.deleteAll()
 
-        assertNull(reader.load(id))
+        assertEquals(ContactRead.Gone, reader.load(id))
     }
 
     @Test
     fun find_follows_a_contact_whose_id_changed_by_linking() = runBlocking {
-        val before = listOf("ZZ Test Link A", "ZZ Test Link B").map { reader.load(TestContacts.create(it))!! }
+        val before = listOf("ZZ Test Link A", "ZZ Test Link B").map { reader.load(TestContacts.create(it)).contact!! }
         TestContacts.link(before[0].id, before[1].id)
 
-        val found = before.map { reader.find(it.id, it.lookupKey)!! }
+        val found = before.map { reader.find(it.id, it.lookupKey).contact!! }
 
         // One of the two ids is gone, yet both lead to the linked contact.
-        assertEquals(1, before.count { reader.load(it.id) == null })
+        assertEquals(1, before.count { reader.load(it.id) == ContactRead.Gone })
         assertEquals(1, found.map { it.id }.distinct().size)
         val rawIds = before.flatMap { it.raws }.map { it.id }.toSet()
         found.forEach { contact -> assertEquals(rawIds, contact.raws.map { it.id }.toSet()) }
@@ -119,10 +112,10 @@ class ContactReaderTest {
 
     @Test
     fun find_returns_null_for_a_contact_that_is_gone() = runBlocking {
-        val contact = reader.load(TestContacts.create("ZZ Test Gone"))!!
+        val contact = reader.load(TestContacts.create("ZZ Test Gone")).contact!!
         TestContacts.deleteAll()
 
-        assertNull(reader.find(contact.id, contact.lookupKey))
+        assertEquals(ContactRead.Gone, reader.find(contact.id, contact.lookupKey))
     }
 
     @Test
@@ -137,51 +130,49 @@ class ContactReaderTest {
         assertEquals("ZZ Test Second", awaitContact(second).displayName)
     }
 
-    /** Hands queries on to Android's contacts, or fails as a broken database does. */
-    private class FragileProvider(private val real: ContentResolver) : ContentProvider() {
-        @Volatile
-        var broken = true
-        override fun onCreate() = true
-        override fun query(uri: Uri, projection: Array<String>?, selection: String?, args: Array<String>?, order: String?): Cursor? {
-            if (broken) throw SQLiteException("broken")
-            return real.query(uri, projection, selection, args, order)
-        }
-        override fun getType(uri: Uri): String? = null
-        override fun insert(uri: Uri, values: ContentValues?): Uri? = null
-        override fun delete(uri: Uri, selection: String?, args: Array<String>?) = 0
-        override fun update(uri: Uri, values: ContentValues?, selection: String?, args: Array<String>?) = 0
-    }
-
     @Test
     fun failed_reads_keep_what_is_known_and_are_made_up_for() = runBlocking {
-        assumeTrue("Needs ContentResolver.wrap", Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
-        val target = InstrumentationRegistry.getInstrumentation().targetContext
-        val provider = FragileProvider(target.contentResolver)
-        val fragile = object : ContextWrapper(target) {
-            override fun getApplicationContext(): Context = this
-            override fun getContentResolver(): ContentResolver = ContentResolver.wrap(provider)
-        }
-        val reader = ContactReader(fragile, scope)
+        val contacts = FragileContacts()
+        contacts.failure = Failure.THROWS
+        val reader = contacts.reader(scope)
 
         val firstRead = launch { reader.reload() }
         delay(500)
         assertEquals("not known is not the same as none", true, reader.state.value == ContactsState.Loading)
         assertEquals(true, firstRead.isActive)
 
-        provider.broken = false
+        contacts.failure = Failure.NONE
         reader.refresh()
         withTimeout(5_000) { firstRead.join() }
         val known = reader.state.value
         assertEquals(true, known is ContactsState.Ready)
 
-        provider.broken = true
+        contacts.failure = Failure.THROWS
         reader.refresh()
         delay(500)
         assertEquals(true, reader.state.value === known)
 
-        provider.broken = false
+        contacts.failure = Failure.NONE
         val id = TestContacts.create("ZZ Test Später")
         withTimeout(5_000) { reader.reload() }
         assertEquals(true, (reader.state.value as ContactsState.Ready).contacts.any { it.id == id })
+    }
+
+    @Test
+    fun a_failed_read_of_one_contact_is_not_taken_for_a_deleted_one() = runBlocking {
+        val contact = reader.load(TestContacts.create("ZZ Test Störung")).contact!!
+        val contacts = FragileContacts()
+        val fragile = contacts.reader(scope)
+
+        // In the last case the Raw contacts are there, but the names end early.
+        for (failure in listOf(Failure.THROWS, Failure.CUT_OFF, Failure.NAMES_CUT_OFF)) {
+            contacts.failure = failure
+            assertEquals("load, $failure", ContactRead.Failed, runCatching { fragile.load(contact.id) }.getOrElse { it.javaClass })
+            assertEquals("loadByRaw, $failure", ContactRead.Failed, runCatching { fragile.loadByRaw(contact.raws.single().id) }.getOrElse { it.javaClass })
+            assertEquals("find, $failure", ContactRead.Failed, runCatching { fragile.find(contact.id, contact.lookupKey) }.getOrElse { it.javaClass })
+        }
+
+        contacts.failure = Failure.NONE
+        assertEquals(contact, fragile.load(contact.id).contact)
     }
 }

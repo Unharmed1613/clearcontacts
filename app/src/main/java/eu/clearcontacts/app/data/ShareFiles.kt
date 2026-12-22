@@ -13,6 +13,9 @@ import kotlinx.coroutines.withContext
 /** Nobody tells when the other app has read a file, and some send it only once there is a connection. */
 private const val KEPT_MS = 24 * 60 * 60 * 1_000L
 
+/** By how much a file may be dated in the future, because clocks are corrected by a few seconds all the time. */
+private const val AHEAD_MS = 60_000L
+
 /** Files in [folder] on their way to another app; see res/xml/file_paths.xml. */
 class ShareFiles(private val folder: File, private val now: () -> Long = System::currentTimeMillis) {
     /**
@@ -33,9 +36,9 @@ class ShareFiles(private val folder: File, private val now: () -> Long = System:
         }
     }
 
-    /** Deletes the files that no other app should need any more. */
+    /** Deletes the files that no other app should need any more, and those from the future: after a clock was set back they would stay for long. */
     fun removeOld() {
-        folder.listFiles()?.filter { now() - it.lastModified() > KEPT_MS }?.forEach { it.delete() }
+        folder.listFiles()?.filter { now() - it.lastModified() !in -AHEAD_MS..KEPT_MS }?.forEach { it.delete() }
     }
 }
 
