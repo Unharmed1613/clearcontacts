@@ -6,4 +6,13 @@
     <string name="permission_allow">Zugriff erlauben</string>
     <string name="permission_settings_hint">Android fragt nicht mehr. Öffne in den Einstellungen „Berechtigungen“ und erlaube „Kontakte“.</string>
     <string name="permission_open_settings">Einstellungen öffnen</string>
+    <string name="search">Suchen</string>
+    <string name="search_clear">Suche leeren</string>
+    <string name="menu_more">Mehr</string>
+    <string name="add_contact">Neuer Kontakt</string>
+    <string name="favorites">Favoriten</string>
+    <string name="no_name">Ohne Namen</string>
+    <string name="empty_contacts">Auf diesem Handy sind noch keine Kontakte.</string>
+    <string name="empty_search">Nichts gefunden.</string>
+    <string name="empty_hidden">Alle Konten mit Kontakten sind ausgeblendet.</string>
 </resources>

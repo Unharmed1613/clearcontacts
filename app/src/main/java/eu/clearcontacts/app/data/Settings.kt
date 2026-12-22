@@ -32,7 +32,7 @@ class Settings(private val store: DataStore<Preferences>) {
     /** How names are written. */
     val displayOrder: Flow<NameOrder> = store.data.map { it.nameOrder(DISPLAY_ORDER) }
 
-    /** Accounts whose Contacts are not shown. */
+    /** Accounts whose Contacts are not shown, by [AccountRef.key]. */
     val hiddenAccounts: Flow<Set<String>> = store.data.map { it[HIDDEN_ACCOUNTS] ?: emptySet() }
 
     /** Account for new Contacts; null until one is chosen. */
@@ -57,8 +57,8 @@ class Settings(private val store: DataStore<Preferences>) {
             if (account == null) {
                 prefs.remove(NEW_CONTACT_ACCOUNT)
             } else {
-                // JSON keeps the Device account (all null) apart from "not chosen" (no entry).
-                prefs[NEW_CONTACT_ACCOUNT] = Json.encodeToString(listOf(account.name, account.type, account.dataSet))
+                // The Device account has a key too, so it differs from "not chosen" (no entry).
+                prefs[NEW_CONTACT_ACCOUNT] = account.key
             }
         }
     }

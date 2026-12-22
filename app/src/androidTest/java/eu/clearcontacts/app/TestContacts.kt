@@ -5,6 +5,7 @@ import android.content.ContentUris
 import android.content.ContentValues
 import android.provider.ContactsContract
 import android.provider.ContactsContract.CommonDataKinds.StructuredName
+import android.provider.ContactsContract.Contacts
 import android.provider.ContactsContract.Data
 import android.provider.ContactsContract.RawContacts
 import androidx.test.platform.app.InstrumentationRegistry
@@ -45,6 +46,12 @@ object TestContacts {
             check(it.moveToFirst())
             it.getLong(0)
         }
+    }
+
+    /** Makes the test contact [id] a Favorite. */
+    fun star(id: Long) {
+        val values = ContentValues().apply { put(Contacts.STARRED, 1) }
+        resolver.update(ContentUris.withAppendedId(Contacts.CONTENT_URI, id), values, null, null)
     }
 
     /** Removes every Device contact whose name starts with "ZZ Test". */

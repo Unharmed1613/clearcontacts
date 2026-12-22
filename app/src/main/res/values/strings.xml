@@ -7,4 +7,13 @@
     <string name="permission_allow">Allow access</string>
     <string name="permission_settings_hint">Android no longer asks. In the settings, open Permissions and allow Contacts.</string>
     <string name="permission_open_settings">Open settings</string>
+    <string name="search">Search</string>
+    <string name="search_clear">Clear search</string>
+    <string name="menu_more">More</string>
+    <string name="add_contact">New contact</string>
+    <string name="favorites">Favorites</string>
+    <string name="no_name">No name</string>
+    <string name="empty_contacts">There are no contacts on this phone yet.</string>
+    <string name="empty_search">Nothing found.</string>
+    <string name="empty_hidden">All accounts with contacts are hidden.</string>
 </resources>

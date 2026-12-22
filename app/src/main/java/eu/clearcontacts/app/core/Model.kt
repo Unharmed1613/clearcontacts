@@ -1,5 +1,7 @@
 package eu.clearcontacts.app.core
 
+import kotlinx.serialization.json.Json
+
 /** MIME types of ContactsContract.Data rows and the values that tell event rows apart. */
 internal object MimeTypes {
     private const val PREFIX = "vnd.android.cursor.item/"
@@ -11,13 +13,21 @@ internal object MimeTypes {
     const val WEBSITE = "${PREFIX}website"
     const val NOTE = "${PREFIX}note"
     const val EVENT = "${PREFIX}contact_event"
+    const val NICKNAME = "${PREFIX}nickname"
+    const val RELATION = "${PREFIX}relation"
+    const val MESSENGER = "${PREFIX}im"
+    const val SIP = "${PREFIX}sip_address"
+    const val PHOTO = "${PREFIX}photo"
 
     /** Value of data2 that marks an event row as a birthday. */
     const val EVENT_TYPE_BIRTHDAY = "3"
 }
 
 /** The Account a Raw contact belongs to; name and type are null for the Device account on most phones. */
-data class AccountRef(val name: String?, val type: String?, val dataSet: String? = null)
+data class AccountRef(val name: String?, val type: String?, val dataSet: String? = null) {
+    /** This Account as text for the settings. JSON keeps a missing value apart from any name. */
+    val key: String get() = Json.encodeToString(listOf(name, type, dataSet))
+}
 
 /** One row of ContactsContract.Data; values holds data1..data14 that are not null. */
 data class DataRow(

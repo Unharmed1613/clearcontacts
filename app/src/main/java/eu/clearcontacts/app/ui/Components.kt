@@ -1,6 +1,7 @@
 package eu.clearcontacts.app.ui
 
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -11,9 +12,11 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import eu.clearcontacts.app.R
 import eu.clearcontacts.app.ui.theme.clearColors
 
@@ -46,4 +49,11 @@ fun ClearTopBar(
             actionIconContentColor = c.heading,
         ),
     )
+}
+
+/** Rounded top on the first and bottom on the last row of a group, so the rows read as one card. */
+fun groupShape(index: Int, size: Int): Shape {
+    val top = if (index == 0) 16.dp else 0.dp
+    val bottom = if (index == size - 1) 16.dp else 0.dp
+    return RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
 }

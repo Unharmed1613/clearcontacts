@@ -23,17 +23,23 @@ fun Contact.title(order: NameOrder): String? {
 
 private fun firstValue(rows: List<DataRow>): String? = rows.firstNotNullOfOrNull { row -> row.values[1]?.takeIf { it.isNotBlank() } }
 
+/** Sorted by title in [sort] order as [locale] does; Contacts without a title come last. */
+fun List<Contact>.sortedByTitle(sort: NameOrder, locale: Locale): List<Contact> {
+    // PRIMARY ignores case and accents.
+    val collator = Collator.getInstance(locale).apply { strength = Collator.PRIMARY }
+    return map { it to it.title(sort)?.trim() }
+        .sortedWith(compareBy<Pair<Contact, String?>, String?>(nullsLast(Comparator(collator::compare))) { it.second })
+        .map { it.first }
+}
+
 /**
  * All Contacts that are not Favorites, sorted by their title in [sort] order as [locale] does and
  * grouped by first letter. "#" comes last, with the untitled Contacts at its end.
  */
 fun sections(contacts: List<Contact>, sort: NameOrder, locale: Locale): List<Section> {
-    // PRIMARY ignores case and accents.
-    val collator = Collator.getInstance(locale).apply { strength = Collator.PRIMARY }
     val byLabel = contacts.filterNot { it.isStarred }
-        .map { it to it.title(sort)?.trim() }
-        .sortedWith(compareBy<Pair<Contact, String?>, String?>(nullsLast(Comparator(collator::compare))) { it.second })
-        .groupBy({ (_, title) -> sectionLabel(title, locale) }, { it.first })
+        .sortedByTitle(sort, locale)
+        .groupBy { sectionLabel(it.title(sort)?.trim(), locale) }
     return byLabel.keys.sortedBy { it == NO_LETTER }.map { Section(it, byLabel.getValue(it)) }
 }
 
