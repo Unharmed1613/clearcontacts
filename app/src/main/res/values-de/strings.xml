@@ -131,4 +131,18 @@
     <string name="crop_hint">Mit einem Finger verschieben, mit zweien vergrößern.</string>
     <string name="crop_image">Ausschnitt des Fotos</string>
     <string name="crop_apply">Übernehmen</string>
+    <string name="safety_copies">Sicherungen</string>
+    <string name="safety_hint">Vor dem Import und vor dem Aufräumen sichert clearcontacts automatisch alle Kontakte; beim Deinstallieren der App werden die Sicherungen gelöscht.</string>
+    <string name="safety_empty">Es gibt noch keine Sicherungen.</string>
+    <string name="safety_import">Vor dem Import</string>
+    <string name="safety_merge">Vor dem Zusammenführen</string>
+    <string name="safety_move">Vor dem Verschieben</string>
+    <string name="safety_restore">Vor dem Wiederherstellen</string>
+    <plurals name="contacts">
+        <item quantity="one">%1$d Kontakt</item>
+        <item quantity="other">%1$d Kontakte</item>
+    </plurals>
+    <string name="safety_share">Sicherung vom %1$s teilen</string>
+    <string name="safety_sharing">Sicherung wird vorbereitet</string>
+    <string name="safety_share_failed">Diese Sicherung konnte nicht geteilt werden.</string>
 </resources>

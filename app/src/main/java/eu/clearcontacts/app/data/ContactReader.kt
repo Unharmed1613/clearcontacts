@@ -14,6 +14,7 @@ import eu.clearcontacts.app.core.AccountRef
 import eu.clearcontacts.app.core.Contact
 import eu.clearcontacts.app.core.DataRow
 import eu.clearcontacts.app.core.RawContact
+import eu.clearcontacts.app.core.photos
 import eu.clearcontacts.app.core.shownPhoto
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
@@ -108,6 +109,31 @@ class ContactReader(context: Context, scope: CoroutineScope) {
      * If reading fails, that is after the next change or app start for which it works.
      */
     suspend fun reload() = withContext(Dispatchers.IO) { reads.untilRead() }
+
+    /**
+     * The Contacts of all Accounts for a Safety copy: only their ids and their Raw contacts, without blobs. This is
+     * one query, so that none gets lost if it is linked at the same moment. Throws if they cannot all be read.
+     */
+    suspend fun loadAll(): List<Contact> = withContext(Dispatchers.IO) {
+        readRaws(contactId = null).map { (id, raws) ->
+            Contact(id, lookupKey = "", displayName = null, displayNameAlt = null, photoUri = null, raws = raws)
+        }
+    }
+
+    /** [contact] with the blobs of its photo rows, which are only thumbnails if there is a file. Throws if they cannot all be read. */
+    suspend fun withThumbnails(contact: Contact): Contact = withContext(Dispatchers.IO) {
+        val ids = contact.raws.flatMap { it.photos }.map { it.id }
+        if (ids.isEmpty()) return@withContext contact
+        val blobs = query(Data.CONTENT_URI, arrayOf(Data._ID, Data.DATA15), Data._ID, id = null, "${Data._ID} IN (${ids.joinToString()})") { cursor ->
+            // Otherwise somebody has just replaced or deleted a photo, which would be missing without a word.
+            check(cursor.count == ids.size) { "The contact has changed" }
+            buildMap {
+                while (cursor.moveToNext()) if (cursor.getType(1) == Cursor.FIELD_TYPE_BLOB) put(cursor.getLong(0), cursor.getBlob(1))
+                cursor.checkComplete()
+            }
+        }
+        contact.copy(raws = contact.raws.map { raw -> raw.copy(rows = raw.rows.map { row -> blobs[row.id]?.let { row.copy(blob = it) } ?: row }) })
+    }
 
     /** One Contact including its blobs; null if it is gone or may not be read. */
     suspend fun load(contactId: Long): Contact? = withContext(Dispatchers.IO) {
@@ -223,6 +249,7 @@ class ContactReader(context: Context, scope: CoroutineScope) {
                 heads.getOrPut(rawId) { cursor.getLong(contactColumn) to rawContact(cursor, rawId) }
                 dataRow(cursor)?.let { rows.getOrPut(rawId) { mutableListOf() } += it }
             }
+            cursor.checkComplete()
             heads.values.groupBy({ it.first }, { (_, raw) -> raw.copy(rows = rows[raw.id].orEmpty()) })
         }
     }
@@ -262,6 +289,9 @@ class ContactReader(context: Context, scope: CoroutineScope) {
             isSuperPrimary = cursor.getInt(cursor.getColumnIndexOrThrow(Data.IS_SUPER_PRIMARY)) != 0,
         )
     }
+
+    /** A cursor also stops, without a word, if the contacts provider dies in the middle. */
+    private fun Cursor.checkComplete() = check(isAfterLast) { "Not all rows could be read" }
 
     private fun Cursor.string(column: String): String? = getString(getColumnIndexOrThrow(column))
 

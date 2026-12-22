@@ -24,6 +24,7 @@ import eu.clearcontacts.app.ui.edit.EditScreen
 import eu.clearcontacts.app.ui.edit.SaveOutcome
 import eu.clearcontacts.app.ui.list.ListScreen
 import eu.clearcontacts.app.ui.permission.PermissionScreen
+import eu.clearcontacts.app.ui.safety.SafetyScreen
 import kotlinx.serialization.Serializable
 
 /** The screens of the app. */
@@ -35,6 +36,8 @@ sealed interface Route {
 
     /** The form for one Raw contact, or for a new one with [NEW]. */
     @Serializable data class Edit(val rawId: Long = NEW) : Route
+
+    @Serializable data object SafetyCopies : Route
 
     @Serializable data object Accounts : Route
 
@@ -60,7 +63,10 @@ fun ClearContactsNavHost(navController: NavHostController = rememberNavControlle
                     // Access is there again, so a later refusal starts counting anew.
                     if (state is ContactsState.Ready) LaunchedEffect(Unit) { app.settings.setContactsDenied(false) }
                     ListScreen(
-                        menu = listOf(MenuEntry(R.string.accounts) { navController.navigate(Route.Accounts) { launchSingleTop = true } }),
+                        menu = listOf(
+                            MenuEntry(R.string.safety_copies) { navController.navigate(Route.SafetyCopies) { launchSingleTop = true } },
+                            MenuEntry(R.string.accounts) { navController.navigate(Route.Accounts) { launchSingleTop = true } },
+                        ),
                         onAdd = { navController.navigate(Route.Edit()) { launchSingleTop = true } },
                         onOpenContact = {
                             // A second tap during the transition must not open a second screen.
@@ -102,6 +108,9 @@ fun ClearContactsNavHost(navController: NavHostController = rememberNavControlle
                         }
                     },
                 )
+            }
+            composable<Route.SafetyCopies> {
+                SafetyScreen(onBack = { navController.popBackStack<Route.SafetyCopies>(inclusive = true) }, onMessage = undoHost::tell)
             }
             composable<Route.Accounts> {
                 AccountsScreen(onBack = { navController.popBackStack<Route.Accounts>(inclusive = true) })

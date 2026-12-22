@@ -16,8 +16,10 @@ import eu.clearcontacts.app.core.NameOrder
 import eu.clearcontacts.app.core.withoutAccounts
 import eu.clearcontacts.app.data.ContactReader
 import eu.clearcontacts.app.data.ContactsState
+import eu.clearcontacts.app.data.Reason
 import eu.clearcontacts.app.data.Settings
 import java.io.ByteArrayOutputStream
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
@@ -38,7 +40,7 @@ private val LAST_NAMES = listOf(
 
 /**
  * Not a test: prepares the emulator for screenshots by hand. Skipped unless asked for with
- * `am instrument -w -e class eu.clearcontacts.app.ListFixture -e fixture show|contact|hideAll|remove …`.
+ * `am instrument -w -e class eu.clearcontacts.app.ListFixture -e fixture show|contact|hideAll|copies|remove …`.
  */
 @RunWith(AndroidJUnit4::class)
 class ListFixture {
@@ -47,6 +49,7 @@ class ListFixture {
         GrantPermissionRule.grant(Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS)
 
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
+    private val app = context.applicationContext as ClearContactsApp
     private val settings = Settings(context)
     private val device = AccountRef(null, null)
 
@@ -74,7 +77,11 @@ class ListFixture {
                 assertTrue("Only test contacts may be visible", shown.size == 5 && shown.all { it.displayName!!.startsWith("ZZ Test") })
             }
             "hideAll" -> settings.setHiddenAccounts((accounts() + device).map { it.key }.toSet())
+            // One Safety copy for each reason, of which the oldest goes. They hold all contacts: "remove" them afterwards.
+            "copies" -> Reason.entries.forEach { app.safetyCopies.create(it).getOrThrow() }
             "remove" -> {
+                File(context.filesDir, "safety").deleteRecursively()
+                File(context.cacheDir, "shared").deleteRecursively()
                 settings.setSortOrder(NameOrder.FIRST_LAST)
                 // The others stay hidden.
                 settings.setHiddenAccounts((accounts() - device).map { it.key }.toSet())

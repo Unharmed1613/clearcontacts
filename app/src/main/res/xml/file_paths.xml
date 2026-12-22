@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Only photos on their way from the camera app into the form; see PhotoFiles. -->
+<!-- Photos on their way from the camera app into the form, see PhotoFiles, and contacts on their way to another app, see ShareFiles. -->
 <paths>
     <cache-path name="photos" path="photos/" />
+    <cache-path name="shared" path="shared/" />
 </paths>

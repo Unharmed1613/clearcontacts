@@ -7,13 +7,17 @@ import eu.clearcontacts.app.data.ContactReader
 import eu.clearcontacts.app.data.ContactWriter
 import eu.clearcontacts.app.data.ContactsState
 import eu.clearcontacts.app.data.PendingDelete
+import eu.clearcontacts.app.data.SafetyCopies
 import eu.clearcontacts.app.data.Settings
+import eu.clearcontacts.app.data.ShareFiles
 import eu.clearcontacts.app.ui.photo.PhotoFiles
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.launch
 
 /** Holds what lives as long as the process. */
 class ClearContactsApp : Application() {
@@ -23,6 +27,10 @@ class ClearContactsApp : Application() {
         super.onCreate()
         // Left over if the process was killed while a photo was being taken.
         photoFiles.clear()
+        scope.launch(Dispatchers.IO) {
+            safetyCopies.removeUnfinished()
+            shareFiles.removeOld()
+        }
     }
 
     val reader by lazy { ContactReader(this, scope) }
@@ -30,6 +38,10 @@ class ClearContactsApp : Application() {
     val writer by lazy { ContactWriter(contentResolver, accounts) }
     val settings by lazy { Settings(this) }
     val photoFiles by lazy { PhotoFiles(this) }
+    val shareFiles by lazy { ShareFiles(File(cacheDir, "shared")) }
+
+    /** Reads the contacts itself, because [contacts] leaves some out. The folder is not backed up; see res/xml/backup_rules.xml. */
+    val safetyCopies by lazy { SafetyCopies(File(filesDir, "safety"), reader) }
     val pendingDelete by lazy { PendingDelete(scope, awaitReload = { reader.reload() }) { writer.delete(it) } }
 
     /** The phone's contacts as every screen shows them: without those that are being deleted. */

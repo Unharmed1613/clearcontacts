@@ -73,4 +73,30 @@ class PhotoRowsTest {
         assertEquals(true, isResultOf(raw(name), added, raw(name, photo(9))))
         assertEquals(false, isResultOf(raw(name), added, raw(name)))
     }
+
+    // --- For Safety copies ---
+
+    private val jpeg = byteArrayOf(-1, -40, -1, 1)
+    private val small = byteArrayOf(-1, -40, -1)
+
+    @Test
+    fun `best photo is the whole one, else the thumbnail, else none`() {
+        val raw = raw(name, photo(2, blob = small))
+        assertEquals(raw(name, photo(2, blob = jpeg)), raw.withBestPhoto(jpeg))
+        assertEquals(raw, raw.withBestPhoto(null))
+        assertEquals("no picture", raw, raw.withBestPhoto(full))
+        assertEquals("empty", raw, raw.withBestPhoto(ByteArray(0)))
+        assertEquals(raw(name, photo(2, blob = null)), raw(name, photo(2)).withBestPhoto(null))
+        assertEquals(raw(name), raw(name).withBestPhoto(null))
+    }
+
+    @Test
+    fun `best photo leaves the other ones alone`() =
+        assertEquals(raw(photo(2, blob = small), photo(3, blob = jpeg, isPrimary = true)), raw(photo(2, blob = small), photo(3, blob = small, isPrimary = true)).withBestPhoto(jpeg))
+
+    @Test
+    fun `hash tells photos apart`() {
+        assertEquals(jpeg.photoHash(), jpeg.copyOf().photoHash())
+        assertEquals(false, jpeg.photoHash() == small.photoHash())
+    }
 }

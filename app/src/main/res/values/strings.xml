@@ -132,4 +132,18 @@
     <string name="crop_hint">Move with one finger, zoom with two.</string>
     <string name="crop_image">Section of the photo</string>
     <string name="crop_apply">Apply</string>
+    <string name="safety_copies">Safety copies</string>
+    <string name="safety_hint">Before an import and before cleaning up, clearcontacts copies all contacts by itself; uninstalling the app deletes these copies.</string>
+    <string name="safety_empty">There are no safety copies yet.</string>
+    <string name="safety_import">Before an import</string>
+    <string name="safety_merge">Before merging</string>
+    <string name="safety_move">Before moving</string>
+    <string name="safety_restore">Before restoring</string>
+    <plurals name="contacts">
+        <item quantity="one">%1$d contact</item>
+        <item quantity="other">%1$d contacts</item>
+    </plurals>
+    <string name="safety_share">Share the copy of %1$s</string>
+    <string name="safety_sharing">Preparing the copy</string>
+    <string name="safety_share_failed">This copy could not be shared.</string>
 </resources>

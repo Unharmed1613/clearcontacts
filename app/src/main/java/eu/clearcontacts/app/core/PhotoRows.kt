@@ -1,5 +1,8 @@
 package eu.clearcontacts.app.core
 
+import java.security.MessageDigest
+import java.util.Locale
+
 /** All photo rows, the one Android shows first. Some sync apps keep one without a picture. */
 val RawContact.photos: List<DataRow> get() = rows.filter { it.mimeType == MimeTypes.PHOTO }.sortedByDescending { it.isPrimary }
 
@@ -25,6 +28,23 @@ fun RawContact.withFullPhoto(full: ByteArray?): RawContact? {
         rows = rows.filter { it.mimeType != MimeTypes.PHOTO || it.hasPicture }.map { if (it.id == shown?.id) it.copy(blob = full) else it },
     )
 }
+
+/**
+ * This Raw contact as a Safety copy holds it: with [full] in place of the thumbnail of the photo that is shown, or
+ * still with the thumbnail if [full] is no picture. Blobs that are no picture either are left out.
+ */
+fun RawContact.withBestPhoto(full: ByteArray?): RawContact {
+    fun usable(blob: ByteArray?) = blob?.takeIf { imageType(it) != null }
+    val shown = shownPhoto
+    return copy(
+        rows = rows.map { row ->
+            if (row.mimeType != MimeTypes.PHOTO) row else row.copy(blob = usable(full.takeIf { row.id == shown?.id }) ?: usable(row.blob))
+        },
+    )
+}
+
+/** Tells whether two photos are the same without having both in memory. */
+fun ByteArray.photoHash(): String = MessageDigest.getInstance("SHA-256").digest(this).joinToString("") { "%02x".format(Locale.ROOT, it) }
 
 /** The change that makes [jpeg] the photo. */
 fun RawContact.photoWrite(jpeg: ByteArray): RowChange =

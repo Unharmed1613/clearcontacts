@@ -31,7 +31,7 @@
             </intent-filter>
         </activity>
 
-        <!-- Lets the camera app write into one file of the cache; every address is handed out by hand. -->
+        <!-- Lets the camera app write into one file of the cache and others read one that is shared with them; every address is handed out by hand. -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.photos"
