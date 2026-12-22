@@ -247,13 +247,15 @@ class MoveTest {
         val id = TestContacts.createRaw("ZZ Test Anna", marked())
         val namesake = (app.writer.create(target, listOf(row(MimeTypes.NAME, 1 to "ZZ Test Anna"), number("0421 100001"))) as WriteResult.Done).rawId
         app.writer.separate(listOf(id), listOf(namesake))
-        // Whatever Android does by joining them, this clears the mark for sure.
+        // As if Android took the new one for the namesake and cleared the mark of the original by that, which it does not do
+        // here: the two are kept separate.
         var isRefused = true
         val clearing = object : MoveAccess by app.moving {
             override suspend fun deleteIfUnchanged(raw: RawContact) = if (isRefused) WriteResult.Conflict else app.moving.deleteIfUnchanged(raw)
 
             override suspend fun create(account: AccountRef, rows: List<DataRow>, starred: Boolean, calls: CallOptions) =
-                app.moving.create(account, rows, starred, calls).also {
+                app.moving.create(account, rows, starred, calls).also { result ->
+                    assertTrue(app.writer.link(listOf((result as WriteResult.Done).rawId), listOf(namesake)) is WriteResult.Done)
                     val raw = this@MoveTest.read(id)
                     val number = raw.rows.single { it.mimeType == MimeTypes.PHONE }
                     assertTrue(app.writer.update(raw, listOf(RowChange.Update(number.copy(isPrimary = false, isSuperPrimary = false)))) is WriteResult.Done)
@@ -272,7 +274,9 @@ class MoveTest {
         isRefused = false
         assertEquals(BulkResult(1, emptyList()), bulk(clearing).move(listOf(read(id)), target).getOrThrow())
         assertTrue(isGone(id))
-        assertTrue(read(app.moving.newIds.getValue(id)).rows.single { it.mimeType == MimeTypes.PHONE }.isSuperPrimary)
+        val new = app.moving.newIds.getValue(id)
+        assertTrue(read(new).rows.single { it.mimeType == MimeTypes.PHONE }.isSuperPrimary)
+        assertEquals("not linked with the namesake", setOf(new), linkedWith(new))
     }
 
     @Test

@@ -60,13 +60,21 @@ private const val RESTORED = 200
  *
  * Only for a phone without real contacts: the Safety copies hold everybody's, although they stay in the app's cache, are
  * deleted at the end, and only cards of the test contacts are restored. The contacts are deleted by their ids, those of a
- * run that was killed by the next one. Only what a killed run has just restored has new ids and would have to be deleted by hand.
+ * run that was killed by the next one.
  */
 @RunWith(AndroidJUnit4::class)
 class BigListTest {
     private val copies = SafetyCopies(File(dir, "safety"), app.reader)
     private val phone = Restoring(copies, app.reader, app.writer, app.accounts, PhotoOrigins(File(dir, "origins"))) { "49" }
-    private val bulk = BulkActions(copies, app.writer, app.accounts, phone, app.merging, app.moving)
+    private val bulk = BulkActions(
+        makeCopy = copies::create,
+        // Whoever is restored has a new id, which has to be known at once as well.
+        create = { account, rows, starred -> app.writer.create(account, rows, starred).also { if (it is WriteResult.Done) kept.appendText("${it.rawId}\n") } },
+        takesNew = { true },
+        phone = phone,
+        merging = app.merging,
+        moving = app.moving,
+    )
 
     @After
     fun deleteCopies() {

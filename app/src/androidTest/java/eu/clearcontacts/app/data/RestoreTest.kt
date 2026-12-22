@@ -267,19 +267,17 @@ class RestoreTest {
         assertEquals(BulkResult(1, emptyList()), result)
     }
 
-    /** Android does not link two that become alike only by an edit. A third one like them must not link them for good. */
+    /** Two of one name with different numbers stay apart for Android, until there is a third one with both numbers. */
     @Test
     fun restoringANamesakeDoesNotLinkTwoOthersWithEachOther() = runBlocking {
-        val father = create("ZZ Test Hans", number("0421 1"), note("Vater"))
-        val others = listOf("8", "9").map { create("ZZ Test Sohn $it", number("0421 $it"), note(it)) }
-        for (id in others) {
-            assertTrue(app.writer.setLinked(listOf(father, id), linked = false) is WriteResult.Done)
-            setNumber(id, "0421 1")
-            val raw = raw(id)
-            val name = raw.rows.single { it.mimeType == MimeTypes.NAME }
-            assertTrue(app.writer.update(raw, listOf(RowChange.Update(name.copy(values = mapOf(1 to "ZZ Test Hans"))))) is WriteResult.Done)
-        }
-        assumeTrue("Android links them by the edit already", linkedWith(others[0]) == setOf(others[0]))
+        val others = listOf("8", "9").map { create("ZZ Test Hans", number("0421 $it"), note(it)) }
+        val father = create("ZZ Test Vater", number("0421 8"), number("0421 9"), note("Vater"))
+        // Only then he gets their name, so that nobody has ever been linked.
+        for (id in others) assertTrue(app.writer.setLinked(listOf(father, id), linked = false) is WriteResult.Done)
+        val raw = raw(father)
+        val name = raw.rows.single { it.mimeType == MimeTypes.NAME }
+        assertTrue(app.writer.update(raw, listOf(RowChange.Update(name.copy(values = mapOf(1 to "ZZ Test Hans"))))) is WriteResult.Done)
+        assertEquals("apart before", (others + father).map { setOf(it) }, (others + father).map { linkedWith(it) })
         val copy = copy()
         assertTrue(app.writer.delete(listOf(father)) is WriteResult.Done)
 
@@ -329,5 +327,23 @@ class RestoreTest {
             assertEquals(BulkResult(0, listOf(Failure("ZZ Test Gesperrt", WriteResult.DeviceLocked))), result)
             assertEquals("in no account", 0, rawsNamed("ZZ Test Gesperrt").size)
         }
+    }
+
+    /** More photos than lie between the reader and the restore, so that one is waiting when it stops. */
+    @Test(timeout = 120_000)
+    fun aRestoreWithPhotosCanBeStopped() = runBlocking {
+        val photos = List(5) { photo(it + 1L) }
+        val ids = List(80) { create("ZZ Test Halt $it", number("0421 ${100 + it}"), photos[it % 5]) }
+        val copy = copy()
+        assertTrue(app.writer.delete(ids) is WriteResult.Done)
+        val chosen = differences(copy)
+        assertEquals(80, chosen.size)
+        val stop = MutableStateFlow(false)
+
+        val result = bulk.restore(chosen, copy, null, stop) { if (it == 2) stop.value = true }.getOrThrow()
+
+        assertEquals(BulkResult(2, emptyList(), end = BulkEnd.Stopped), result)
+        assertEquals(2, TestContacts.count())
+        assertEquals("the next one is not blocked", 1, bulk.restore(differences(copy).take(1), copy, null).getOrThrow().done)
     }
 }

@@ -20,6 +20,7 @@ import eu.clearcontacts.app.core.MergeObstacle
 import eu.clearcontacts.app.core.MimeTypes
 import eu.clearcontacts.app.core.RawContact
 import eu.clearcontacts.app.core.RowChange
+import eu.clearcontacts.app.core.conflictingDefaults
 import eu.clearcontacts.app.core.photoWrite
 import eu.clearcontacts.app.core.shownPhoto
 import java.io.ByteArrayOutputStream
@@ -75,10 +76,17 @@ class MergeTest {
         return DataRow(0, MimeTypes.PHOTO, emptyMap(), blob = jpeg)
     }
 
-    /** Two that Android does not link by itself; the first one is the fuller. */
-    private fun createPair(vararg second: DataRow): Pair<Long, Long> {
-        val ids = TestContacts.createRaw("ZZ Test Anna", number("0421 100001"), number("0421 100002"), number("0421 100003"), note("Eins")) to
-            TestContacts.createRaw("ZZ Test Berta", number("+49 421 100001"), *second)
+    private fun website(address: String) = DataRow(0, MimeTypes.WEBSITE, mapOf(1 to address))
+
+    /**
+     * Two that Android does not link by itself. The first one is the fuller, so it stays, whatever the [second] has. Several
+     * pairs need other [names] and another [block] of numbers each, or Android links them with each other.
+     */
+    private fun createPair(vararg second: DataRow, names: Pair<String, String> = "Anna" to "Berta", block: Int = 1): Pair<Long, Long> {
+        val websites = List(5) { website("https://zz$it.example.org") }
+        val ids = TestContacts.createRaw(
+            "ZZ Test ${names.first}", number("0421 ${block}00001"), number("0421 ${block}00002"), number("0421 ${block}00003"), note("Eins"), *websites.toTypedArray(),
+        ) to TestContacts.createRaw("ZZ Test ${names.second}", number("+49 421 ${block}00001"), *second)
         assertTrue(runBlocking { app.writer.separate(listOf(ids.first), listOf(ids.second)) } is WriteResult.Done)
         return ids
     }
@@ -122,6 +130,8 @@ class MergeTest {
             assertEquals("also at the very last moment", WriteResult.Conflict, app.writer.merge(plan.keep, plan.changes, plan.remove))
 
             assertEquals(before, listOf(raw(ids.first), raw(ids.second)))
+            // Android would link the next two with these.
+            TestContacts.deleteAll()
         }
     }
 
@@ -140,10 +150,11 @@ class MergeTest {
     @Test
     fun oneSafetyCopyPerSession() = runBlocking {
         val session = CleanupSession()
-        repeat(4) {
-            val plan = read(createPair(number("0421 20000$it"))).plan!!
-            assertTrue(bulk.merge(plan, emptyMap(), session) is WriteResult.Done)
-        }
+        // All before the copy, as whoever is newer needs another one.
+        val pairs = listOf("Anna" to "Berta", "Clara" to "Dieter", "Emil" to "Frieda", "Gustav" to "Helene")
+            .mapIndexed { index, names -> createPair(number("0421 90000$index"), names = names, block = index + 1) }
+
+        for (ids in pairs) assertTrue(bulk.merge(read(ids).plan!!, emptyMap(), session) is WriteResult.Done)
 
         assertEquals(listOf(Reason.MERGE), copies.list().map { it.reason })
         assertEquals(4, TestContacts.count())
@@ -177,7 +188,8 @@ class MergeTest {
 
     @Test
     fun linkingLeavesTheLinksOfEachContactLoose() = runBlocking {
-        val ids = listOf("Eins", "Eins", "Zwei").mapIndexed { index, name -> TestContacts.createRaw("ZZ Test Lose $name", number("0421 50000$index")) }
+        // Within one account a name alone is not enough for Android.
+        val ids = listOf("Eins" to "0421 500001", "Eins" to "0421 500001", "Zwei" to "0421 500002").map { (name, value) -> TestContacts.createRaw("ZZ Test Lose $name", number(value)) }
         assertEquals("linked by Android", ids.take(2).toSet(), contactOf(ids[0]))
 
         assertTrue(app.writer.link(ids.take(2), ids.drop(2)) is WriteResult.Done)
@@ -293,5 +305,24 @@ class MergeTest {
 
         assertEquals(ids.take(2).toSet(), contactOf(ids[0]))
         assertEquals(setOf(ids[2]), contactOf(ids[2]))
+    }
+
+    /** Android clears the default marks of two contacts that become one if both have one, and does not bring them back. */
+    @Test
+    fun undoingALinkSetsTheDefaultNumbersAgain() = runBlocking {
+        fun default(value: String) = number(value).copy(isPrimary = true, isSuperPrimary = true)
+        val ids = TestContacts.createRaw("ZZ Test Anna", number("0421 100001"), default("0421 100002")) to TestContacts.createRaw("ZZ Test Berta", default("0421 200001"))
+        val (a, b) = read(ids).let { it.a to it.b }
+        assertEquals(setOf(MimeTypes.PHONE), conflictingDefaults(a, b))
+        val undo = LinkUndo(a, b)
+        assertTrue(app.writer.link(listOf(ids.first), listOf(ids.second)) is WriteResult.Done)
+        assertEquals(setOf(ids.first, ids.second), contactOf(ids.first))
+        assertEquals("cleared by Android", emptyList<String>(), TestContacts.defaults(ids.first, MimeTypes.PHONE) + TestContacts.defaults(ids.second, MimeTypes.PHONE))
+
+        assertEquals(Unlinked(WriteResult.Done(ids.first)), undo.run(phone, app.writer::separate))
+
+        assertEquals(setOf(ids.first), contactOf(ids.first))
+        assertEquals(listOf("0421 100002"), TestContacts.defaults(ids.first, MimeTypes.PHONE))
+        assertEquals(listOf("0421 200001"), TestContacts.defaults(ids.second, MimeTypes.PHONE))
     }
 }

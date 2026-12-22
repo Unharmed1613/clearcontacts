@@ -3,6 +3,7 @@ package eu.clearcontacts.app
 import android.content.ContentProviderOperation
 import android.content.ContentUris
 import android.content.ContentValues
+import android.os.Build
 import android.provider.ContactsContract
 import android.provider.ContactsContract.AggregationExceptions
 import android.provider.ContactsContract.CommonDataKinds.StructuredName
@@ -55,6 +56,14 @@ object TestContacts {
             operations += insertData(ContentValues().apply {
                 put(Data.MIMETYPE, row.mimeType)
                 put(Data.IS_PRIMARY, if (row.isPrimary) 1 else 0)
+                if (row.isSuperPrimary) put(Data.IS_SUPER_PRIMARY, 1)
+                row.preferredSim?.let {
+                    // Android 8 does not have these columns.
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                        put(Data.PREFERRED_PHONE_ACCOUNT_COMPONENT_NAME, it.component)
+                        put(Data.PREFERRED_PHONE_ACCOUNT_ID, it.id)
+                    }
+                }
                 row.values.forEach { (column, value) -> put("data$column", value) }
                 row.blob?.let { put(Data.DATA15, it) }
             })
