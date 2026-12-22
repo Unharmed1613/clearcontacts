@@ -101,6 +101,7 @@ class ContactOrderTest {
         assertNull(line(company("Muster GmbH "), title = "Muster GmbH"))
         assertNull(line())
         assertNull(line(company(" ", "")))
+        assertNull("the position is the title", line(company(null, "Vertriebsleiterin"), title = "Vertriebsleiterin"))
         assertNull("only a department", line(company(null, department = "Einkauf")))
         assertEquals("the first that has one", "Muster GmbH", line(company("", " "), company("Muster GmbH"), company("Andere AG", "Chefin")))
     }

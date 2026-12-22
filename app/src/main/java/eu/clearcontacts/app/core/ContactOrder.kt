@@ -25,11 +25,12 @@ private fun firstValue(rows: List<DataRow>): String? = rows.firstNotNullOfOrNull
 
 /**
  * Position and company, as they stand below the [title] of the Contact, from the first of its parts that has one of them;
- * null if there is nothing to say. A company that is the title already is left out.
+ * null if there is nothing to say. What is the title already is left out: Android
+ * calls a Contact without a name after its company, or else its position.
  */
 fun Contact.positionAndCompany(title: String?): String? {
     val (position, company) = organizations.map { row -> listOf(4, 1).map { row.values[it]?.trim().orEmpty() } }.firstOrNull { it != listOf("", "") } ?: return null
-    return listOf(position, company.takeIf { it != title?.trim() }).filterNot { it.isNullOrEmpty() }.joinToString().ifEmpty { null }
+    return listOf(position, company).filterNot { it.isEmpty() || it == title?.trim() }.joinToString().ifEmpty { null }
 }
 
 /** What the user would call a Contact made of [rows]: its name, else organization, nickname, email or phone; null if there is none of them. */
