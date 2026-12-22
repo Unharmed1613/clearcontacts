@@ -27,7 +27,6 @@ import java.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.channels.trySendBlocking
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
@@ -162,8 +161,7 @@ class SafetyCopies(
         var index = 0
         readCards(copy.file) { card ->
             val place = index++
-            // Throws if nobody wants any more, which ends the reading.
-            if (place in indexes) card.shownPhoto()?.let { trySendBlocking(place to it).getOrThrow() }
+            if (place in indexes) card.shownPhoto()?.let { sendFromReader(place to it) }
         }
     }.buffer(Channel.RENDEZVOUS).flowOn(Dispatchers.IO)
 

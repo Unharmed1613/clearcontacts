@@ -4,16 +4,32 @@ import eu.clearcontacts.app.core.AccountRef
 import eu.clearcontacts.app.core.DataRow
 import eu.clearcontacts.app.core.Difference
 import eu.clearcontacts.app.core.MimeTypes
+import eu.clearcontacts.app.core.shownPhoto
 import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+/** More than the photos that can lie between the reader and the restore. */
+private const val COUNT = 150
 
 class RestoreBulkTest {
+    @get:Rule
+    val folder = TemporaryFolder()
+
     private val phone = FakePhone()
     private var makeCopy: () -> Result<SafetyCopy> = { Result.success(phone.copy) }
     private val bulk = BulkActions(
@@ -222,6 +238,70 @@ class RestoreBulkTest {
 
         assertEquals(BulkResult(1, emptyList(), withoutPhoto = listOf("Name 1"), end = BulkEnd.Unreadable), result)
         assertEquals(null, photoOf(phone.raws.keys.single()))
+    }
+
+    /**
+     * Deletes [COUNT] contacts, whose photos come from a real file while they are restored, and lets [end] do that in a
+     * way that does not get to all of them. With real threads, because the reader blocks its own.
+     */
+    private fun endsEarly(end: suspend (chosen: List<Difference>) -> Unit) = runBlocking(Dispatchers.Default) {
+        repeat(COUNT) { phone.add(phone.name("Name $it"), phone.phone("0421 $it"), phone.photo(it % 100 + 1)) }
+        val copies = SafetyCopies(folder.newFolder(), { phone.contacts() }, { it }, { raw -> raw.shownPhoto?.blob }, { _, _ -> })
+        val file = copies.create(Reason.IMPORT).getOrThrow()
+        phone.takeCopy()
+        phone.raws.clear()
+        phone.photoFlow = { copies.photos(file, it) }
+        val chosen = preview().offered
+        assertEquals(COUNT, chosen.size)
+
+        end(chosen)
+
+        phone.createResult = { null }
+        val rest = preview().offered
+        assertEquals("the next one is not blocked", BulkResult(1, emptyList()), restore(rest.takeLast(1)).getOrThrow())
+    }
+
+    @Test(timeout = 30_000)
+    fun `a restore with photos can be stopped`() = endsEarly { chosen ->
+        val stop = MutableStateFlow(false)
+        val result = restore(chosen, stop = stop) {
+            // Gives the reader the time to fill all that lies between.
+            if (it == 1) Thread.sleep(500)
+            if (it == 2) stop.value = true
+        }
+        assertEquals(BulkResult(2, emptyList(), end = BulkEnd.Stopped), result.getOrThrow())
+    }
+
+    @Test(timeout = 30_000)
+    fun `a restore with photos ends when it is refused`() = endsEarly { chosen ->
+        phone.createResult = {
+            Thread.sleep(500)
+            WriteResult.Failed(SecurityException("no access"))
+        }
+        assertTrue(restore(chosen).getOrThrow().end is BulkEnd.Refused)
+    }
+
+    @Test(timeout = 30_000)
+    fun `a restore with photos ends when the copy becomes unreadable`() = endsEarly { chosen ->
+        val whole = phone.photoFlow!!
+        phone.photoFlow = { indexes -> whole(indexes).onEach { if (it.first == 1) throw IOException("gone") } }
+        assertEquals(BulkResult(1, emptyList(), end = BulkEnd.Unreadable), restore(chosen).getOrThrow())
+        phone.photoFlow = whole
+    }
+
+    @Test(timeout = 30_000)
+    fun `a restore with photos can be cancelled`() = endsEarly { chosen ->
+        val begun = CompletableDeferred<Unit>()
+        val restoring = CoroutineScope(Dispatchers.Default).launch {
+            restore(chosen) {
+                if (it == 1) {
+                    Thread.sleep(500)
+                    begun.complete(Unit)
+                }
+            }
+        }
+        begun.await()
+        restoring.cancelAndJoin()
     }
 
     @Test

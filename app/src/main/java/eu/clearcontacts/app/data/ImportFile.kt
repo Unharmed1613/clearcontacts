@@ -7,7 +7,6 @@ import java.io.IOException
 import java.io.InputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.channels.trySendBlocking
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.buffer
@@ -62,8 +61,7 @@ class ImportFile(private val file: File, private val freeSpace: (File) -> Long =
     /** The cards that [count] counts as contacts, read one by one. Only one or two are in memory at a time. */
     fun cards(): Flow<Card> = channelFlow {
         file.inputStream().use { input ->
-            // Sending throws if nobody wants any more, which ends the reading.
-            VCards.read(input) { if (it.isUsable) trySendBlocking(it).getOrThrow() }
+            VCards.read(input) { if (it.isUsable) sendFromReader(it) }
         }
     }.buffer(Channel.RENDEZVOUS).flowOn(Dispatchers.IO)
 

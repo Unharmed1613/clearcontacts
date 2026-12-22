@@ -11,8 +11,12 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -253,5 +257,16 @@ class ImportsTest {
         val state = await<ImportState.Unusable>()
         assertTrue(state.isTooLarge)
         assertEquals(emptyList<String>(), files())
+    }
+
+    /** With real threads, because the reader blocks its own. */
+    @Test(timeout = 20_000)
+    fun `whoever reads the cards can be cancelled`() = runBlocking(Dispatchers.Default) {
+        val file = ImportFile(File(temporary.root, "cards.vcf"))
+        file.fill((1..5).joinToString("") { card("Name $it") }.byteInputStream())
+        val reading = launch { file.cards().collect { awaitCancellation() } }
+        delay(300)
+
+        reading.cancelAndJoin()
     }
 }

@@ -25,7 +25,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -307,6 +309,21 @@ class SafetyCopiesTest {
         assertArrayEquals(whole.getValue(13), bytes)
         assertEquals("may stop early", 0, copies.photos(copy, setOf(0, 2)).first().first)
         assertEquals(emptyList<String>(), problems)
+    }
+
+    /** With real threads, because a reader that blocks its own would not end with the test. */
+    @Test(timeout = 20_000)
+    fun `nobody has to take the photo that is waiting`() = runBlocking {
+        val thumbnail = jpeg(10, 1)
+        contacts = (1L..5L).map { contact(it, raw(10 + it, "Name $it", rows = arrayOf(photo(thumbnail)))) }
+        val copies = copies(fullPhoto = { thumbnail })
+        val copy = copies.create(Reason.MOVE).getOrThrow()
+
+        withContext(Dispatchers.Default) {
+            val reading = launch { copies.photos(copy, (0..4).toSet()).collect { awaitCancellation() } }
+            delay(300)
+            reading.cancelAndJoin()
+        }
     }
 
     @Test
