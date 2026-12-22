@@ -42,6 +42,13 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
+        // The release build as it is, but to be installed next to every other one: only for checking what minifying does.
+        create("check") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            applicationIdSuffix = ".check"
+            matchingFallbacks += "release"
+        }
     }
 
     compileOptions {

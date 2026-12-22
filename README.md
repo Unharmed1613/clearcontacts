@@ -56,7 +56,7 @@ You need JDK 17 or newer and the Android SDK (platform 37.1). Please read the li
 ./gradlew testDebugUnitTest lintDebug assembleDebug
 ```
 
-`assembleRelease` gives an unsigned release build. The device tests (`connectedDebugAndroidTest`) create and delete contacts named `ZZ Test`, copy all contacts of the device for a while and switch its default account. Run them only on an emulator without real contacts.
+`assembleRelease` gives an unsigned release build, and `assembleCheck` the same one signed with the debug key and under a package name of its own, to try it out. The device tests (`connectedDebugAndroidTest`) create and delete contacts named `ZZ Test`, copy all contacts of the device for a while and switch its default account. Run them only on an emulator without real contacts.
 
 - [GLOSSARY.md](GLOSSARY.md): the terms used in code and documents
 - [docs/adr](docs/adr): decisions and their reasons
