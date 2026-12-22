@@ -80,6 +80,7 @@ import eu.clearcontacts.app.core.MimeTypes
 import eu.clearcontacts.app.core.RawContact
 import eu.clearcontacts.app.core.parseBirthday
 import eu.clearcontacts.app.core.title
+import eu.clearcontacts.app.data.AccountInfo
 import eu.clearcontacts.app.ui.Avatar
 import eu.clearcontacts.app.ui.BackButton
 import eu.clearcontacts.app.ui.ClearTopBar
@@ -169,7 +170,7 @@ private fun ContactContent(shown: ContactScreenState.Shown, padding: PaddingValu
                 if (targets.size == 1) open(action, targets.single()) else choosing = action
             }
         }
-        contact.raws.forEach { raw -> Part(raw, title.takeIf { contact.raws.size > 1 }, copy) }
+        contact.raws.forEach { raw -> Part(raw, shown.accounts, title.takeIf { contact.raws.size > 1 }, copy) }
     }
 
     // The targets may have changed or gone since the dialog opened.
@@ -276,7 +277,7 @@ private fun TargetDialog(
 
 /** What one Account holds about the Contact. [linkedTitle] is the Contact's title if it has several parts, else null. */
 @Composable
-private fun Part(raw: RawContact, linkedTitle: String?, onCopy: (label: String, value: String) -> Unit) {
+private fun Part(raw: RawContact, accounts: List<AccountInfo>, linkedTitle: String?, onCopy: (label: String, value: String) -> Unit) {
     val c = clearColors
     val resources = LocalResources.current
     val locale = resources.configuration.locales[0]
@@ -298,7 +299,7 @@ private fun Part(raw: RawContact, linkedTitle: String?, onCopy: (label: String, 
             }
         }
         Text(
-            stringResource(R.string.account, accountLabel(raw.account, stringResource(R.string.account_device))),
+            stringResource(R.string.account, accountLabel(raw.account, accounts, stringResource(R.string.account_device))),
             style = MaterialTheme.typography.bodySmall,
             color = c.body,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),

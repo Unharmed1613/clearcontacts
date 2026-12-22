@@ -4,6 +4,8 @@ import eu.clearcontacts.app.core.AccountRef
 import eu.clearcontacts.app.core.DataRow
 import eu.clearcontacts.app.core.MimeTypes
 import eu.clearcontacts.app.core.RawContact
+import eu.clearcontacts.app.data.AccountInfo
+import eu.clearcontacts.app.data.AccountKind
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -46,9 +48,25 @@ class ContactLogicTest {
     }
 
     @Test
-    fun `account is called by its name, else by its type, the device by its own word`() {
-        assertEquals("anna@example.org", accountLabel(AccountRef("anna@example.org", "com.google"), "Device"))
-        assertEquals("org.example", accountLabel(AccountRef(null, "org.example"), "Device"))
-        assertEquals("Device", accountLabel(AccountRef(null, null), "Device"))
+    fun `account is called by its label, the device by its own word even if its account has a name`() {
+        val google = AccountRef("anna@example.org", "com.google")
+        val phone = AccountRef("vnd.sec.contact.phone", "vnd.sec.contact.phone")
+        val sim = AccountRef("primary.sim.account_name", "vnd.sec.contact.sim")
+        val accounts = listOf(
+            AccountInfo(phone, AccountKind.DEVICE, "Gerät", writable = true, acceptsNew = true),
+            AccountInfo(sim, AccountKind.SIM, "SIM card", writable = true, acceptsNew = true),
+            AccountInfo(google, AccountKind.SYNCED, "anna@example.org", writable = true, acceptsNew = true),
+        )
+
+        assertEquals("anna@example.org", accountLabel(google, accounts, "Device"))
+        assertEquals("SIM card", accountLabel(sim, accounts, "Device"))
+        assertEquals("Device", accountLabel(phone, accounts, "Device"))
+    }
+
+    @Test
+    fun `an account that is not known yet is called by its name, else by its type`() {
+        assertEquals("anna@example.org", accountLabel(AccountRef("anna@example.org", "com.google"), emptyList(), "Device"))
+        assertEquals("org.example", accountLabel(AccountRef(null, "org.example"), emptyList(), "Device"))
+        assertEquals("Device", accountLabel(AccountRef(null, null), emptyList(), "Device"))
     }
 }

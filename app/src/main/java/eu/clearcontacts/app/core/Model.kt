@@ -79,3 +79,13 @@ data class Contact(
 
     private fun rows(mimeType: String): List<DataRow> = raws.flatMap { raw -> raw.rows.filter { it.mimeType == mimeType } }
 }
+
+/** One change to the rows of a [RawContact]. */
+sealed interface RowChange {
+    /** Adds [row]; its id is ignored. */
+    data class Insert(val row: DataRow) : RowChange
+
+    /** Brings the row with this id to the state of [row]. */
+    data class Update(val row: DataRow) : RowChange
+    data class Delete(val rowId: Long) : RowChange
+}

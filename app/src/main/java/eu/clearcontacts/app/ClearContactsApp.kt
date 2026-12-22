@@ -1,6 +1,7 @@
 package eu.clearcontacts.app
 
 import android.app.Application
+import eu.clearcontacts.app.data.Accounts
 import eu.clearcontacts.app.data.ContactReader
 import eu.clearcontacts.app.data.Settings
 import kotlinx.coroutines.CoroutineScope
@@ -12,5 +13,6 @@ class ClearContactsApp : Application() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     val reader by lazy { ContactReader(this, scope) }
+    val accounts by lazy { Accounts(this) }
     val settings by lazy { Settings(this) }
 }

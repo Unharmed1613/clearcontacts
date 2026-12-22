@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import eu.clearcontacts.app.ClearContactsApp
 import eu.clearcontacts.app.core.Contact
 import eu.clearcontacts.app.core.NameOrder
+import eu.clearcontacts.app.data.AccountInfo
 import eu.clearcontacts.app.data.ContactsState
 import eu.clearcontacts.app.data.deviceCountryCode
 import kotlinx.coroutines.Dispatchers
@@ -27,6 +28,7 @@ sealed interface ContactScreenState {
         val contact: Contact,
         val displayOrder: NameOrder,
         val targets: Map<QuickAction, List<String>>,
+        val accounts: List<AccountInfo>,
     ) : ContactScreenState
 }
 
@@ -46,7 +48,7 @@ class ContactViewModel(application: Application, contactId: Long, lookupKey: Str
             ContactsState.Loading -> ContactScreenState.Loading
             ContactsState.NoPermission -> ContactScreenState.NoPermission
             is ContactsState.Ready -> follow(state.contacts)
-                ?.let { ContactScreenState.Shown(it, displayOrder, quickTargets(it, deviceCountryCode(app))) }
+                ?.let { ContactScreenState.Shown(it, displayOrder, quickTargets(it, deviceCountryCode(app)), app.accounts.all()) }
                 ?: ContactScreenState.Gone
         }
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ContactScreenState.Loading)

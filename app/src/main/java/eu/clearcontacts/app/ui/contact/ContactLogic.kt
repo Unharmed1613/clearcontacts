@@ -4,6 +4,8 @@ import eu.clearcontacts.app.core.AccountRef
 import eu.clearcontacts.app.core.DataRow
 import eu.clearcontacts.app.core.MimeTypes
 import eu.clearcontacts.app.core.RawContact
+import eu.clearcontacts.app.data.AccountInfo
+import eu.clearcontacts.app.data.AccountKind
 
 /** The kinds of data on the contact screen, from top to bottom. */
 private val SHOWN = listOf(
@@ -31,5 +33,9 @@ fun rowText(row: DataRow): String {
     return columns.mapNotNull { row.values[it] }.filter { it.isNotBlank() }.joinToString("\n")
 }
 
-/** What the user knows [account] by; [device] is the word for the Device account. */
-fun accountLabel(account: AccountRef, device: String): String = account.name ?: account.type ?: device
+/** What the user knows [account] by, as [accounts] tell; [device] is the word for the Device account. */
+fun accountLabel(account: AccountRef, accounts: List<AccountInfo>, device: String): String {
+    val info = accounts.firstOrNull { it.ref == account }
+    // The device's word comes from the screen, which knows the current language.
+    return if (info?.kind == AccountKind.DEVICE) device else info?.label ?: account.name ?: account.type ?: device
+}

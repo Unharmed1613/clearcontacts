@@ -37,4 +37,6 @@
     <string name="date_with_age">%1$s (%2$d)</string>
     <string name="account">Konto: %1$s</string>
     <string name="account_device">Gerät</string>
+    <string name="account_sim">SIM-Karte</string>
+    <string name="account_sim_slot">SIM-Karte %1$d</string>
 </resources>
