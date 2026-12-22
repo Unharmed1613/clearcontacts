@@ -29,6 +29,10 @@ fun phoneKey(raw: String, countryCode: String): String {
     return "+" + if (own) countryCode + international.drop(countryCode.length).removePrefix("0") else international
 }
 
+/** The region whose country code a leading 0 stands for: that of the SIM card, else that of the language. */
+fun homeRegion(simRegion: String?, languageRegion: String): String =
+    if (simRegion.isNullOrBlank()) languageRegion else simRegion
+
 /** The country code of [region] (ISO 3166, such as DE), or "" if it is unknown. */
 fun countryCodeOf(region: String): String = codeByRegion[region.uppercase()].orEmpty()
 

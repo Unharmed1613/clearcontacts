@@ -48,6 +48,17 @@ class ContactSearchTest {
     }
 
     @Test
+    fun `finds part of a number that starts with 0, whatever the separators`() {
+        val national = contact(1, "Anna", row(MimeTypes.PHONE, "0151 20 02 34"))
+        val international = contact(2, "Berta", row(MimeTypes.PHONE, "+49 151 20 02 34"))
+        val other = contact(3, "Carl", row(MimeTypes.PHONE, "0151 20 03 45"))
+
+        assertEquals(listOf(1L, 2L), ids("0234", national, international, other))
+        assertEquals(listOf(1L, 2L), ids("00234", national, international, other))
+        assertEquals(listOf(1L), ids("anna 0234", national, international, other))
+    }
+
+    @Test
     fun `digits that are no phone number are still separate words`() {
         val anna = contact(1, "Anna", row(MimeTypes.ADDRESS, "01067 Dresden"), row(MimeTypes.NOTE, "since 2024"))
 
@@ -76,6 +87,26 @@ class ContactSearchTest {
         val foundIn = find("12345", contact(1, "Anna", row(MimeTypes.NOTE, "First line\n$note"))).single().foundIn!!
 
         assertTrue(foundIn, foundIn.contains("Kundennummer 12345") && foundIn.length < 120)
+        assertTrue(foundIn, foundIn.startsWith("…") && foundIn.endsWith("…"))
+    }
+
+    @Test
+    fun `cut text shows a number with spaces`() {
+        // Accents and ß change their length when they are compared, so they stand before the hit.
+        val note = "Größe geändert, ".repeat(8) + "neue Nummer 0151 23456"
+
+        val foundIn = find("0151 23456", contact(1, "Anna", row(MimeTypes.NOTE, note))).single().foundIn!!
+
+        assertTrue(foundIn, foundIn.startsWith("…") && foundIn.endsWith("neue Nummer 0151 23456"))
+    }
+
+    @Test
+    fun `cut text shows a hit late in one long part`() {
+        val url = "https://example.com/" + "a".repeat(300) + "/leuchtturm/" + "b".repeat(300)
+
+        val foundIn = find("leuchtturm", contact(1, "Anna", row(MimeTypes.WEBSITE, url))).single().foundIn!!
+
+        assertTrue(foundIn, foundIn.contains("/leuchtturm/") && foundIn.length <= 82)
         assertTrue(foundIn, foundIn.startsWith("…") && foundIn.endsWith("…"))
     }
 

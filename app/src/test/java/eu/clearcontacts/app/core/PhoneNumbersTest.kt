@@ -43,4 +43,11 @@ class PhoneNumbersTest {
         assertEquals("", countryCodeOf(""))
         assertEquals("", countryCodeOf("001"))
     }
+
+    @Test
+    fun `region of the SIM goes before that of the language`() {
+        assertEquals("de", homeRegion(simRegion = "de", languageRegion = "US"))
+        assertEquals("US", homeRegion(simRegion = "", languageRegion = "US"))
+        assertEquals("US", homeRegion(simRegion = null, languageRegion = "US"))
+    }
 }

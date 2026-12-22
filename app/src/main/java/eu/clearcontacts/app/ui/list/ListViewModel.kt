@@ -14,6 +14,7 @@ import eu.clearcontacts.app.core.SearchHit
 import eu.clearcontacts.app.core.SearchIndex
 import eu.clearcontacts.app.core.withoutAccounts
 import eu.clearcontacts.app.data.ContactsState
+import eu.clearcontacts.app.data.deviceCountryCode
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
@@ -38,8 +39,8 @@ data class ListState(
 )
 
 /** The visible Contacts and their index, which is only built anew when they change. */
-private class Visible(val contacts: List<Contact>, val allHidden: Boolean) {
-    val index = SearchIndex(contacts)
+private class Visible(val contacts: List<Contact>, countryCode: String, val allHidden: Boolean) {
+    val index = SearchIndex(contacts, countryCode)
 }
 
 class ListViewModel(application: Application) : AndroidViewModel(application) {
@@ -54,7 +55,7 @@ class ListViewModel(application: Application) : AndroidViewModel(application) {
         app.settings.hiddenAccounts.distinctUntilChanged(),
     ) { state, hidden ->
         val contacts = state.contacts.withoutAccounts(hidden)
-        Visible(contacts, allHidden = contacts.isEmpty() && state.contacts.isNotEmpty())
+        Visible(contacts, deviceCountryCode(application), allHidden = contacts.isEmpty() && state.contacts.isNotEmpty())
     }
 
     private val sorted = combine(visible, app.settings.sortOrder.distinctUntilChanged()) { visible, sort ->

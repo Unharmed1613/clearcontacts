@@ -37,24 +37,47 @@ private val SPACES = Regex("\\s+")
 private fun fold(text: String): String =
     Normalizer.normalize(text, Normalizer.Form.NFD).replace(MARKS, "").lowercase(Locale.ROOT).replace("ß", "ss")
 
+/** Where the character at [foldedIndex] of the folded text stands in [text] itself. */
+private fun originalIndex(text: String, foldedIndex: Int): Int {
+    var index = 0
+    var folded = 0
+    while (index < text.length) {
+        val codePoint = text.codePointAt(index)
+        // ASCII keeps its length; the rest may lose accents or grow, as ß does.
+        folded += if (codePoint < 0x80) 1 else fold(String(Character.toChars(codePoint))).length
+        if (folded > foldedIndex) break
+        index += Character.charCount(codePoint)
+    }
+    return index
+}
+
+/** A phone number, or part of one, in both forms in which it is compared. */
+private class Number(text: String, countryCode: String) {
+    private val key = phoneKey(text, countryCode)
+    private val digits = text.filter { it.isDigit() }.map { it.digitToInt() }.joinToString("")
+
+    /** The key matches across notations; the digits match a part that starts with 0, which the key takes for a prefix. */
+    fun isIn(other: Number) = key in other.key || digits in other.digits
+}
+
 /**
  * Finds [contacts] by any text in them. [countryCode] is the one that a leading 0 in phone numbers
- * stands for. Building this takes longer than searching, so keep it while the contacts stay the same.
+ * stands for ([countryCodeOf]). Building this takes longer than searching, so keep it while the contacts stay the same.
  */
 class SearchIndex(
     contacts: List<Contact>,
-    private val countryCode: String = countryCodeOf(Locale.getDefault().country),
+    private val countryCode: String,
 ) {
-    /** One line of text; [number] is its [phoneKey] if it is a phone number. */
-    private class Field(val text: String, val number: String?) {
+    /** One line of text; [number] is null if it is no phone number. */
+    private class Field(val text: String, val number: Number?) {
         val folded = fold(text)
     }
 
     private class Entry(val contact: Contact, val title: String?, val names: List<String>, val fields: List<Field>)
 
-    /** A word of the query; [number] is its [phoneKey] if it may be part of a phone number. */
-    private class Word(val folded: String, val number: String?) {
-        fun isIn(field: Field) = folded in field.folded || number != null && field.number != null && number in field.number
+    /** A word of the query; [number] is null if it cannot be part of a phone number. */
+    private class Word(val folded: String, val number: Number?) {
+        fun isIn(field: Field) = folded in field.folded || number != null && field.number != null && number.isIn(field.number)
     }
 
     private val entries = contacts.map { contact ->
@@ -70,7 +93,7 @@ class SearchIndex(
     private fun fields(row: DataRow): List<Field> =
         TEXT_COLUMNS[row.mimeType].orEmpty().mapNotNull { row.values[it] }.flatMap { value ->
             if (row.mimeType == MimeTypes.PHONE) {
-                listOf(Field(value, phoneKey(value, countryCode)))
+                listOf(Field(value, Number(value, countryCode)))
             } else {
                 value.lines().filter { it.isNotBlank() }.map { Field(it.trim(), number = null) }
             }
@@ -93,10 +116,10 @@ class SearchIndex(
         return entries.mapNotNull { it.match(parsed) }
     }
 
-    /** The key of [text] if it consists of digits and what people write between them. */
-    private fun numberIn(text: String): String? =
+    /** [text] as a number if it consists of digits and what people write between them. */
+    private fun numberIn(text: String): Number? =
         text.takeIf { it.any(Char::isDigit) && it.all { c -> c.isDigit() || c.isWhitespace() || c in PHONE_SEPARATORS } }
-            ?.let { phoneKey(it, countryCode) }
+            ?.let { Number(it, countryCode) }
 
     private fun Entry.match(words: List<Word>): SearchHit? {
         var foundIn: String? = null
@@ -104,23 +127,28 @@ class SearchIndex(
             if (names.any { word.folded in it }) continue
             val field = fields.firstOrNull(word::isIn) ?: return null
             // The title is on screen anyway.
-            if (foundIn == null && field.text != title) foundIn = excerpt(field.text, word)
+            if (foundIn == null && field.text != title) foundIn = excerpt(field, word)
         }
         return SearchHit(contact, foundIn)
     }
 
-    /** [text], or the part around [word] if it is long. */
-    private fun excerpt(text: String, word: Word): String {
+    /** The text of [field], or the part around [word] if it is long. */
+    private fun excerpt(field: Field, word: Word): String {
+        val text = field.text
         if (text.length <= EXCERPT_LENGTH) return text
-        // Folding changes lengths, so the place is looked up by the original words.
-        var hit = 0
-        for (part in text.splitToSequence(' ')) {
-            if (word.folded in fold(part)) break
-            hit += part.length + 1
+        // Not in the text itself if only the number matched; then the beginning is shown.
+        val foldedHit = field.folded.indexOf(word.folded).coerceAtLeast(0)
+        val hit = originalIndex(text, foldedHit)
+        var start = 0
+        if (hit > EXCERPT_LEAD) {
+            // At the start of a word, unless the hit is inside a long one.
+            val space = text.indexOf(' ', hit - EXCERPT_LEAD)
+            start = if (space in 0 until hit) space + 1 else hit - EXCERPT_LEAD
         }
-        if (hit >= text.length) hit = 0
-        val start = if (hit <= EXCERPT_LEAD) 0 else text.indexOf(' ', hit - EXCERPT_LEAD) + 1
-        val end = minOf(text.length, start + EXCERPT_LENGTH)
+        var end = minOf(text.length, start + EXCERPT_LENGTH)
+        // Never cut an emoji in half.
+        if (text[start].isLowSurrogate()) start++
+        if (end < text.length && text[end].isLowSurrogate()) end--
         return (if (start > 0) "…" else "") + text.substring(start, end).trim() + (if (end < text.length) "…" else "")
     }
 }
