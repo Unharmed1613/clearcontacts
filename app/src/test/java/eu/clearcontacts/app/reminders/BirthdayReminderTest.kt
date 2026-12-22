@@ -25,12 +25,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
@@ -40,12 +43,22 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Settings that cannot be read while there is a [problem]. */
+/** Settings that cannot be read while there is a [problem], and not be written while there is a [writeProblem] or it [hangs]. */
 private class FlakyStore(private val store: DataStore<Preferences> = MemoryStore()) : DataStore<Preferences> by store {
     var problem: Exception? = null
+    var writeProblem: Exception? = null
+    var hangs = false
     override val data = flow {
         problem?.let { throw it }
         emitAll(store.data)
+    }
+
+    override suspend fun updateData(transform: suspend (Preferences) -> Preferences): Preferences {
+        writeProblem?.let { throw it }
+        if (hangs) awaitCancellation()
+        // A real store writes to a file, during which the caller can be cancelled.
+        delay(100)
+        return store.updateData(transform)
     }
 }
 
@@ -55,7 +68,8 @@ class BirthdayReminderTest {
     private val cloud = AccountRef("me@example.org", "com.example")
     private val berlin = ZoneId.of("Europe/Berlin")
     private val store = FlakyStore()
-    private val settings = Settings(store, MemoryStore())
+    private val phoneStore = FlakyStore()
+    private val settings = Settings(store, phoneStore)
     private val problems = mutableListOf<Exception>()
     private val phone = object : ReminderPhone {
         var time: ZonedDateTime = at("2026-05-03T09:00")
@@ -73,6 +87,9 @@ class BirthdayReminderTest {
 
         /** The contacts provider does not answer, and cannot be interrupted either. */
         var hangs = false
+
+        /** How long reading the contacts takes, in milliseconds. */
+        var readingTakes = 0L
 
         override fun now() = time
         override fun hasClearDays(): Boolean {
@@ -93,6 +110,7 @@ class BirthdayReminderTest {
         override suspend fun contacts(): List<Contact> {
             reads++
             yield()
+            delay(readingTakes)
             if (hangs) withContext(NonCancellable) { CompletableDeferred<Unit>().await() }
             problem?.let { throw it }
             return contacts
@@ -106,6 +124,10 @@ class BirthdayReminderTest {
 
     /** The app is started anew each time. */
     private val reminder get() = BirthdayReminder(settings, phone, CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)) { _, problem -> problems += problem }
+
+    /** The same with the time of a test. */
+    private fun reminderIn(scheduler: TestCoroutineScheduler) =
+        BirthdayReminder(settings, phone, CoroutineScope(SupervisorJob() + StandardTestDispatcher(scheduler))) { _, problem -> problems += problem }
 
     private fun at(local: String, zone: ZoneId = berlin) = ZonedDateTime.of(LocalDateTime.parse(local), zone)
 
@@ -431,6 +453,50 @@ class BirthdayReminderTest {
         phone.hangs = false
         reminder.onAlarm(retries = 1)
         assertEquals("nobody is locked out", listOf(anna), shown)
+    }
+
+    // --- When it cannot be noted down ---
+
+    @Test
+    fun `a reminder that was shown is not tried again if that cannot be noted down`() = test {
+        phoneStore.writeProblem = IOException()
+        alarmAt("2026-05-03T09:00")
+        assertEquals(listOf(anna), shown)
+        assertEquals("it is told", 1, problems.size)
+        assertNull(phone.retry)
+        assertEquals(at("2026-05-04T09:00"), phone.alarm)
+    }
+
+    @Test
+    fun `a store that hangs neither brings another try nor takes longer than Android allows`() = runTest {
+        settings.setBirthdayReminder(true)
+        val reminder = reminderIn(testScheduler)
+        phoneStore.hangs = true
+        phone.readingTakes = 7_900
+        val alarm = launch { reminder.onAlarm() }
+        advanceTimeBy(9_500)
+        assertTrue("Android allows 10 seconds", alarm.isCompleted)
+        assertEquals(listOf(anna), shown)
+        assertNull(phone.retry)
+
+        phoneStore.hangs = false
+        phone.readingTakes = 0
+        reminder.onAlarm()
+        assertEquals("the same process still knows", listOf(anna), shown)
+    }
+
+    @Test
+    fun `it is noted down even if the time is up right after it was shown`() = runTest {
+        settings.setBirthdayReminder(true)
+        phone.readingTakes = 7_950
+        reminderIn(testScheduler).onAlarm()
+        assertEquals(listOf(anna), shown)
+        assertEquals(LocalDate.parse("2026-05-03"), settings.remindedOn.first())
+        assertNull(phone.retry)
+
+        phone.readingTakes = 0
+        reminderIn(testScheduler).onAlarm()
+        assertEquals("nor by a new process", listOf(anna), shown)
     }
 
     // --- Day after day ---

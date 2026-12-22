@@ -508,7 +508,7 @@
     <string name="settings_cleardays">cleardays ist auf diesem Handy installiert. clearcontacts erkennt nur das, nicht ob cleardays an Geburtstage erinnert.</string>
     <string name="settings_reminder_too_late">Spätestens %1$s: Android kann die Erinnerung bis zu eine Stunde später bringen, nach Mitternacht käme sie zu spät.</string>
     <string name="settings_unused">Wenn du clearcontacts einige Monate lang nicht öffnest, kann Android der App die Berechtigungen entziehen und die Erinnerung stoppen.</string>
-    <string name="settings_unused_open">In Android ausschalten</string>
+    <string name="settings_unused_open">Einstellung in Android öffnen</string>
     <string name="settings_reminder_refused">Ohne die Erlaubnis für Mitteilungen kann clearcontacts nicht erinnern. Du kannst sie in den Einstellungen von Android geben.</string>
     <string name="settings_reminder_blocked">Zurzeit kann keine Erinnerung erscheinen, weil Mitteilungen von clearcontacts in Android ausgeschaltet sind.</string>
 </resources>

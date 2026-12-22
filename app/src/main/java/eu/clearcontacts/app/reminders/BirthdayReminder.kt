@@ -16,11 +16,13 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -128,6 +130,8 @@ class BirthdayReminder(
                 return
             }
             val (today, retriesToday) = planned
+            // Only noting it down failed. If the app is restarted before the next try, that would show it a second time.
+            if (shownOn.covers(today)) return
             // Without access the next try would fail as well; opening the app after granting it makes up for today.
             if (problem is SecurityException || retriesToday >= MAX_RETRIES || soon.toLocalDate() != today) return
             phone.scheduleRetry(soon, retriesToday + 1)
@@ -149,7 +153,8 @@ class BirthdayReminder(
         if (birthdays.isNotEmpty()) {
             if (!phone.notify(birthdays)) return
             shownOn = today
-            settings.setRemindedOn(today)
+            // Also if the time is up just now, or it would come again.
+            withContext(NonCancellable) { withTimeout(NOTE_LIMIT) { settings.setRemindedOn(today) } }
         }
         settings.setBirthdaysCheckedOn(today)
     }

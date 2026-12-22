@@ -509,7 +509,7 @@
     <string name="settings_cleardays">cleardays is installed on this phone. That is all clearcontacts can see, not whether cleardays reminds you of birthdays.</string>
     <string name="settings_reminder_too_late">%1$s at the latest: Android may bring the reminder up to an hour later, and after midnight it would be too late.</string>
     <string name="settings_unused">If you do not open clearcontacts for some months, Android can withdraw its permissions and stop the reminder.</string>
-    <string name="settings_unused_open">Switch off in Android</string>
+    <string name="settings_unused_open">Open setting in Android</string>
     <string name="settings_reminder_refused">Without permission for notifications, clearcontacts cannot remind you. You can grant it in Android\'s settings.</string>
     <string name="settings_reminder_blocked">No reminder can appear right now, because notifications of clearcontacts are switched off in Android.</string>
 </resources>
