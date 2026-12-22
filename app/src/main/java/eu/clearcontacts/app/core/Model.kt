@@ -1,16 +1,20 @@
 package eu.clearcontacts.app.core
 
-private const val TYPE_PREFIX = "vnd.android.cursor.item/"
-private const val PHONE = "${TYPE_PREFIX}phone_v2"
-private const val EMAIL = "${TYPE_PREFIX}email_v2"
-private const val ADDRESS = "${TYPE_PREFIX}postal-address_v2"
-private const val ORGANIZATION = "${TYPE_PREFIX}organization"
-private const val WEBSITE = "${TYPE_PREFIX}website"
-private const val NOTE = "${TYPE_PREFIX}note"
-private const val EVENT = "${TYPE_PREFIX}contact_event"
+/** MIME types of ContactsContract.Data rows and the values that tell event rows apart. */
+internal object MimeTypes {
+    private const val PREFIX = "vnd.android.cursor.item/"
+    const val NAME = "${PREFIX}name"
+    const val PHONE = "${PREFIX}phone_v2"
+    const val EMAIL = "${PREFIX}email_v2"
+    const val ADDRESS = "${PREFIX}postal-address_v2"
+    const val ORGANIZATION = "${PREFIX}organization"
+    const val WEBSITE = "${PREFIX}website"
+    const val NOTE = "${PREFIX}note"
+    const val EVENT = "${PREFIX}contact_event"
 
-/** Value of data2 that marks an event row as a birthday. */
-private const val EVENT_TYPE_BIRTHDAY = "3"
+    /** Value of data2 that marks an event row as a birthday. */
+    const val EVENT_TYPE_BIRTHDAY = "3"
+}
 
 /** The Account a Raw contact belongs to; name and type are null for the Device account on most phones. */
 data class AccountRef(val name: String?, val type: String?, val dataSet: String? = null)
@@ -54,13 +58,13 @@ data class Contact(
     val photoUri: String?,
     val raws: List<RawContact>,
 ) {
-    val phones: List<DataRow> get() = rows(PHONE)
-    val emails: List<DataRow> get() = rows(EMAIL)
-    val addresses: List<DataRow> get() = rows(ADDRESS)
-    val organizations: List<DataRow> get() = rows(ORGANIZATION)
-    val websites: List<DataRow> get() = rows(WEBSITE)
-    val notes: List<DataRow> get() = rows(NOTE)
-    val birthday: DataRow? get() = rows(EVENT).firstOrNull { it.values[2] == EVENT_TYPE_BIRTHDAY }
+    val phones: List<DataRow> get() = rows(MimeTypes.PHONE)
+    val emails: List<DataRow> get() = rows(MimeTypes.EMAIL)
+    val addresses: List<DataRow> get() = rows(MimeTypes.ADDRESS)
+    val organizations: List<DataRow> get() = rows(MimeTypes.ORGANIZATION)
+    val websites: List<DataRow> get() = rows(MimeTypes.WEBSITE)
+    val notes: List<DataRow> get() = rows(MimeTypes.NOTE)
+    val birthday: DataRow? get() = rows(MimeTypes.EVENT).firstOrNull { it.values[2] == MimeTypes.EVENT_TYPE_BIRTHDAY }
     val isStarred: Boolean get() = raws.any { it.starred }
 
     private fun rows(mimeType: String): List<DataRow> = raws.flatMap { raw -> raw.rows.filter { it.mimeType == mimeType } }

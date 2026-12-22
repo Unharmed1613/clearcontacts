@@ -2,4 +2,9 @@
 <resources>
     <string name="app_name" translatable="false">clearcontacts</string>
     <string name="back">Back</string>
+    <string name="permission_title">Access to your contacts</string>
+    <string name="permission_reason">clearcontacts shows and edits the contacts that are already on your phone. The app itself sends nothing anywhere: it has no internet access.</string>
+    <string name="permission_allow">Allow access</string>
+    <string name="permission_settings_hint">Android no longer asks. In the settings, open Permissions and allow Contacts.</string>
+    <string name="permission_open_settings">Open settings</string>
 </resources>

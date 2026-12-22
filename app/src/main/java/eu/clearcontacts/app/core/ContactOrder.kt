@@ -1,0 +1,46 @@
+package eu.clearcontacts.app.core
+
+import java.text.Collator
+import java.text.Normalizer
+import java.util.Locale
+
+/** How a name is written, and by which part Contacts are sorted. */
+enum class NameOrder { FIRST_LAST, LAST_FIRST }
+
+/** Contacts under one letter; [label] is "#" for those without a letter. */
+data class Section(val label: String, val contacts: List<Contact>)
+
+private const val NO_LETTER = "#"
+
+/** The name in [order], else organization, phone or email; null if the Contact has none of them. */
+fun Contact.title(order: NameOrder): String? {
+    val name = if (order == NameOrder.FIRST_LAST) displayName else displayNameAlt
+    return name?.takeIf { it.isNotBlank() }
+        ?: firstValue(organizations)
+        ?: firstValue(phones)
+        ?: firstValue(emails)
+}
+
+private fun firstValue(rows: List<DataRow>): String? = rows.firstNotNullOfOrNull { row -> row.values[1]?.takeIf { it.isNotBlank() } }
+
+/**
+ * All Contacts that are not Favorites, sorted by their title in [sort] order as [locale] does and
+ * grouped by first letter. "#" comes last, with the untitled Contacts at its end.
+ */
+fun sections(contacts: List<Contact>, sort: NameOrder, locale: Locale): List<Section> {
+    // PRIMARY ignores case and accents.
+    val collator = Collator.getInstance(locale).apply { strength = Collator.PRIMARY }
+    val byLabel = contacts.filterNot { it.isStarred }
+        .map { it to it.title(sort)?.trim() }
+        .sortedWith(compareBy<Pair<Contact, String?>, String?>(nullsLast(Comparator(collator::compare))) { it.second })
+        .groupBy({ (_, title) -> sectionLabel(title, locale) }, { it.first })
+    return byLabel.keys.sortedBy { it == NO_LETTER }.map { Section(it, byLabel.getValue(it)) }
+}
+
+/** The first letter of [title] without its accents, in upper case. */
+private fun sectionLabel(title: String?, locale: Locale): String {
+    if (title.isNullOrEmpty()) return NO_LETTER
+    val first = String(Character.toChars(title.codePointAt(0)))
+    val base = Normalizer.normalize(first, Normalizer.Form.NFD).codePointAt(0)
+    return if (Character.isLetter(base)) String(Character.toChars(base)).uppercase(locale) else NO_LETTER
+}

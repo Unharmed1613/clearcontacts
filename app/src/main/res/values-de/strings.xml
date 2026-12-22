@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="back">Zurück</string>
+    <string name="permission_title">Zugriff auf deine Kontakte</string>
+    <string name="permission_reason">clearcontacts zeigt und bearbeitet die Kontakte, die schon auf deinem Handy sind. Die App selbst verschickt nichts: Sie hat keinen Internetzugriff.</string>
+    <string name="permission_allow">Zugriff erlauben</string>
+    <string name="permission_settings_hint">Android fragt nicht mehr. Öffne in den Einstellungen „Berechtigungen“ und erlaube „Kontakte“.</string>
+    <string name="permission_open_settings">Einstellungen öffnen</string>
 </resources>

@@ -1,6 +1,7 @@
 package eu.clearcontacts.app.core
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -58,7 +59,7 @@ class ModelTest {
     @Test
     fun `contact is starred if any raw contact is`() {
         assertTrue(contact(raw(1, emptyList()), raw(2, emptyList(), starred = true)).isStarred)
-        assertTrue(!contact(raw(1, emptyList())).isStarred)
+        assertFalse(contact(raw(1, emptyList())).isStarred)
     }
 
     @Test

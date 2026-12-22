@@ -1,0 +1,219 @@
+package eu.clearcontacts.app.data
+
+import android.content.Context
+import android.database.ContentObserver
+import android.database.Cursor
+import android.net.Uri
+import android.provider.ContactsContract
+import android.provider.ContactsContract.Contacts
+import android.provider.ContactsContract.Data
+import android.provider.ContactsContract.RawContacts
+import android.provider.ContactsContract.RawContactsEntity
+import eu.clearcontacts.app.core.AccountRef
+import eu.clearcontacts.app.core.Contact
+import eu.clearcontacts.app.core.DataRow
+import eu.clearcontacts.app.core.RawContact
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** What is known about the phone's contacts right now. */
+sealed interface ContactsState {
+    data object Loading : ContactsState
+    data object NoPermission : ContactsState
+    data class Ready(val contacts: List<Contact>) : ContactsState
+}
+
+/** Outside changes arrive in bursts, for example during a sync. */
+private const val RELOAD_DELAY_MS = 300L
+
+private val CONTACT_COLUMNS = arrayOf(
+    Contacts._ID,
+    Contacts.LOOKUP_KEY,
+    Contacts.DISPLAY_NAME_PRIMARY,
+    Contacts.DISPLAY_NAME_ALTERNATIVE,
+    Contacts.PHOTO_URI,
+)
+
+/** data1..data14; data15 holds blobs such as the photo and is only read for a single Contact. */
+private val VALUE_COLUMNS = (1..14).associateWith { "data$it" }
+
+private val RAW_COLUMNS = arrayOf(
+    RawContacts.CONTACT_ID,
+    RawContacts._ID,
+    RawContacts.ACCOUNT_NAME,
+    RawContacts.ACCOUNT_TYPE,
+    RawContacts.DATA_SET,
+    RawContacts.SOURCE_ID,
+    RawContacts.VERSION,
+    RawContacts.STARRED,
+    RawContacts.Entity.DATA_ID,
+    Data.MIMETYPE,
+    Data.IS_PRIMARY,
+) + VALUE_COLUMNS.values
+
+/** Reads Android's contacts and keeps [state] up to date until [scope] ends. */
+class ContactReader(context: Context, scope: CoroutineScope) {
+    private val resolver = context.applicationContext.contentResolver
+
+    private val mutableState = MutableStateFlow<ContactsState>(ContactsState.Loading)
+    val state: StateFlow<ContactsState> = mutableState.asStateFlow()
+
+    // Conflated: whatever is asked for during a read is answered by one further read.
+    private val requests = Channel<Unit>(Channel.CONFLATED)
+    private val changes = Channel<Unit>(Channel.CONFLATED)
+
+    private val observer = object : ContentObserver(null) {
+        override fun onChange(selfChange: Boolean) {
+            changes.trySend(Unit)
+        }
+    }
+    private var observing = false
+
+    init {
+        scope.launch(Dispatchers.IO) {
+            for (request in requests) mutableState.value = readState()
+        }
+        scope.launch {
+            for (change in changes) {
+                delay(RELOAD_DELAY_MS)
+                changes.tryReceive()
+                refresh()
+            }
+        }
+        scope.coroutineContext[Job]?.invokeOnCompletion { resolver.unregisterContentObserver(observer) }
+    }
+
+    /** Reads all contacts again. */
+    fun refresh() {
+        requests.trySend(Unit)
+    }
+
+    /** One Contact including its blobs; null if it is gone or may not be read. */
+    suspend fun load(contactId: Long): Contact? = withContext(Dispatchers.IO) {
+        try {
+            read(contactId).firstOrNull()
+        } catch (_: SecurityException) {
+            null
+        }
+    }
+
+    private fun readState(): ContactsState = try {
+        // Registered before reading, so that no change falls between the two.
+        if (!observing) {
+            resolver.registerContentObserver(ContactsContract.AUTHORITY_URI, true, observer)
+            observing = true
+        }
+        ContactsState.Ready(read(contactId = null))
+    } catch (_: SecurityException) {
+        ContactsState.NoPermission
+    }
+
+    /** All Contacts, or only [contactId] with its blobs. */
+    private fun read(contactId: Long?): List<Contact> {
+        val raws = readRaws(contactId)
+        return query(Contacts.CONTENT_URI, CONTACT_COLUMNS, Contacts._ID, contactId) { cursor ->
+            buildList {
+                while (cursor.moveToNext()) {
+                    val id = cursor.getLong(0)
+                    add(
+                        Contact(
+                            id = id,
+                            lookupKey = cursor.getString(1),
+                            displayName = cursor.getString(2),
+                            displayNameAlt = cursor.getString(3),
+                            photoUri = cursor.getString(4),
+                            // A Contact that appeared between the two queries comes with the next read.
+                            raws = raws[id] ?: continue,
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    /** Raw contacts and their rows in one pass, by contact id. */
+    private fun readRaws(contactId: Long?): Map<Long, List<RawContact>> {
+        val columns = if (contactId == null) RAW_COLUMNS else RAW_COLUMNS + Data.DATA15
+        return query(
+            RawContactsEntity.CONTENT_URI,
+            columns,
+            RawContacts.CONTACT_ID,
+            contactId,
+            selection = "${RawContacts.DELETED}=0",
+            sortOrder = "${RawContacts._ID}, ${RawContacts.Entity.DATA_ID}",
+        ) { cursor ->
+            val contactColumn = cursor.getColumnIndexOrThrow(RawContacts.CONTACT_ID)
+            val rawColumn = cursor.getColumnIndexOrThrow(RawContacts._ID)
+            val heads = LinkedHashMap<Long, Pair<Long, RawContact>>()
+            val rows = HashMap<Long, MutableList<DataRow>>()
+            while (cursor.moveToNext()) {
+                if (cursor.isNull(contactColumn)) continue
+                val rawId = cursor.getLong(rawColumn)
+                heads.getOrPut(rawId) { cursor.getLong(contactColumn) to rawContact(cursor, rawId) }
+                dataRow(cursor)?.let { rows.getOrPut(rawId) { mutableListOf() } += it }
+            }
+            heads.values.groupBy({ it.first }, { (_, raw) -> raw.copy(rows = rows[raw.id].orEmpty()) })
+        }
+    }
+
+    private fun rawContact(cursor: Cursor, id: Long) = RawContact(
+        id = id,
+        account = AccountRef(
+            cursor.string(RawContacts.ACCOUNT_NAME),
+            cursor.string(RawContacts.ACCOUNT_TYPE),
+            cursor.string(RawContacts.DATA_SET),
+        ),
+        sourceId = cursor.string(RawContacts.SOURCE_ID),
+        version = cursor.getInt(cursor.getColumnIndexOrThrow(RawContacts.VERSION)),
+        starred = cursor.getInt(cursor.getColumnIndexOrThrow(RawContacts.STARRED)) != 0,
+        rows = emptyList(),
+    )
+
+    /** The Data row at the cursor; null for a Raw contact without rows. */
+    private fun dataRow(cursor: Cursor): DataRow? {
+        val idColumn = cursor.getColumnIndexOrThrow(RawContacts.Entity.DATA_ID)
+        if (cursor.isNull(idColumn)) return null
+        val values = buildMap {
+            VALUE_COLUMNS.forEach { (number, name) ->
+                val column = cursor.getColumnIndexOrThrow(name)
+                // Other apps may keep blobs in any column of their own rows; they are not text.
+                val type = cursor.getType(column)
+                if (type != Cursor.FIELD_TYPE_NULL && type != Cursor.FIELD_TYPE_BLOB) put(number, cursor.getString(column))
+            }
+        }
+        val blobColumn = cursor.getColumnIndex(Data.DATA15)
+        return DataRow(
+            id = cursor.getLong(idColumn),
+            mimeType = cursor.string(Data.MIMETYPE).orEmpty(),
+            values = values,
+            isPrimary = cursor.getInt(cursor.getColumnIndexOrThrow(Data.IS_PRIMARY)) != 0,
+            blob = if (blobColumn >= 0 && cursor.getType(blobColumn) == Cursor.FIELD_TYPE_BLOB) cursor.getBlob(blobColumn) else null,
+        )
+    }
+
+    private fun Cursor.string(column: String): String? = getString(getColumnIndexOrThrow(column))
+
+    /** Queries [uri], narrowed to [contactId] in [idColumn] if one is given. */
+    private fun <T> query(
+        uri: Uri,
+        columns: Array<String>,
+        idColumn: String,
+        contactId: Long?,
+        selection: String? = null,
+        sortOrder: String? = null,
+        block: (Cursor) -> T,
+    ): T {
+        val byId = contactId?.let { "$idColumn=$it" }
+        val where = listOfNotNull(selection, byId).joinToString(" AND ").ifEmpty { null }
+        // Null only if the contacts provider is unavailable; there is nothing sensible to show then.
+        return checkNotNull(resolver.query(uri, columns, where, null, sortOrder)).use(block)
+    }
+}

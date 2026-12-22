@@ -1,0 +1,78 @@
+package eu.clearcontacts.app.data
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import eu.clearcontacts.app.core.AccountRef
+import eu.clearcontacts.app.core.NameOrder
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import kotlinx.serialization.json.Json
+
+/** A damaged settings file is replaced by the defaults instead of breaking every read. */
+private val Context.settingsStore: DataStore<Preferences> by preferencesDataStore(
+    name = "settings",
+    corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
+)
+
+/** App settings in DataStore. */
+class Settings(private val store: DataStore<Preferences>) {
+    constructor(context: Context) : this(context.applicationContext.settingsStore)
+
+    /** By which part of the name the list is sorted. */
+    val sortOrder: Flow<NameOrder> = store.data.map { it.nameOrder(SORT_ORDER) }
+
+    /** How names are written. */
+    val displayOrder: Flow<NameOrder> = store.data.map { it.nameOrder(DISPLAY_ORDER) }
+
+    /** Accounts whose Contacts are not shown. */
+    val hiddenAccounts: Flow<Set<String>> = store.data.map { it[HIDDEN_ACCOUNTS] ?: emptySet() }
+
+    /** Account for new Contacts; null until one is chosen. */
+    val newContactAccount: Flow<AccountRef?> = store.data.map { prefs ->
+        prefs[NEW_CONTACT_ACCOUNT]?.let { json ->
+            val (name, type, dataSet) = Json.decodeFromString<List<String?>>(json)
+            AccountRef(name, type, dataSet)
+        }
+    }
+
+    /** True once the user refused to share the contacts, until access is granted. */
+    val contactsDenied: Flow<Boolean> = store.data.map { it[CONTACTS_DENIED] ?: false }
+
+    suspend fun setSortOrder(order: NameOrder) { store.edit { it[SORT_ORDER] = order.name } }
+
+    suspend fun setDisplayOrder(order: NameOrder) { store.edit { it[DISPLAY_ORDER] = order.name } }
+
+    suspend fun setHiddenAccounts(accounts: Set<String>) { store.edit { it[HIDDEN_ACCOUNTS] = accounts } }
+
+    suspend fun setNewContactAccount(account: AccountRef?) {
+        store.edit { prefs ->
+            if (account == null) {
+                prefs.remove(NEW_CONTACT_ACCOUNT)
+            } else {
+                // JSON keeps the Device account (all null) apart from "not chosen" (no entry).
+                prefs[NEW_CONTACT_ACCOUNT] = Json.encodeToString(listOf(account.name, account.type, account.dataSet))
+            }
+        }
+    }
+
+    suspend fun setContactsDenied(denied: Boolean) { store.edit { it[CONTACTS_DENIED] = denied } }
+
+    private fun Preferences.nameOrder(key: Preferences.Key<String>): NameOrder =
+        NameOrder.entries.firstOrNull { it.name == this[key] } ?: NameOrder.FIRST_LAST
+
+    private companion object {
+        val SORT_ORDER = stringPreferencesKey("sort_order")
+        val DISPLAY_ORDER = stringPreferencesKey("display_order")
+        val HIDDEN_ACCOUNTS = stringSetPreferencesKey("hidden_accounts")
+        val NEW_CONTACT_ACCOUNT = stringPreferencesKey("new_contact_account")
+        val CONTACTS_DENIED = booleanPreferencesKey("contacts_denied")
+    }
+}

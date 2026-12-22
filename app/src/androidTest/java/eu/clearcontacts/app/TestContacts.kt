@@ -1,0 +1,71 @@
+package eu.clearcontacts.app
+
+import android.content.ContentProviderOperation
+import android.content.ContentUris
+import android.content.ContentValues
+import android.provider.ContactsContract
+import android.provider.ContactsContract.CommonDataKinds.StructuredName
+import android.provider.ContactsContract.Data
+import android.provider.ContactsContract.RawContacts
+import androidx.test.platform.app.InstrumentationRegistry
+import eu.clearcontacts.app.core.DataRow
+
+/**
+ * Device contacts for tests, named "ZZ Test…". The emulator holds other people's contacts, so this
+ * writes to the Device account only and deletes only what carries that name there.
+ */
+object TestContacts {
+    private const val PREFIX = "ZZ Test"
+    private val resolver get() = InstrumentationRegistry.getInstrumentation().targetContext.contentResolver
+
+    /** Inserts a Device contact with [name] and [rows] and returns its contact id. */
+    fun create(name: String, vararg rows: DataRow): Long {
+        require(name.startsWith(PREFIX)) { "Test contacts are named $PREFIX…" }
+        val operations = arrayListOf(
+            ContentProviderOperation.newInsert(RawContacts.CONTENT_URI)
+                // Explicitly the Device account; without this Android picks its default account.
+                .withValue(RawContacts.ACCOUNT_NAME, null)
+                .withValue(RawContacts.ACCOUNT_TYPE, null)
+                .build(),
+            insertData(ContentValues().apply {
+                put(Data.MIMETYPE, StructuredName.CONTENT_ITEM_TYPE)
+                put(StructuredName.DISPLAY_NAME, name)
+            }),
+        )
+        rows.forEach { row ->
+            operations += insertData(ContentValues().apply {
+                put(Data.MIMETYPE, row.mimeType)
+                put(Data.IS_PRIMARY, if (row.isPrimary) 1 else 0)
+                row.values.forEach { (column, value) -> put("data$column", value) }
+                row.blob?.let { put(Data.DATA15, it) }
+            })
+        }
+        val raw = resolver.applyBatch(ContactsContract.AUTHORITY, operations).first().uri!!
+        return resolver.query(raw, arrayOf(RawContacts.CONTACT_ID), null, null, null)!!.use {
+            check(it.moveToFirst())
+            it.getLong(0)
+        }
+    }
+
+    /** Removes every Device contact whose name starts with "ZZ Test". */
+    fun deleteAll() {
+        val uri = RawContacts.CONTENT_URI.buildUpon()
+            .appendQueryParameter(ContactsContract.CALLER_IS_SYNCADAPTER, "true")
+            .build()
+        val ids = resolver.query(
+            RawContacts.CONTENT_URI,
+            arrayOf(RawContacts._ID),
+            "${RawContacts.ACCOUNT_NAME} IS NULL AND ${RawContacts.ACCOUNT_TYPE} IS NULL AND " +
+                "${RawContacts.DISPLAY_NAME_PRIMARY} LIKE ?",
+            arrayOf("$PREFIX%"),
+            null,
+        )!!.use { cursor -> buildList { while (cursor.moveToNext()) add(cursor.getLong(0)) } }
+        ids.forEach { resolver.delete(ContentUris.withAppendedId(uri, it), null, null) }
+    }
+
+    private fun insertData(values: ContentValues): ContentProviderOperation =
+        ContentProviderOperation.newInsert(Data.CONTENT_URI)
+            .withValueBackReference(Data.RAW_CONTACT_ID, 0)
+            .withValues(values)
+            .build()
+}
