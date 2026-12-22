@@ -48,6 +48,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import eu.clearcontacts.app.R
 import eu.clearcontacts.app.core.Difference
+import eu.clearcontacts.app.core.titleOf
 import eu.clearcontacts.app.data.AccountInfo
 import eu.clearcontacts.app.data.BulkChangeRunningException
 import eu.clearcontacts.app.data.BulkEnd
@@ -100,6 +101,7 @@ fun RestoreScreen(fileName: String, onBack: () -> Unit, viewModel: RestoreViewMo
     }
     val preview = state as? RestoreState.Preview
     val lists = remember(preview) { restoreLists(preview?.comparison?.offered.orEmpty()) }
+    val allPlaces = remember(preview) { selectedByAll(preview?.comparison?.offered.orEmpty()) }
     val accounts = preview?.comparison?.accounts.orEmpty()
     val chosen = remember(preview, choice) { preview?.comparison?.offered.orEmpty().filter { it.index in choice.chosen } }
     val needsTarget = remember(chosen) { needsTarget(chosen, accounts) }
@@ -153,10 +155,9 @@ fun RestoreScreen(fileName: String, onBack: () -> Unit, viewModel: RestoreViewMo
                                 )
                             }
                         }
-                        item {
-                            val isAll = chosen.size == comparison.offered.size
-                            CheckRow(isAll, groupShape(0, 1), onChange = { all ->
-                                viewModel.choose(now) { it.copy(chosen = if (all) comparison.offered.map { each -> each.index }.toSet() else emptySet()) }
+                        if (allPlaces.isNotEmpty()) item {
+                            CheckRow(choice.chosen.containsAll(allPlaces), groupShape(0, 1), onChange = { all ->
+                                viewModel.choose(now) { it.copy(chosen = if (all) it.chosen + allPlaces else emptySet()) }
                             }) { Text(stringResource(R.string.restore_select_all), style = MaterialTheme.typography.titleMedium, color = clearColors.heading) }
                         }
                         val onChoose = { difference: Difference, isChosen: Boolean ->
@@ -168,15 +169,16 @@ fun RestoreScreen(fileName: String, onBack: () -> Unit, viewModel: RestoreViewMo
                     namedContacts(R.string.restore_unclear_names, comparison.unclear.map { it to null })
                 }
                 is RestoreState.Running -> {
-                    item { Progress(stringResource(if (now.tried == null) R.string.import_copying else R.string.restore_writing), now.tried, now.total) }
+                    val step = when {
+                        now.tried != null -> R.string.restore_writing
+                        now.isComparing -> R.string.restore_comparing_again
+                        else -> R.string.import_copying
+                    }
+                    item { Progress(stringResource(step), now.tried, now.total) }
                     item { SideButton(stringResource(if (now.stopping) R.string.stopping else R.string.stop), enabled = !now.stopping, onClick = viewModel::stop) }
                     item { Hint(stringResource(R.string.restore_goes_on)) }
                 }
-                is RestoreState.Finished -> {
-                    item { Result(now) }
-                    item { MainButton(stringResource(R.string.done), onClick = onBack) }
-                    now.result.getOrNull()?.let(::namedContacts)
-                }
+                is RestoreState.Finished -> finished(now, onBack)
             }
         }
     }
@@ -273,11 +275,21 @@ private fun DifferenceText(difference: Difference, accounts: List<AccountInfo>) 
     if (account != null) Detail(stringResource(R.string.account, accountLabel(account, accounts, stringResource(R.string.account_device))))
     when (difference) {
         is Difference.Missing -> {
-            if (placeFor(account, accounts) == Place.Gone) Detail(stringResource(R.string.restore_account_gone), isRemoval = true)
+            if (placeFor(account, accounts) == Place.Gone) Detail(stringResource(R.string.restore_account_gone), isEmphasized = true)
+            val device = stringResource(R.string.account_device)
+            if (difference.existsIn.isNotEmpty()) {
+                Detail(stringResource(R.string.restore_exists_in, difference.existsIn.joinToString { accountLabel(it, accounts, device) }), isEmphasized = true)
+            }
             // Tells apart those with the same name.
             difference.card.rows.map(::rowText).filter { it.isNotBlank() && it != difference.title }.take(2).forEach { Detail(excerpt(it, null)) }
         }
-        is Difference.Changed -> ChangeText(difference)
+        is Difference.Changed -> {
+            if (difference.isRenamed) {
+                val then = titleOf(difference.card.rows).orEmpty()
+                Detail(stringResource(R.string.restore_renamed, names(listOf(difference.title)), names(listOf(then))), isEmphasized = true)
+            }
+            ChangeText(difference)
+        }
     }
     val link = difference.link
     if (link.with.isNotEmpty()) Detail(stringResource(R.string.restore_link_with, names(link.with)))
@@ -297,7 +309,7 @@ private fun ChangeText(changed: Difference.Changed) {
         Text(line.label, style = MaterialTheme.typography.labelLarge, color = clearColors.mark, modifier = Modifier.padding(top = 6.dp))
         when {
             now == null -> Detail(stringResource(R.string.restore_added, excerpt(then.orEmpty(), null)))
-            then == null -> Detail(stringResource(R.string.restore_removed, excerpt(now, null)), isRemoval = true)
+            then == null -> Detail(stringResource(R.string.restore_removed, excerpt(now, null)), isEmphasized = true)
             else -> {
                 Detail(stringResource(R.string.restore_now, excerpt(now, then)))
                 Detail(stringResource(R.string.restore_then, excerpt(then, now)))
@@ -307,7 +319,7 @@ private fun ChangeText(changed: Difference.Changed) {
     changed.starred?.let { Detail(stringResource(if (it) R.string.restore_starred else R.string.restore_unstarred)) }
     changed.photo?.let { photo ->
         when {
-            photo.then == null -> Detail(stringResource(R.string.restore_photo_removed), isRemoval = true)
+            photo.then == null -> Detail(stringResource(R.string.restore_photo_removed), isEmphasized = true)
             photo.now == null -> Detail(stringResource(R.string.restore_photo_back))
             else -> Detail(stringResource(R.string.restore_photo_replaced))
         }
@@ -315,13 +327,20 @@ private fun ChangeText(changed: Difference.Changed) {
 }
 
 @Composable
-private fun Detail(text: String, isRemoval: Boolean = false) =
-    Text(text, style = MaterialTheme.typography.bodyMedium, color = if (isRemoval) clearColors.error else clearColors.body)
+private fun Detail(text: String, isEmphasized: Boolean = false) =
+    Text(text, style = MaterialTheme.typography.bodyMedium, color = if (isEmphasized) clearColors.error else clearColors.body)
 
 @Composable
 private fun names(titles: List<String>): String {
     val unnamed = stringResource(R.string.no_name)
     return titles.joinToString { it.ifEmpty { unnamed } }
+}
+
+/** What came of a restore, until the user is [onDone]. */
+internal fun LazyListScope.finished(state: RestoreState.Finished, onDone: () -> Unit) {
+    item { Result(state) }
+    item { MainButton(stringResource(R.string.done), onClick = onDone) }
+    state.result.getOrNull()?.let(::namedContacts)
 }
 
 /** How [finished] went in total. */

@@ -94,6 +94,14 @@ class RestoreLogicTest {
     }
 
     @Test
+    fun `selecting all leaves out what could be somebody else or exists elsewhere`() {
+        val plain = missing("A")
+        val all = listOf(plain, missing("B").copy(index = 1, existsIn = listOf(cloud)), changed(listOf(phone)).copy(index = 2, isRenamed = true), changed(listOf(phone)).copy(index = 3))
+
+        assertEquals(setOf(0, 3), selectedByAll(all))
+    }
+
+    @Test
     fun `asks for another account only for missing contacts of the locked device`() {
         fun accounts(isLocked: Boolean) = listOf(
             AccountInfo(device, AccountKind.DEVICE, "Device", writable = true, acceptsNew = !isLocked),

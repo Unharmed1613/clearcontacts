@@ -88,3 +88,11 @@ private const val EXCERPT = 200
 /** Whether one of [chosen] has to be created again where nothing can be created right now, so that the user has to choose another Account. */
 fun needsTarget(chosen: List<Difference>, accounts: List<AccountInfo>): Boolean =
     chosen.any { it is Difference.Missing && placeFor(it.account, accounts) == Place.Locked }
+
+/** The places of those that "select all" stands for: not of those that could be somebody else, or that another Account has. */
+fun selectedByAll(differences: List<Difference>): Set<Int> = differences.filter {
+    when (it) {
+        is Difference.Missing -> it.existsIn.isEmpty()
+        is Difference.Changed -> !it.isRenamed
+    }
+}.map { it.index }.toSet()

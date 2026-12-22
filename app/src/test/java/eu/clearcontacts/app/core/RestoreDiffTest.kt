@@ -268,14 +268,14 @@ class RestoreDiffTest {
     }
 
     @Test
-    fun `an id with another name is unclear if there is somebody with the old name`() {
+    fun `the name and a number lead away from an id with another name`() {
         val name = name("Anna")
         val before = raw(1, name, phone("0421 111"))
 
         val result = diff(copyOf(contact(before)), contact(before.replacing(name, 1 to "Ben")), contact(raw(9, name("Anna"), phone("0421 111"), note("x"))))
 
-        assertEquals(emptyList<Difference>(), result.differences)
-        assertEquals(setOf(0), result.unclear)
+        assertEquals(mapOf(0 to 9L), result.rawIds)
+        assertFalse(result.changed().isRenamed)
     }
 
     @Test
@@ -352,6 +352,122 @@ class RestoreDiffTest {
         assertTrue(diff(copy, contact(before.replacing(note, 1 to "eine andere"))).differences.single() is Difference.Missing)
     }
 
+    private fun person(id: Long, name: String, vararg more: DataRow, account: AccountRef = DEVICE) = contact(raw(id, name(name), *more, account = account))
+
+    @Test
+    fun `an id and a number with another name is a rename, which is marked`() {
+        val result = diff(copyOf(person(1, "Anna", phone("0421 111"))), person(1, "Carla", phone("0421 111")))
+
+        assertTrue(result.changed().isRenamed)
+        assertEquals(setOf(0), result.renamed)
+        assertFalse("by name", diff(copyOf(person(1, "Anna", phone("0421 111"))), person(1, "Anna", phone("0421 111"), note("x"))).changed().isRenamed)
+    }
+
+    @Test
+    fun `an id and a number are not enough if the name is on the phone elsewhere`() {
+        val result = diff(copyOf(person(1, "Anna", phone("0421 111"))), person(1, "Carla", phone("0421 111")), person(2, "Anna", phone("0151 9")))
+
+        assertEquals(emptyList<Difference>(), result.differences)
+        assertEquals(setOf(0), result.unclear)
+    }
+
+    @Test
+    fun `an id and a number are not enough if the other name is in the copy`() {
+        val copy = copyOf(person(1, "Anna", phone("0421 111")), person(2, "Carla", phone("0151 2")))
+
+        val result = diff(copy, person(1, "Carla", phone("0421 111")), person(2, "Anna", phone("0151 9")))
+
+        assertTrue("nobody is turned into somebody else", result.differences.none { it is Difference.Changed })
+        assertEquals(emptyMap<Int, Long>(), result.rawIds)
+        assertTrue(0 in result.unclear)
+    }
+
+    @Test
+    fun `an id and a number are not enough if others have that number`() {
+        val anna = person(1, "Anna", phone("0421 111"))
+        val carla = person(1, "Carla", phone("0421 111"))
+        val ben = person(3, "Ben", phone("0421 111"))
+
+        assertEquals(setOf(0), diff(copyOf(anna), carla, ben).unclear)
+        assertEquals(setOf(0), diff(copyOf(anna, ben), carla).unclear)
+    }
+
+    @Test
+    fun `two with the same name whose ids have changed hands are told apart by their numbers`() {
+        val copy = copyOf(person(1, "Hans", phone("1111")), person(2, "Hans", phone("2222")))
+
+        val swapped = diff(copy, person(1, "Hans", phone("2222")), person(2, "Hans", phone("1111")))
+        assertEquals(emptyList<Difference>(), swapped.differences)
+        assertEquals(mapOf(0 to 2L, 1 to 1L), swapped.rawIds)
+
+        val one = diff(copy, person(1, "Hans", phone("2222")))
+        assertEquals(mapOf(1 to 1L), one.rawIds)
+        assertEquals(0, (one.differences.single() as Difference.Missing).index)
+    }
+
+    @Test
+    fun `the id and the name are enough if nothing fits better`() {
+        val changed = diff(copyOf(person(1, "Hans", phone("1111"))), person(1, "Hans", phone("3333"))).changed()
+
+        assertEquals(1, changed.changes.size)
+        assertFalse(changed.isRenamed)
+    }
+
+    @Test
+    fun `a namesake with another number is somebody else`() {
+        assertTrue(diff(copyOf(person(1, "Hans", phone("1111"))), person(9, "Hans", phone("3333"))).differences.single() is Difference.Missing)
+    }
+
+    @Test
+    fun `a contact that is contested by better fits is not taken by its id`() {
+        val copy = copyOf(person(1, "Hans", phone("5")), person(2, "Hans", phone("1"), note("a")), person(3, "Hans", phone("1"), note("b")))
+
+        val result = diff(copy, person(1, "Hans", phone("1"), note("c")))
+
+        assertEquals(emptyList<Difference>(), result.differences)
+        assertEquals(setOf(0, 1, 2), result.unclear)
+    }
+
+    @Test
+    fun `without a number the same name is the same with the same content, and unclear with another one`() {
+        val copy = copyOf(person(1, "Anna", note("a")))
+
+        assertEquals(mapOf(0 to 9L), diff(copy, person(9, "Anna", note("a"))).rawIds)
+        assertEquals(setOf(0), diff(copy, person(9, "Anna", note("b"))).unclear)
+        assertEquals("a Favorite is still the same", true, diff(copyOf(contact(raw(1, name("Anna"), starred = true))), person(9, "Anna")).changed().starred)
+        assertTrue("one has a number", diff(copy, person(9, "Anna", phone("1"))).differences.single() is Difference.Missing)
+    }
+
+    @Test
+    fun `without a name and a number only the same content is the same`() {
+        val copy = copyOf(contact(raw(1, note("Notiz"))))
+
+        assertEquals(mapOf(0 to 9L), diff(copy, contact(raw(9, note("Notiz")))).rawIds)
+        assertTrue(diff(copy, contact(raw(9, note("andere")))).differences.single() is Difference.Missing)
+    }
+
+    @Test
+    fun `one that is nothing but a photo never gets the photo of another`() {
+        val copy = copyOf(contact(raw(1, photo())), photos = mapOf(1L to "a"))
+
+        val result = diff(copy, contact(raw(9, photo())), photos = mapOf(9L to PhotoHash("b")))
+
+        assertEquals(emptyList<Difference>(), result.differences)
+        assertEquals(setOf(0), result.unclear)
+    }
+
+    @Test
+    fun `a missing contact tells which other accounts have it`() {
+        fun existsIn(card: Contact, vararg now: Contact) = (diff(copyOf(card), *now).differences.single() as Difference.Missing).existsIn
+        val anna = person(1, "Anna", phone("0421 111"))
+
+        assertEquals(listOf(CLOUD), existsIn(anna, person(9, "Anna", phone("+49 421 111"), account = CLOUD)))
+        assertEquals(listOf(CLOUD), existsIn(person(1, "Anna", note("a")), person(9, "Anna", note("a"), account = CLOUD)))
+        assertEquals("another number", emptyList<AccountRef>(), existsIn(anna, person(9, "Anna", phone("0421 222"), account = CLOUD)))
+        assertEquals("another name", emptyList<AccountRef>(), existsIn(anna, person(9, "Ben", phone("0421 111"), account = CLOUD)))
+        assertEquals("other content", emptyList<AccountRef>(), existsIn(person(1, "Anna", note("a")), person(9, "Anna", note("b"), account = CLOUD)))
+    }
+
     @Test
     fun `thousands of contacts are compared in reasonable time`() {
         val before = (1L..2_000L).map { contact(raw(it, name("Name $it"), phone("0421 $it"), email("a$it@example.org"), note("Notiz $it"))) }.toTypedArray()
@@ -362,6 +478,63 @@ class RestoreDiffTest {
         assertEquals(emptyList<Difference>(), diff(copy, *before).differences)
         assertEquals(emptyList<Difference>(), diff(copy, *reset).differences)
         assertTrue("too slow", (System.nanoTime() - start) / 1_000_000 < 20_000)
+    }
+
+    @Test
+    fun `a nickname with a line break does not become a name`() {
+        val number = phone("1")
+        val before = raw(1, row(MimeTypes.NICKNAME, 1 to "Zeile 1\r\nZeile 2"), number)
+        val now = before.replacing(number, 1 to "1", 2 to "3")
+
+        assertEquals(emptyList<Difference>(), diff(copyOf(contact(before)), contact(before)).differences)
+        assertEquals(listOf(MimeTypes.PHONE), diff(copyOf(contact(before)), contact(now)).changed().changes.map { (it as RowChange.Update).row.mimeType })
+        assertTrue(copyOf(contact(before)).single().card.rows.none { it.mimeType == MimeTypes.NAME })
+    }
+
+    @Test
+    fun `removing a name does not bring out another one behind it`() {
+        val before = raw(1, phone("0421 111"))
+        val copy = copyOf(contact(before))
+        val now = before.with(name("Anna"), name("Berta"))
+
+        val changes = diff(copy, contact(now)).changed().changes
+
+        assertEquals("both are shown", 2, changes.count { it is RowChange.Delete })
+        assertEquals(emptyList<Difference>(), diff(copy, contact(apply(now, changes))).differences)
+    }
+
+    @Test
+    fun `after random changes restoring brings back the copy and leaves the rest alone`() {
+        val random = kotlin.random.Random(13)
+        fun text() = listOf("a", "B c", "ä;ö", "x,y", "1\r\n2", " z ", "\\n", "🎉").random(random) + random.nextInt(5)
+        fun anyRow(): DataRow = when (random.nextInt(9)) {
+            0 -> phone("0421 ${random.nextInt(50)}", "${random.nextInt(4)}")
+            1 -> email("${random.nextInt(50)}@example.org")
+            2 -> note(text())
+            3 -> row(MimeTypes.ORGANIZATION, 1 to text(), 4 to text(), 9 to "Büro")
+            4 -> row(MimeTypes.NICKNAME, 1 to text())
+            5 -> row(MimeTypes.ADDRESS, 1 to text(), 2 to "1", 4 to text())
+            6 -> row(MimeTypes.WEBSITE, 1 to text())
+            7 -> row(MimeTypes.RELATION, 1 to text(), 2 to "2")
+            else -> row(GROUP_ROW, 1 to "${random.nextInt(9)}")
+        }
+        fun RawContact.unknown() = rows.filter { it.mimeType == GROUP_ROW }.toSet()
+        repeat(300) { round ->
+            // An own number each, so that everybody can be told apart.
+            val before = (1L..4L).map { raw(it, name("Name $it"), phone("0151 100$it"), *Array(random.nextInt(6)) { anyRow() }, starred = random.nextBoolean()) }
+            val copy = copyOf(*before.map { contact(it) }.toTypedArray())
+            val now = before.map { raw ->
+                val kept = raw.rows.filterIndexed { index, _ -> index < 2 || random.nextInt(3) > 0 }
+                    .map { row -> if (row.id != raw.rows[1].id && random.nextInt(3) == 0) row.copy(values = row.values + (1 to text())) else row }
+                raw.copy(id = if (round % 2 == 0) raw.id else raw.id + 10, starred = random.nextBoolean(), rows = kept.shuffled(random) + List(random.nextInt(3)) { anyRow() })
+            }.map { if (round % 2 == 0) it else it.copy(rows = it.rows.map { row -> if (row.mimeType == MimeTypes.NAME) name("Name ${it.id - 10}") else row }) }
+
+            val changed = diff(copy, *now.map { contact(it) }.toTypedArray()).differences.map { it as Difference.Changed }.associateBy { it.current.id }
+            val restored = now.map { raw -> changed[raw.id]?.let { apply(raw, it.changes).copy(starred = it.starred ?: raw.starred) } ?: raw }
+
+            assertEquals("round $round", emptyList<Difference>(), diff(copy, *restored.map { contact(it) }.toTypedArray()).differences)
+            assertEquals("round $round", now.map { it.unknown() }, restored.map { it.unknown() })
+        }
     }
 
     // --- Favorites and Links ---
@@ -395,7 +568,7 @@ class RestoreDiffTest {
         val result = diff(copyOf(contact(*parts.toTypedArray())), contact(parts[0], new))
 
         assertEquals(listOf("Anna Arbeit", "Anna Alt"), result.titles())
-        assertEquals(LinkChange(with = listOf("Anna"), ifChosen = listOf("Anna Alt"), others = listOf("Neu")), result.differences[0].link)
+        assertEquals(LinkChange(with = listOf("Anna"), ifChosen = listOf("Anna Alt"), others = listOf("Neu"), otherIds = setOf(4)), result.differences[0].link)
     }
 
     @Test
@@ -406,7 +579,7 @@ class RestoreDiffTest {
         val copy = copyOf(contact(anna), contact(ben))
 
         assertEquals(emptyList<Difference>(), diff(copy, contact(anna, ben)).differences)
-        assertEquals(LinkChange(others = listOf("Ben")), diff(copy, contact(anna.replacing(note, 1 to "neu"), ben)).changed().link)
+        assertEquals(LinkChange(others = listOf("Ben"), otherIds = setOf(2)), diff(copy, contact(anna.replacing(note, 1 to "neu"), ben)).changed().link)
     }
 
     // --- Photos ---
@@ -418,12 +591,21 @@ class RestoreDiffTest {
         val copy = copyOf(contact(with), photos = mapOf(1L to "a"))
         val copyWithout = copyOf(contact(without))
 
-        assertEquals(emptyList<Difference>(), diff(copy, contact(with), photos = mapOf(1L to "a")).differences)
-        assertEquals(PhotoChange("b", "a"), diff(copy, contact(with), photos = mapOf(1L to "b")).changed().photo)
+        assertEquals(emptyList<Difference>(), diff(copy, contact(with), photos = mapOf(1L to PhotoHash("a"))).differences)
+        assertEquals(PhotoChange("b", "a"), diff(copy, contact(with), photos = mapOf(1L to PhotoHash("b"))).changed().photo)
         assertEquals(PhotoChange(null, "a"), diff(copy, contact(without)).changed().photo)
-        assertEquals("added since", PhotoChange("b", null), diff(copyWithout, contact(with), photos = mapOf(1L to "b")).changed().photo)
+        assertEquals("added since", PhotoChange("b", null), diff(copyWithout, contact(with), photos = mapOf(1L to PhotoHash("b"))).changed().photo)
         assertEquals("cannot be compared", emptyList<Difference>(), diff(copy, contact(with), photos = mapOf(1L to null)).differences)
         assertEquals("a", (diff(copy).differences.single() as Difference.Missing).photo)
+    }
+
+    @Test
+    fun `a photo is the same as the one it was made from`() {
+        val raw = raw(1, name("Anna"), photo())
+        fun differences(inCopy: String) =
+            diff(copyOf(contact(raw), photos = mapOf(1L to inCopy)), contact(raw), photos = mapOf(1L to PhotoHash("stored", setOf("origin")))).differences.size
+
+        assertEquals(listOf(0, 0, 1), listOf("stored", "origin", "other").map(::differences))
     }
 
     @Test
@@ -431,10 +613,10 @@ class RestoreDiffTest {
         val raw = raw(1, name("Anna"), photo())
         fun copy(hash: String?) = copyOf(contact(raw)).map { SafetyCard(it.card.copy(meta = it.card.meta!!.copy(photoIncomplete = true)), hash) }
 
-        assertEquals(emptyList<Difference>(), diff(copy("thumb"), contact(raw), photos = mapOf(1L to "a")).differences)
+        assertEquals(emptyList<Difference>(), diff(copy("thumb"), contact(raw), photos = mapOf(1L to PhotoHash("a"))).differences)
         assertEquals("better than none", PhotoChange(null, "thumb"), diff(copy("thumb"), contact(raw(1, name("Anna")))).changed().photo)
         // The copy lacks a photo that there was, so nobody has added this one.
-        assertEquals(emptyList<Difference>(), diff(copy(null), contact(raw), photos = mapOf(1L to "a")).differences)
+        assertEquals(emptyList<Difference>(), diff(copy(null), contact(raw), photos = mapOf(1L to PhotoHash("a"))).differences)
     }
 
     // --- Changed after the preview ---
@@ -455,7 +637,7 @@ class RestoreDiffTest {
         assertFalse("something was added", isAllowed(shown.with(phone("0421 333", "1"))))
         assertFalse("something was removed", isAllowed(shown.without(number)))
         assertFalse("a Favorite now", isAllowed(shown.copy(starred = true)))
-        assertFalse("another photo", isAllowed(shown.with(photo()), mapOf(1L to "x")))
+        assertFalse("another photo", isAllowed(shown.with(photo()), mapOf(1L to PhotoHash("x"))))
         assertNull("nothing left to do", changedFrom(0, card, before.copy(version = 9), emptyMap()))
     }
 }

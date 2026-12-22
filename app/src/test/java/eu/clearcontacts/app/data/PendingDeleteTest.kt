@@ -2,6 +2,7 @@ package eu.clearcontacts.app.data
 
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -276,5 +277,29 @@ class PendingDeleteTest {
 
         assertEquals(emptySet<Long>(), pending.hidden.value)
         assertEquals(listOf(failed), told)
+    }
+
+    @Test
+    fun `settling waits for a deletion that is asked for in the meantime, as long as that takes`() = runTest {
+        val pending = pendingDelete()
+        pending.request(listOf(1), delayMs = 60_000)
+        val settled = backgroundScope.async { pending.settle() }
+        advanceTimeBy(30_000)
+        pending.request(listOf(2), delayMs = 60_000)
+
+        advanceTimeBy(59_000)
+        assertFalse(settled.isCompleted)
+        advanceTimeBy(2_000)
+
+        assertTrue(settled.isCompleted)
+        assertEquals(listOf(listOf(1L), listOf(2L)), deleted)
+    }
+
+    @Test
+    fun `settling tells if a deletion does not come to an end`() = runTest {
+        val pending = pendingDelete { CompletableDeferred<WriteResult>().await() }
+        pending.request(listOf(1))
+
+        assertTrue(runCatching { pending.settle() }.exceptionOrNull() is DeletionPendingException)
     }
 }

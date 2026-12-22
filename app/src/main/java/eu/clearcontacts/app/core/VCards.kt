@@ -167,7 +167,11 @@ internal fun eventDate(text: String, placeholderYear: String? = null): String {
 }
 
 /** Whether [fullName] is only what stands in for a missing name in the line FN, which every card needs. */
-internal fun isStandIn(fullName: String, rows: List<DataRow>): Boolean = fullName.isBlank() || standIns(rows).any { it == fullName }
+internal fun isStandIn(fullName: String, rows: List<DataRow>): Boolean {
+    // A card has its own line breaks.
+    fun plain(text: String) = text.replace("\r\n", "\n").replace('\r', '\n')
+    return fullName.isBlank() || standIns(rows).any { plain(it) == plain(fullName) }
+}
 
 /** What can stand in for a missing name, the best first. */
 internal fun standIns(rows: List<DataRow>): List<String> =

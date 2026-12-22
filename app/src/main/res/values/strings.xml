@@ -319,4 +319,7 @@
         <item quantity="one">%1$d more contact was not restored.</item>
         <item quantity="other">%1$d more contacts were not restored.</item>
     </plurals>
+    <string name="restore_comparing_again">Comparing contacts</string>
+    <string name="restore_renamed">%1$s becomes %2$s. Please check whether this is the same person.</string>
+    <string name="restore_exists_in">Already present in %1$s</string>
 </resources>

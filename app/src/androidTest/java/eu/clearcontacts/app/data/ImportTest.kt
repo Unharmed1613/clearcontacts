@@ -57,7 +57,7 @@ class ImportTest {
     private val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as ClearContactsApp
     private val dir = File(app.cacheDir, "import-test")
     private val copies = SafetyCopies(File(dir, "safety"), app.reader)
-    private val phone = Restoring(copies, app.reader, app.writer, app.accounts) { "49" }
+    private val phone = Restoring(copies, app.reader, app.writer, app.accounts, PhotoOrigins(File(dir, "origins"))) { "49" }
     private val bulk = BulkActions(copies, app.writer, app.accounts, phone)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val device = AccountRef(null, null)

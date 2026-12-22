@@ -8,15 +8,25 @@ data class SafetyCard(val card: Card, val photo: String?) {
     val isWhole get() = card.meta?.account != null && card.meta.rawId != null
 }
 
+/** A photo on the phone: the [photoHash] of what is [stored], and of the photos it was made from, as far as the app has written them. */
+data class PhotoHash(val stored: String, val origins: Set<String> = emptySet()) {
+    fun isSame(hash: String?) = hash == stored || hash in origins
+}
+
 /** The photo as it is [now] and as it was [then], as [photoHash]; null for none, and [now] also for one that cannot be read. */
 data class PhotoChange(val now: String?, val then: String?)
 
 /**
  * What restoring does to the Links of a Raw contact, by the titles of the others. It is linked again [with] those that are
  * on the phone, and with those that are missing too [ifChosen]. The [others] were not linked with it in the copy; they
- * are now, or will be because one of [with] is linked with them. No Link is ever separated.
+ * are now, or will be because one of [with] is linked with them; [otherIds] are their Raw contacts. No Link is ever separated.
  */
-data class LinkChange(val with: List<String> = emptyList(), val ifChosen: List<String> = emptyList(), val others: List<String> = emptyList())
+data class LinkChange(
+    val with: List<String> = emptyList(),
+    val ifChosen: List<String> = emptyList(),
+    val others: List<String> = emptyList(),
+    val otherIds: Set<Long> = emptySet(),
+)
 
 /** A Raw contact that is not as in the Safety copy, where its [card] is at the place [index]. */
 sealed interface Difference {
@@ -24,12 +34,18 @@ sealed interface Difference {
     val card: Card
     val link: LinkChange
 
-    /** It is not on the phone; [photo] is the hash of the one it had. */
-    data class Missing(override val index: Int, override val card: Card, val photo: String?, override val link: LinkChange) : Difference
+    /** It is not on the phone; [photo] is the hash of the one it had. The Accounts [existsIn] hold the same person, though. */
+    data class Missing(
+        override val index: Int,
+        override val card: Card,
+        val photo: String?,
+        override val link: LinkChange,
+        val existsIn: List<AccountRef> = emptyList(),
+    ) : Difference
 
     /**
      * It is on the phone as [current]. [changes] bring its rows back to the copy, without the [photo]; [starred] is null
-     * if that is as it was.
+     * if that is as it was. If it [isRenamed], see [CardMatches.renamed], it could also be somebody else.
      */
     data class Changed(
         override val index: Int,
@@ -39,14 +55,15 @@ sealed interface Difference {
         val starred: Boolean? = null,
         val photo: PhotoChange? = null,
         override val link: LinkChange = LinkChange(),
+        val isRenamed: Boolean = false,
     ) : Difference
 }
 
-/** [rawIds] are the Raw contacts that cards were found to be, by the place of the card; for [unclear] see [CardMatches]. */
-class RestoreDiff(val differences: List<Difference>, val rawIds: Map<Int, Long>, val unclear: Set<Int>)
+/** [rawIds] are the Raw contacts that cards were found to be, by the place of the card; for [unclear] and [renamed] see [CardMatches]. */
+class RestoreDiff(val differences: List<Difference>, val rawIds: Map<Int, Long>, val unclear: Set<Int>, val renamed: Set<Int> = emptySet())
 
-/** The photos of Raw contacts by their ids, as [photoHash], or null if one cannot be read. Those without a photo are not in here. */
-typealias PhotoHashes = Map<Long, String?>
+/** The photos of Raw contacts by their ids, or null if one cannot be read. Those without a photo are not in here. */
+typealias PhotoHashes = Map<Long, PhotoHash?>
 
 /**
  * What is missing or different on the phone, compared with a Safety copy, in the order of the copy. What is newer than
@@ -67,10 +84,12 @@ fun restoreDiff(copy: List<SafetyCard>, current: List<Contact>, matches: CardMat
         val apart = present.filter { own == null || contactOf[it.id] !== own }
         val known = (present + listOfNotNull(matches.raws[index])).map { it.id }.toSet()
         val contacts = (listOfNotNull(own) + apart.mapNotNull { contactOf[it.id] }).distinctBy { it.id }
+        val others = contacts.flatMap { it.raws }.filter { it.id !in known }
         return LinkChange(
             with = apart.map { it.title },
             ifChosen = if (own == null) mates.filter(::isMissing).map { titleOf(copy[it].card.rows).orEmpty() } else emptyList(),
-            others = contacts.flatMap { it.raws }.filter { it.id !in known }.map { it.title },
+            others = others.map { it.title },
+            otherIds = others.map { it.id }.toSet(),
         )
     }
 
@@ -80,13 +99,13 @@ fun restoreDiff(copy: List<SafetyCard>, current: List<Contact>, matches: CardMat
             raw != null -> {
                 val link = link(index)
                 (changedFrom(index, before, raw, photos) ?: Difference.Changed(index, before.card, raw, emptyList()).takeIf { link.with.isNotEmpty() })
-                    ?.copy(link = link)
+                    ?.copy(link = link, isRenamed = index in matches.renamed)
             }
-            isMissing(index) -> Difference.Missing(index, before.card, before.photo, link(index))
+            isMissing(index) -> Difference.Missing(index, before.card, before.photo, link(index), matches.elsewhere[index].orEmpty())
             else -> null
         }
     }
-    return RestoreDiff(differences, matches.raws.mapValues { it.value.id }, matches.unclear)
+    return RestoreDiff(differences, matches.raws.mapValues { it.value.id }, matches.unclear, matches.renamed)
 }
 
 private val SafetyCard.linkGroup get() = card.meta?.linkGroup
@@ -108,8 +127,8 @@ private fun photoChange(before: SafetyCard, rawId: Long, photos: PhotoHashes): P
     if (rawId !in photos) return before.photo?.let { PhotoChange(now = null, then = it) }
     val now = photos[rawId]
     // A thumbnail is only better than nothing, and without its hash nobody knows whether the photo is another one.
-    if (before.card.meta?.photoIncomplete == true || now == before.photo || now == null) return null
-    return PhotoChange(now, before.photo)
+    if (before.card.meta?.photoIncomplete == true || now == null || now.isSame(before.photo)) return null
+    return PhotoChange(now.stored, before.photo)
 }
 
 /**
@@ -156,7 +175,7 @@ private fun rowChanges(before: List<DataRow>, current: RawContact): List<RowChan
     // Row by row, to know which one is which. A card holds only one name.
     val name = writtenName(current.rows)
     val now = current.rows.filter { it.mimeType != MimeTypes.PHOTO && (it.mimeType != MimeTypes.NAME || it === name) }
-        .mapNotNullTo(mutableListOf()) { row -> current.asCardRows(listOf(row)).firstOrNull()?.let { Held(row, it) } }
+        .mapNotNullTo(mutableListOf()) { row -> current.asCardRows(listOf(row)).firstOrNull { it.mimeType == row.mimeType }?.let { Held(row, it) } }
     val then = before.filterTo(mutableListOf()) { it.mimeType != MimeTypes.PHOTO }
     val updates = mutableListOf<RowChange>()
 
@@ -172,7 +191,10 @@ private fun rowChanges(before: List<DataRow>, current: RawContact): List<RowChan
     pair { now, old -> now.mainValue == old.mainValue }
     pair { now, old -> type(now) == type(old) || now.mimeType in SINGLE }
     // Inserts last, because a new default row takes that mark from the others.
-    return now.map { RowChange.Delete(it.row.id) } + updates + then.map { RowChange.Insert(it) }
+    // Without the first name a card would hold the next one, which would then be there instead of none.
+    val isNameGone = now.any { it.row === name }
+    val gone = now.map { it.row } + current.rows.filter { isNameGone && it !== name && writtenName(listOf(it)) != null }
+    return gone.map { RowChange.Delete(it.id) } + updates + then.map { RowChange.Insert(it) }
 }
 
 /** The value itself, whatever it is called. An address may have no text but only parts. */

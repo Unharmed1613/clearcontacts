@@ -1,5 +1,6 @@
 package eu.clearcontacts.app.data
 
+import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -14,6 +15,12 @@ import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+
+/** How long a deletion and reading the contacts after it may take. */
+private const val SETTLE_MS = 30_000L
+
+/** Contacts are still being deleted, and it takes unusually long. */
+class DeletionPendingException : IOException("Contacts are still being deleted")
 
 /**
  * Deletes Raw contacts with a delay in which nothing has happened yet, so undoing restores nothing.
@@ -78,10 +85,17 @@ class PendingDelete(
         pending.first { it !== request }
     }
 
-    /** Waits until nothing is about to be deleted any more. Gives up after a while, as a failure waits for somebody to be told. */
+    /**
+     * Waits until nothing is about to be deleted any more, however long the user has for undoing it. Throws a
+     * [DeletionPendingException] if a deletion that is decided does not come to its end.
+     */
     suspend fun settle() {
-        awaitDecision()
-        withTimeoutOrNull(delayMs) { hidden.first { it.isEmpty() } }
+        while (hidden.value.isNotEmpty()) {
+            awaitDecision()
+            // Another one may be asked for in the meantime, which has its own time.
+            withTimeoutOrNull(SETTLE_MS) { combine(pending, hidden) { pending, hidden -> pending != null || hidden.isEmpty() }.first { it } }
+                ?: throw DeletionPendingException()
+        }
     }
 
     private fun carryOut(request: Request) {

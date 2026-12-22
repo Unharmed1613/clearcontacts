@@ -10,6 +10,7 @@ import eu.clearcontacts.app.data.ContactsState
 import eu.clearcontacts.app.data.Exports
 import eu.clearcontacts.app.data.Imports
 import eu.clearcontacts.app.data.PendingDelete
+import eu.clearcontacts.app.data.PhotoOrigins
 import eu.clearcontacts.app.data.Restores
 import eu.clearcontacts.app.data.Restoring
 import eu.clearcontacts.app.data.SafetyCopies
@@ -48,7 +49,7 @@ class ClearContactsApp : Application() {
 
     /** Reads the contacts itself, because [contacts] leaves some out. The folder is not backed up; see res/xml/backup_rules.xml. */
     val safetyCopies by lazy { SafetyCopies(File(filesDir, "safety"), reader) }
-    private val restoring by lazy { Restoring(safetyCopies, reader, writer, accounts) { deviceCountryCode(this) } }
+    private val restoring by lazy { Restoring(safetyCopies, reader, writer, accounts, PhotoOrigins(File(filesDir, "photo-origins"))) { deviceCountryCode(this) } }
     val bulkActions by lazy { BulkActions(safetyCopies, writer, accounts, restoring) }
     val restores by lazy { Restores(scope, restoring, bulkActions, settle = pendingDelete::settle) }
     val imports by lazy { Imports(scope, File(cacheDir, "import"), bulkActions) }

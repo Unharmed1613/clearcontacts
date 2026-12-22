@@ -3,12 +3,12 @@ package eu.clearcontacts.app.data
 import eu.clearcontacts.app.core.AccountRef
 import eu.clearcontacts.app.core.Contact
 import eu.clearcontacts.app.core.Difference
+import eu.clearcontacts.app.core.PhotoHash
 import eu.clearcontacts.app.core.PhotoHashes
 import eu.clearcontacts.app.core.RawContact
 import eu.clearcontacts.app.core.RestoreDiff
 import eu.clearcontacts.app.core.RowChange
 import eu.clearcontacts.app.core.SafetyCard
-import eu.clearcontacts.app.core.changedFrom
 import eu.clearcontacts.app.core.matchCards
 import eu.clearcontacts.app.core.photoHash
 import eu.clearcontacts.app.core.photos
@@ -16,7 +16,6 @@ import eu.clearcontacts.app.core.restoreDiff
 import eu.clearcontacts.app.core.shownPhoto
 import eu.clearcontacts.app.core.titleOf
 import java.io.IOException
-import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -81,8 +80,11 @@ interface RestoreAccess {
     /** The Raw contact [rawId] as it is now, with the blobs of its photos; null if it is gone. */
     suspend fun load(rawId: Long): RawContact?
 
-    /** See [eu.clearcontacts.app.core.changedFrom]; [raw] comes from [load]. */
-    suspend fun changed(index: Int, card: SafetyCard, raw: RawContact): Difference.Changed?
+    /** The photo that [raw] shows; it comes from [load] and has one. Null if that cannot be read. */
+    suspend fun photo(raw: RawContact): PhotoHash?
+
+    /** The ids of all Raw contacts that are linked with [rawId], and itself; none if it is gone. */
+    suspend fun linkedWith(rawId: Long): Set<Long>
 
     /** See [SafetyCopies.photos]. */
     fun photos(copy: SafetyCopy, indexes: Set<Int>): Flow<Pair<Int, ByteArray>>
@@ -95,20 +97,15 @@ interface RestoreAccess {
     suspend fun photoWritten(rawId: Long, hash: String)
 }
 
-/** The real one. There should be one object for all, as it remembers the photos it has written. */
+/** The real one. [origins] tells which photos on the phone come from a copy. */
 class Restoring(
     private val copies: SafetyCopies,
     private val reader: ContactReader,
     private val writer: ContactWriter,
     private val accounts: Accounts,
+    private val origins: PhotoOrigins,
     private val countryCode: () -> String,
 ) : RestoreAccess {
-    /**
-     * Android stores each photo anew, so afterwards it has other bytes. This leads from the hash of the stored photo to
-     * that of the one in the copy, or else each photo would be different again right after it was restored.
-     */
-    private val written = ConcurrentHashMap<String, String>()
-
     override suspend fun compare(copy: SafetyCopy, withPhotos: Boolean): Comparison = withContext(Dispatchers.Default) {
         val content = copies.read(copy)
         try {
@@ -123,7 +120,7 @@ class Restoring(
         val contacts = reader.loadAll()
         val matches = matchCards(content.cards, contacts.flatMap { it.raws }, countryCode())
         val matched = matches.raws.values.map { it.id }.toSet()
-        val photos = contacts.fold(mutableMapOf<Long, String?>()) { photos, contact ->
+        val photos = contacts.fold(mutableMapOf<Long, PhotoHash?>()) { photos, contact ->
             val parts = contact.raws.filter { it.id in matched && it.photos.isNotEmpty() }
             if (parts.isNotEmpty()) photos += if (withPhotos) photosOf(contact.copy(raws = parts)) else parts.associate { it.id to null }
             photos
@@ -134,19 +131,20 @@ class Restoring(
 
     private suspend fun photosOf(contact: Contact): PhotoHashes {
         currentCoroutineContext().ensureActive()
-        return reader.withThumbnails(contact).raws.filter { it.shownPhoto != null }.associate { it.id to photoOf(it) }
+        return reader.withThumbnails(contact).raws.filter { it.shownPhoto != null }.associate { it.id to photo(it) }
     }
 
-    private suspend fun photoOf(raw: RawContact): String? = reader.fullPhoto(raw)?.photoHash()?.let { written[it] ?: it }
+    override suspend fun photo(raw: RawContact): PhotoHash? = reader.fullPhoto(raw)?.photoHash()?.let { PhotoHash(it, origins.of(it)) }
 
-    override suspend fun load(rawId: Long): RawContact? = when (val read = reader.loadByRaw(rawId)) {
-        is ContactRead.Found -> read.contact.raws.firstOrNull { it.id == rawId }
-        ContactRead.Gone -> null
+    override suspend fun load(rawId: Long): RawContact? = parts(rawId).firstOrNull { it.id == rawId }
+
+    override suspend fun linkedWith(rawId: Long): Set<Long> = parts(rawId).map { it.id }.toSet()
+
+    private suspend fun parts(rawId: Long): List<RawContact> = when (val read = reader.loadByRaw(rawId)) {
+        is ContactRead.Found -> read.contact.raws
+        ContactRead.Gone -> emptyList()
         ContactRead.Failed -> throw IOException("A contact cannot be read")
     }
-
-    override suspend fun changed(index: Int, card: SafetyCard, raw: RawContact): Difference.Changed? =
-        changedFrom(index, card, raw, if (raw.shownPhoto == null) emptyMap() else mapOf(raw.id to photoOf(raw)))
 
     override fun photos(copy: SafetyCopy, indexes: Set<Int>) = copies.photos(copy, indexes)
 
@@ -156,6 +154,6 @@ class Restoring(
 
     override suspend fun photoWritten(rawId: Long, hash: String) {
         val stored = load(rawId)?.let { reader.fullPhoto(it) }?.photoHash() ?: return
-        written[stored] = hash
+        origins.remember(stored, hash)
     }
 }

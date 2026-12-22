@@ -318,4 +318,7 @@
         <item quantity="one">%1$d weiterer Kontakt wurde nicht wiederhergestellt.</item>
         <item quantity="other">%1$d weitere Kontakte wurden nicht wiederhergestellt.</item>
     </plurals>
+    <string name="restore_comparing_again">Kontakte werden verglichen</string>
+    <string name="restore_renamed">%1$s wird zu %2$s. Bitte prüfe, ob das dieselbe Person ist.</string>
+    <string name="restore_exists_in">Schon vorhanden in %1$s</string>
 </resources>

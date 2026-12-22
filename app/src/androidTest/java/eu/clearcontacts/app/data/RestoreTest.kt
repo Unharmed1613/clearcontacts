@@ -46,8 +46,8 @@ class RestoreTest {
 
     private val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as ClearContactsApp
     private val dir = File(app.cacheDir, "restore-test")
-    private val copies = SafetyCopies(dir, app.reader)
-    private val phone = Restoring(copies, app.reader, app.writer, app.accounts) { "49" }
+    private val copies = SafetyCopies(File(dir, "safety"), app.reader)
+    private val phone = Restoring(copies, app.reader, app.writer, app.accounts, PhotoOrigins(File(dir, "origins"))) { "49" }
     private val bulk = BulkActions(copies, app.writer, app.accounts, phone)
     private val device = AccountRef(null, null)
 
@@ -154,6 +154,59 @@ class RestoreTest {
         assertEquals(1, bulk.restore(differences(copy), copy, null).getOrThrow().done)
 
         assertEquals(false, raw(id).starred)
+    }
+
+    @Test
+    fun aStarAfterwardsIsTakenFromAllPartsOfALinkedContact() = runBlocking {
+        val anna = create("ZZ Test Stern A", number("0421 1"))
+        val work = create("ZZ Test Stern B", number("0421 2"))
+        assertTrue(app.writer.setLinked(listOf(anna, work), linked = true) is WriteResult.Done)
+        val copy = copy()
+        // As every contacts app does it: for the whole contact.
+        TestContacts.star(app.reader.loadByRaw(anna).contact!!.id)
+        assertEquals(listOf(true, true), listOf(anna, work).map { raw(it).starred })
+
+        assertEquals(BulkResult(2, emptyList()), bulk.restore(differences(copy), copy, null).getOrThrow())
+
+        assertEquals(listOf(false, false), listOf(anna, work).map { raw(it).starred })
+        assertEquals(false, app.reader.loadByRaw(anna).contact!!.isStarred)
+        assertEquals(0, differences(copy).size)
+    }
+
+    @Test
+    fun restoringTwiceCreatesNoDuplicates() = runBlocking {
+        val ids = listOf(
+            create("ZZ Test Zweimal", number("0421 1"), photo(1)),
+            create("ZZ Test Nur Name"),
+            create("ZZ Test Notiz", DataRow(0, MimeTypes.NOTE, mapOf(1 to "Zeile 1\nZeile 2"))),
+        )
+        val copy = copy()
+        assertTrue(app.writer.delete(ids) is WriteResult.Done)
+        val chosen = differences(copy)
+        assertEquals(3, bulk.restore(chosen, copy, null).getOrThrow().done)
+
+        assertEquals("nothing left", 0, differences(copy).size)
+        val again = bulk.restore(chosen, copy, null).getOrThrow()
+
+        assertEquals(List(3) { WriteResult.Conflict }, again.failed.map { it.reason })
+        assertEquals(3, TestContacts.count())
+    }
+
+    @Test
+    fun aRestoredPhotoIsTheSameInTheOldAndInANewCopy() = runBlocking {
+        val id = create("ZZ Test Foto", number("0421 1"), photo(1))
+        val old = copy()
+        assertTrue(app.writer.delete(listOf(id)) is WriteResult.Done)
+        assertEquals(BulkResult(1, emptyList()), bulk.restore(differences(old), old, null).getOrThrow())
+
+        val new = copy()
+
+        // As after a restart of the app: only the file knows.
+        val restarted = Restoring(copies, app.reader, app.writer, app.accounts, PhotoOrigins(File(dir, "origins"))) { "49" }
+        listOf(old, new).forEach { copy ->
+            val own = restarted.compare(copy, withPhotos = true).offered.count { titleOf(it.card.rows)?.startsWith("ZZ Test") == true }
+            assertEquals(0, own)
+        }
     }
 
     @Test

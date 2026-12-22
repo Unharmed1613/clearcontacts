@@ -31,7 +31,7 @@ class RestoreBulkTest {
 
     private suspend fun restore(
         chosen: List<Difference>, target: AccountRef? = null, stop: MutableStateFlow<Boolean> = MutableStateFlow(false), onProgress: (Int) -> Unit = {},
-    ) = bulk.restore(chosen, phone.copy, target, stop, onProgress)
+    ) = bulk.restore(chosen, phone.copy, target, stop, onProgress = onProgress)
 
     private fun photoOf(id: Long): DataRow? = phone.raws.getValue(id).rows.firstOrNull { it.mimeType == MimeTypes.PHOTO }
 
@@ -56,7 +56,7 @@ class RestoreBulkTest {
         val again = phone.raws.values.single { it.rows.first().values[1] == "Anna" }
         assertTrue("a Favorite again", again.starred)
         assertEquals("linked again", phone.contactOf[work], phone.contactOf[again.id])
-        assertEquals(phone.photo(3).blob!!.toList(), photoOf(again.id)!!.blob!!.toList())
+        assertEquals(phone.photo(3).blob!!.toList(), photoOf(again.id)!!.blob!!.dropLast(1))
         assertEquals(null, photoOf(ben))
         assertEquals("0421 5", phone.number(new))
     }
@@ -247,5 +247,136 @@ class RestoreBulkTest {
         phone.updateResult = { _, _ -> reason }
 
         assertEquals(BulkResult(0, emptyList(), end = BulkEnd.Refused(reason)), restore(preview().offered).getOrThrow())
+    }
+
+    // --- More than once ---
+
+    /** With and without a number, a name and a photo. */
+    private fun variousContacts() = listOf(
+        phone.add(phone.name("Anna"), phone.phone("0421 1"), phone.photo(3)),
+        phone.add(phone.name("Nur Name")),
+        phone.add(phone.name("Hans"), phone.phone("1111")),
+        phone.add(phone.name("Hans"), phone.phone("2222")),
+        phone.add(DataRow(0, MimeTypes.NOTE, mapOf(1 to "Notiz"))),
+    )
+
+    @Test
+    fun `restoring twice from the same copy changes nothing more`() = runTest {
+        val ids = variousContacts()
+        phone.takeCopy()
+        phone.raws -= ids.toSet()
+
+        restore(preview().offered).getOrThrow()
+
+        assertEquals(5, phone.raws.size)
+        assertEquals(emptyList<Difference>(), preview().diff.differences)
+        phone.restartApp()
+        assertEquals("after a restart", emptyList<Difference>(), preview().diff.differences)
+        assertEquals(emptySet<Int>(), preview().diff.unclear)
+    }
+
+    @Test
+    fun `restoring goes on where it was stopped`() = runTest {
+        val ids = variousContacts()
+        phone.takeCopy()
+        phone.raws -= ids.toSet()
+        val stop = MutableStateFlow(false)
+        restore(preview().offered, stop = stop) { if (it == 2) stop.value = true }
+
+        assertEquals(3, restore(preview().offered).getOrThrow().done)
+
+        assertEquals(5, phone.raws.size)
+        assertEquals(emptyList<Difference>(), preview().diff.differences)
+    }
+
+    @Test
+    fun `a photo is the same in a copy made before and after it was restored`() = runTest {
+        val anna = phone.add(phone.name("Anna"), phone.phone("0421 1"), phone.photo(3))
+        phone.takeCopy()
+        val old = phone.cards to phone.photosInCopy
+        phone.raws -= anna
+        restore(preview().offered).getOrThrow()
+
+        phone.takeCopy()
+        assertEquals("with the new copy", 0, preview().diff.differences.size)
+        // Restored once more, this time from the new one.
+        phone.raws.clear()
+        restore(preview().offered).getOrThrow()
+        phone.restartApp()
+        assertEquals("with the new copy again", 0, preview().diff.differences.size)
+        phone.cards = old.first
+        phone.photosInCopy = old.second
+        assertEquals("with the old copy", 0, preview().diff.differences.size)
+    }
+
+    @Test
+    fun `somebody who turns up in another account after the preview is not created`() = runTest {
+        phone.raws -= phone.add(phone.name("Anna"), phone.phone("0421 1")).also { phone.takeCopy() }
+        val chosen = preview().offered
+        phone.add(phone.name("Anna"), phone.phone("0421 1"), account = phone.cloud)
+
+        assertEquals(WriteResult.Conflict, restore(chosen).getOrThrow().failed.single().reason)
+        assertEquals("on purpose it can be", 1, restore(preview().offered).getOrThrow().done)
+    }
+
+    // --- An honest result ---
+
+    @Test
+    fun `a photo that cannot be read any more is not reported as restored`() = runTest {
+        val anna = phone.add(phone.name("Anna"), phone.phone("0421 1"), phone.photo(3))
+        val ben = phone.add(phone.name("Ben"), phone.phone("0421 2"), phone.photo(5))
+        phone.takeCopy()
+        listOf(anna, ben).forEach { id ->
+            phone.edit(id) { it.copy(rows = it.rows.map { row -> if (row.mimeType == MimeTypes.PHOTO) phone.photo(9).copy(id = row.id) else row }) }
+        }
+        phone.setNumber(ben, "0421 9")
+        val chosen = preview().offered
+        phone.unreadablePhotos += listOf(anna, ben)
+
+        val result = restore(chosen).getOrThrow()
+
+        assertEquals(listOf("Anna"), result.failed.map { it.title })
+        assertEquals(1 to listOf("Ben"), result.done to result.withoutPhoto)
+        assertEquals("0421 2", phone.number(ben))
+        assertFalse("photo written" in phone.log)
+    }
+
+    @Test
+    fun `a photo that is there again already was not written`() = runTest {
+        val anna = phone.add(phone.name("Anna"), phone.phone("0421 1"), phone.photo(3))
+        phone.takeCopy()
+        phone.edit(anna) { it.copy(rows = it.rows.filter { row -> row.mimeType != MimeTypes.PHOTO }) }
+        val chosen = preview().offered
+        phone.edit(anna) { it.copy(rows = it.rows + phone.photo(3).copy(id = 900)) }
+
+        assertEquals(BulkResult(1, emptyList()), restore(chosen).getOrThrow())
+        assertFalse("photo written" in phone.log)
+    }
+
+    @Test
+    fun `somebody linked after the preview is not pulled in`() = runTest {
+        val anna = phone.add(phone.name("Anna"))
+        val work = phone.add(phone.name("Anna Arbeit"))
+        phone.join(anna, work)
+        phone.takeCopy()
+        phone.contactOf[work] = work
+        val chosen = preview().offered.take(1)
+        val new = phone.add(phone.name("Neu"))
+        phone.join(work, new)
+
+        assertEquals(listOf("Anna"), restore(chosen).getOrThrow().withoutLink)
+        assertEquals(anna, phone.contactOf[anna])
+        assertFalse("link" in phone.log)
+
+        assertEquals("the preview names Neu now", BulkResult(1, emptyList()), restore(preview().offered.take(1)).getOrThrow())
+    }
+
+    @Test
+    fun `the second comparison is a step of its own`() = runTest {
+        phone.setNumber(phone.add(phone.name("Anna"), phone.phone("0421 1")).also { phone.takeCopy() }, "0421 9")
+
+        bulk.restore(preview().offered, phone.copy, null, onComparing = { phone.log += "comparing" }) { phone.log += "progress $it" }
+
+        assertEquals(listOf("copy for RESTORE, keeping copy", "comparing", "progress 0", "update", "progress 1"), phone.log)
     }
 }

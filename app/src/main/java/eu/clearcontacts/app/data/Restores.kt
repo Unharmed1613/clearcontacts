@@ -25,8 +25,10 @@ sealed interface RestoreState {
     /** Waits for the user to choose. */
     class Preview(val copy: SafetyCopy, val comparison: Comparison) : RestoreState
 
-    /** [total] Contacts are being restored; [tried] is null while the new Safety copy is being made. */
-    data class Running(val copy: SafetyCopy, val total: Int, val tried: Int? = null, val stopping: Boolean = false) : RestoreState
+    /** [total] Contacts are being restored; [tried] is null while the new Safety copy is being made and, once it [isComparing], while all is compared again. */
+    data class Running(
+        val copy: SafetyCopy, val total: Int, val tried: Int? = null, val stopping: Boolean = false, val isComparing: Boolean = false,
+    ) : RestoreState
 
     /** Stays until the user has seen it. A failure has the meaning that it has for [BulkActions.restore]. */
     class Finished(val copy: SafetyCopy, val total: Int, val result: Result<BulkResult>) : RestoreState
@@ -81,7 +83,11 @@ class Restores(
         if (differences.isEmpty() || !mutableState.compareAndSet(preview, RestoreState.Running(preview.copy, differences.size))) return false
         stop.value = false
         scope.launch {
-            val result = bulk.restore(differences, preview.copy, missingDeviceTarget, stop) { tried -> updateRunning { it.copy(tried = tried) } }
+            val result = bulk.restore(
+                differences, preview.copy, missingDeviceTarget, stop,
+                onComparing = { updateRunning { it.copy(isComparing = true) } },
+                onProgress = { tried -> updateRunning { it.copy(tried = tried) } },
+            )
             mutableState.value = RestoreState.Finished(preview.copy, differences.size, result)
         }
         return true

@@ -1,10 +1,17 @@
 package eu.clearcontacts.app
 
 import android.Manifest
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.ui.Modifier
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
@@ -13,16 +20,30 @@ import eu.clearcontacts.app.core.Contact
 import eu.clearcontacts.app.core.DataRow
 import eu.clearcontacts.app.core.MimeTypes
 import eu.clearcontacts.app.core.NameOrder
+import eu.clearcontacts.app.core.RawContact
+import eu.clearcontacts.app.core.VCards
 import eu.clearcontacts.app.core.withoutAccounts
+import eu.clearcontacts.app.data.AccountGoneException
+import eu.clearcontacts.app.data.BulkEnd
+import eu.clearcontacts.app.data.BulkResult
 import eu.clearcontacts.app.data.ContactReader
 import eu.clearcontacts.app.data.ContactsState
+import eu.clearcontacts.app.data.Failure
 import eu.clearcontacts.app.data.Reason
+import eu.clearcontacts.app.data.RestoreState
+import eu.clearcontacts.app.data.SafetyCopy
 import eu.clearcontacts.app.data.Settings
+import eu.clearcontacts.app.data.WriteResult
+import eu.clearcontacts.app.ui.safety.finished
+import eu.clearcontacts.app.ui.theme.ClearContactsTheme
+import eu.clearcontacts.app.ui.theme.clearColors
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -40,7 +61,7 @@ private val LAST_NAMES = listOf(
 
 /**
  * Not a test: prepares the emulator for screenshots by hand. Skipped unless asked for with
- * `am instrument -w -e class eu.clearcontacts.app.ListFixture -e fixture show|contact|hideAll|copies|remove …`.
+ * `am instrument -w -e class eu.clearcontacts.app.ListFixture -e fixture show|contact|hideAll|copies|restore|result|remove …`.
  */
 @RunWith(AndroidJUnit4::class)
 class ListFixture {
@@ -79,6 +100,13 @@ class ListFixture {
             "hideAll" -> settings.setHiddenAccounts((accounts() + device).map { it.key }.toSet())
             // One Safety copy for each reason, of which the oldest goes. They hold all contacts: "remove" them afterwards.
             "copies" -> Reason.entries.forEach { app.safetyCopies.create(it).getOrThrow() }
+            // A Safety copy with one of each kind of difference. It holds test contacts only.
+            "restore" -> {
+                createDifferences()
+                settings.setHiddenAccounts((accounts() - device).map { it.key }.toSet())
+            }
+            // Shows what the end of a restore looks like, for as long as it takes to look at it. Nothing is restored.
+            "result" -> showResult()
             "remove" -> {
                 File(context.filesDir, "safety").deleteRecursively()
                 File(context.cacheDir, "shared").deleteRecursively()
@@ -133,6 +161,55 @@ class ListFixture {
         )
         TestContacts.create("ZZ Test Link A", DataRow(0, MimeTypes.PHONE, mapOf(1 to "0421 111", 2 to "2")))
         TestContacts.create("ZZ Test Link B", DataRow(0, MimeTypes.EMAIL, mapOf(1 to "zz.link@example.org", 2 to "2")))
+    }
+
+    private suspend fun createDifferences() {
+        fun number(value: String, type: String = "2") = DataRow(0, MimeTypes.PHONE, mapOf(1 to value, 2 to type))
+        fun note(text: String) = DataRow(0, MimeTypes.NOTE, mapOf(1 to text))
+        suspend fun create(name: String, vararg rows: DataRow) = app.reader.load(TestContacts.create("ZZ Test $name", *rows)).contact!!.raws.single()
+        fun RawContact.then(vararg rows: DataRow, name: String? = null, id: Long = this.id, account: AccountRef = this.account, starred: Boolean = this.starred) = copy(
+            id = id, account = account, starred = starred,
+            rows = listOf(if (name == null) this.rows.first { it.mimeType == MimeTypes.NAME } else DataRow(0, MimeTypes.NAME, mapOf(1 to "ZZ Test $name"))) + rows,
+        )
+        val long = "Treffpunkt am Leuchtturm, danach zum Hafen. ".repeat(12)
+        val changed = create("Änne", number("0151 99999"), number("0421 777", "3"), note(long + "Neu"), DataRow(0, MimeTypes.PHOTO, emptyMap(), blob = photo()))
+        val linked = listOf(create("Link A", number("0421 111")), create("Link B", number("0421 222")))
+        val double = create("Doppelt", number("0421 333"))
+        val cards = listOf(
+            changed.then(number("0151 23456"), note(long + "Alt"), DataRow(0, MimeTypes.EMAIL, mapOf(1 to "zz.aenne@example.org", 2 to "1")), starred = true) to null,
+            create("Carla", number("0421 444")).then(number("0421 444"), name = "Anna") to null,
+            linked[0] to "1",
+            linked[1] to "1",
+            double.then(number("0421 333"), id = 900_001, account = AccountRef("zz@example.org", "com.example.zz")) to null,
+            create("Unklar", note("Notiz heute")).then(note("Notiz damals"), id = 900_002) to null,
+            changed.then(number("0421 555"), name = "Weg", id = 900_003) to null,
+            changed.then(number("0421 666"), name = "Donaudampfschifffahrtsgesellschaftskapitänswitwe-Oberhausen", id = 900_004) to null,
+        )
+        val folder = File(context.filesDir, "safety").apply { mkdirs() }
+        File(folder, "1-${System.currentTimeMillis()}-${Reason.MERGE}-${cards.size}.vcf").outputStream().use { out ->
+            cards.forEach { (raw, link) -> VCards.write(listOf(raw), out, withMeta = true, linkGroup = { link }) }
+        }
+    }
+
+    private suspend fun showResult() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val activity = instrumentation.startActivitySync(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+        val result = BulkResult(
+            done = 12,
+            failed = listOf(
+                Failure("ZZ Test Änne", WriteResult.Conflict), Failure("ZZ Test Alt", WriteResult.Failed(AccountGoneException())),
+                Failure("ZZ Test Gesperrt", WriteResult.DeviceLocked),
+            ),
+            withoutPhoto = listOf("ZZ Test Foto"), end = BulkEnd.Stopped, withoutLink = listOf("ZZ Test Link A"),
+        )
+        val state = RestoreState.Finished(SafetyCopy(File("none"), Instant.now(), Reason.MERGE, 1), total = 20, Result.success(result))
+        instrumentation.runOnMainSync {
+            activity.setContent {
+                ClearContactsTheme { LazyColumn(Modifier.fillMaxSize().background(clearColors.page).safeDrawingPadding()) { finished(state, onDone = {}) } }
+            }
+        }
+        delay(InstrumentationRegistry.getArguments().getString("millis")?.toLong() ?: 15_000)
+        instrumentation.runOnMainSync { activity.finish() }
     }
 
     private fun photo(): ByteArray {

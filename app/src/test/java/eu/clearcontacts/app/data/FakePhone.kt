@@ -3,13 +3,12 @@ package eu.clearcontacts.app.data
 import eu.clearcontacts.app.core.AccountRef
 import eu.clearcontacts.app.core.Contact
 import eu.clearcontacts.app.core.DataRow
-import eu.clearcontacts.app.core.Difference
 import eu.clearcontacts.app.core.MimeTypes
+import eu.clearcontacts.app.core.PhotoHash
 import eu.clearcontacts.app.core.RawContact
 import eu.clearcontacts.app.core.RowChange
 import eu.clearcontacts.app.core.SafetyCard
 import eu.clearcontacts.app.core.VCards
-import eu.clearcontacts.app.core.changedFrom
 import eu.clearcontacts.app.core.matchCards
 import eu.clearcontacts.app.core.photoHash
 import eu.clearcontacts.app.core.restoreDiff
@@ -28,6 +27,15 @@ class FakePhone : RestoreAccess {
     val copy = SafetyCopy(File("copy"), Instant.EPOCH, Reason.IMPORT, 1)
 
     var isLocked = false
+    val unreadablePhotos = mutableSetOf<Long>()
+    private val originsFile = File.createTempFile("origins", null).also { it.deleteOnExit() }
+    private var origins = PhotoOrigins(originsFile)
+
+    /** The app is started anew. */
+    fun restartApp() {
+        origins = PhotoOrigins(originsFile)
+    }
+
     val log = mutableListOf<String>()
 
     /** Raw contacts, and which Contact each belongs to. */
@@ -37,7 +45,7 @@ class FakePhone : RestoreAccess {
 
     /** What the copy holds; see [takeCopy]. */
     var cards = emptyList<SafetyCard>()
-    private var photosInCopy = emptyMap<Int, ByteArray>()
+    var photosInCopy = emptyMap<Int, ByteArray>()
     var photoFlow: ((Set<Int>) -> Flow<Pair<Int, ByteArray>>)? = null
     var compareProblem: Exception? = null
     var updateResult: (RawContact, List<RowChange>) -> WriteResult? = { _, _ -> null }
@@ -75,7 +83,10 @@ class FakePhone : RestoreAccess {
     fun names() = raws.values.map { raw -> raw.rows.first { it.mimeType == MimeTypes.NAME }.values.getValue(1) }
 
     private fun contacts() = raws.values.groupBy { contactOf.getValue(it.id) }.map { (id, raws) -> Contact(id, "", null, null, null, raws) }
-    private fun photoOf(raw: RawContact) = raw.shownPhoto?.let { mapOf(raw.id to it.blob?.photoHash()) }.orEmpty()
+    private suspend fun photoOf(raw: RawContact) = if (raw.shownPhoto == null) emptyMap() else mapOf(raw.id to photo(raw))
+
+    /** Android never stores the bytes it gets. */
+    private fun stored(row: DataRow) = if (row.blob == null) row else row.copy(blob = row.blob + 7)
 
     /** Remembers all contacts as they are now. */
     fun takeCopy() {
@@ -90,19 +101,20 @@ class FakePhone : RestoreAccess {
     override suspend fun compare(copy: SafetyCopy, withPhotos: Boolean): Comparison {
         compareProblem?.let { throw it }
         val contacts = contacts()
-        val photos = raws.values.fold(emptyMap<Long, String?>()) { all, raw -> all + photoOf(raw).mapValues { if (withPhotos) it.value else null } }
+        val photos = raws.values.fold(emptyMap<Long, PhotoHash?>()) { all, raw -> all + photoOf(raw).mapValues { if (withPhotos) it.value else null } }
         return Comparison(cards, 0, restoreDiff(cards, contacts, matchCards(cards, raws.values.toList(), "49"), photos), accounts)
     }
 
     override suspend fun load(rawId: Long) = raws[rawId]
-    override suspend fun changed(index: Int, card: SafetyCard, raw: RawContact): Difference.Changed? = changedFrom(index, card, raw, photoOf(raw))
+    override suspend fun photo(raw: RawContact): PhotoHash? = raw.shownPhoto?.blob?.takeIf { raw.id !in unreadablePhotos }?.photoHash()?.let { PhotoHash(it, origins.of(it)) }
+    override suspend fun linkedWith(rawId: Long): Set<Long> = contactOf[rawId]?.let { own -> raws.keys.filter { contactOf[it] == own }.toSet() }.orEmpty()
     override fun photos(copy: SafetyCopy, indexes: Set<Int>) = photoFlow?.invoke(indexes) ?: photosInCopy.filterKeys { it in indexes }.toList().sortedBy { it.first }.asFlow()
 
     fun create(account: AccountRef, rows: List<DataRow>, starred: Boolean): WriteResult {
         log += "create"
         createResult(rows)?.let { return it }
         if (account == device && isLocked) return WriteResult.DeviceLocked
-        return WriteResult.Done(add(*rows.toTypedArray(), account = account, starred = starred))
+        return WriteResult.Done(add(*rows.map(::stored).toTypedArray(), account = account, starred = starred))
     }
 
     override suspend fun update(raw: RawContact, changes: List<RowChange>, starred: Boolean?): WriteResult {
@@ -112,8 +124,8 @@ class FakePhone : RestoreAccess {
         edit(raw.id) { now ->
             val rows = changes.fold(now.rows) { rows, change ->
                 when (change) {
-                    is RowChange.Insert -> rows + change.row.copy(id = nextId++)
-                    is RowChange.Update -> rows.map { if (it.id == change.row.id) change.row else it }
+                    is RowChange.Insert -> rows + stored(change.row).copy(id = nextId++)
+                    is RowChange.Update -> rows.map { if (it.id == change.row.id) (if (it.blob.contentEquals(change.row.blob)) change.row else stored(change.row)) else it }
                     is RowChange.Delete -> rows.filter { it.id != change.rowId }
                 }
             }
@@ -131,5 +143,8 @@ class FakePhone : RestoreAccess {
         return WriteResult.Done(rawIds.first())
     }
 
-    override suspend fun photoWritten(rawId: Long, hash: String) = Unit
+    override suspend fun photoWritten(rawId: Long, hash: String) {
+        log += "photo written"
+        origins.remember(raws.getValue(rawId).shownPhoto!!.blob!!.photoHash(), hash)
+    }
 }

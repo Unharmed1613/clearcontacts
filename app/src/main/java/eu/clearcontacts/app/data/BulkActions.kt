@@ -10,9 +10,11 @@ import eu.clearcontacts.app.core.MimeTypes
 import eu.clearcontacts.app.core.RawContact
 import eu.clearcontacts.app.core.RowChange
 import eu.clearcontacts.app.core.allows
+import eu.clearcontacts.app.core.changedFrom
 import eu.clearcontacts.app.core.photoHash
 import eu.clearcontacts.app.core.photoWrite
 import eu.clearcontacts.app.core.photos
+import eu.clearcontacts.app.core.shownPhoto
 import eu.clearcontacts.app.core.titleOf
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
@@ -109,7 +111,7 @@ class BulkActions(
         target: AccountRef,
         stop: StateFlow<Boolean> = MutableStateFlow(false),
         onProgress: (Int) -> Unit,
-    ): Result<BulkResult> = afterCopy(Reason.IMPORT, keep = null, stop, onProgress) {
+    ): Result<BulkResult> = afterCopy(Reason.IMPORT, keep = null, stop, onCopied = { onProgress(0) }) {
         val round = Round(
             stop, onProgress,
             // Android gives the same answer for a single Contact that it does not like.
@@ -132,16 +134,17 @@ class BulkActions(
      * [WriteResult.DeviceLocked]. [using] outlasts the new Safety copy.
      *
      * Everything is compared once more right before it is written: what is not as it was when the user chose it is left
-     * as it is and fails with [WriteResult.Conflict]. For the rest see [import]; a failure can also be a
-     * [ComparisonFailedException].
+     * as it is and fails with [WriteResult.Conflict]. That comparison takes a while, so [onComparing] tells when it
+     * begins; [onProgress] starts after it. For the rest see [import]; a failure can also be a [ComparisonFailedException].
      */
     suspend fun restore(
         chosen: List<Difference>,
         using: SafetyCopy,
         missingDeviceTarget: AccountRef?,
         stop: StateFlow<Boolean> = MutableStateFlow(false),
+        onComparing: () -> Unit = {},
         onProgress: (Int) -> Unit = {},
-    ): Result<BulkResult> = afterCopy(Reason.RESTORE, keep = using, stop, onProgress) {
+    ): Result<BulkResult> = afterCopy(Reason.RESTORE, keep = using, stop, onCopied = onComparing) {
         try {
             Result.success(phone.compare(using, withPhotos = false))
         } catch (e: CancellationException) {
@@ -150,6 +153,7 @@ class BulkActions(
             onProblem("Comparing a safety copy once more failed", e)
             Result.failure(ComparisonFailedException(e))
         }.map { now ->
+            onProgress(0)
             // Each has its own Account and its own state, so a refusal says nothing about the others.
             val round = Round(stop, onProgress, concernsAll = { false }, concernsOne = { result, _ -> result !is WriteResult.Failed || result.cause is AccountGoneException })
             restoreAll(chosen.sortedBy { it.index }, using, now, missingDeviceTarget, round)
@@ -190,9 +194,9 @@ class BulkActions(
             }
             val result = written.result as? WriteResult.Done ?: return written
             rawIds[difference.index] = result.rawId
-            if (photo != null && hash != null && !written.hasLostPhoto) remember(result.rawId, hash)
+            if (written.hasNewPhoto && hash != null) remember(result.rawId, hash)
             val needsLink = difference is Difference.Missing || difference.link.with.isNotEmpty()
-            return Written(result, written.hasLostPhoto, hasLostLink = needsLink && !link(difference.index))
+            return Written(result, written.hasLostPhoto, hasLostLink = needsLink && !link(difference))
         }
 
         /** The photo of the card at [index]; null if the copy holds another one there. */
@@ -204,8 +208,9 @@ class BulkActions(
         }
 
         private suspend fun create(difference: Difference.Missing, photo: ByteArray?): Written {
-            // Perhaps a sync has brought it back in the meantime.
-            if (missing[difference.index]?.card != difference.card) return Written(WriteResult.Conflict)
+            // Perhaps a sync has brought it back in the meantime, here or in another Account.
+            val fresh = missing[difference.index]
+            if (fresh?.card != difference.card || !difference.existsIn.containsAll(fresh.existsIn)) return Written(WriteResult.Conflict)
             val account = when (val place = placeFor(difference.account, now.accounts)) {
                 is Place.Ready -> place.account
                 Place.Locked -> missingDeviceTarget ?: return Written(WriteResult.DeviceLocked)
@@ -217,46 +222,61 @@ class BulkActions(
             val written = writeWithPhoto(photoRow != null, hasMore = rows.isNotEmpty()) {
                 create(account, if (it) rows + listOfNotNull(photoRow) else rows, difference.card.meta?.starred == true)
             }
-            return Written(written.result, written.hasLostPhoto || difference.photo != null && photo == null)
+            val hasLostPhoto = written.hasLostPhoto || difference.photo != null && photo == null
+            return Written(written.result, hasLostPhoto, hasNewPhoto = photo != null && !hasLostPhoto)
         }
 
         private suspend fun change(difference: Difference.Changed, photo: ByteArray?): Written {
             // Not whom the user has seen if it is somebody else's card by now.
             if (rawIds[difference.index] != difference.current.id || now.cards[difference.index].card != difference.card) return Written(WriteResult.Conflict)
+            if (difference.index in now.diff.renamed && !difference.isRenamed) return Written(WriteResult.Conflict)
             var raw: RawContact? = null
             var left: Difference.Changed? = null
+            var isUnreadable = false
             val reading = attempt {
-                raw = phone.load(difference.current.id)
-                left = raw?.let { phone.changed(difference.index, now.cards[difference.index], it) }
+                raw = phone.load(difference.current.id)?.also { raw ->
+                    val shown = if (raw.shownPhoto == null) emptyMap() else mapOf(raw.id to phone.photo(raw))
+                    isUnreadable = shown.containsValue(null)
+                    left = changedFrom(difference.index, now.cards[difference.index], raw, shown)
+                }
                 WriteResult.Done(difference.current.id)
             }
             if (reading !is WriteResult.Done) return Written(reading)
             val current = raw?.takeIf { it.account == difference.current.account } ?: return Written(WriteResult.Conflict)
-            // Nothing is left to do, except for a Link perhaps.
-            val change = left ?: return Written(WriteResult.Done(current.id))
-            if (!difference.allows(change)) return Written(WriteResult.Conflict)
+            val change = left
+            if (change != null && !difference.allows(change)) return Written(WriteResult.Conflict)
 
-            val photoChanges = change.photo?.let { wanted ->
-                when {
-                    wanted.then == null -> current.photos.map { RowChange.Delete(it.id) }
-                    photo == null -> emptyList()
-                    else -> listOf(current.photoWrite(photo))
-                }
-            }.orEmpty()
-            val isPhotoMissing = change.photo?.then != null && photo == null
-            val hasMore = change.changes.isNotEmpty() || change.starred != null
-            if (isPhotoMissing && !hasMore) return Written(WriteResult.Failed(IOException("Only a photo, which cannot be used")))
-            val written = writeWithPhoto(change.photo?.then != null && photo != null, hasMore) {
-                phone.update(current, change.changes + if (it || change.photo?.then == null) photoChanges else emptyList(), change.starred)
+            // Without knowing what is there now, it is left alone.
+            val isPhotoLost = difference.photo != null && isUnreadable || change?.photo?.then != null && photo == null
+            val hasMore = change != null && (change.changes.isNotEmpty() || change.starred != null) || difference.link.with.isNotEmpty()
+            if (isPhotoLost && !hasMore) return Written(WriteResult.Failed(IOException("Only a photo, which cannot be used")))
+            // Nothing is left to do, except for a Link perhaps.
+            if (change == null) return Written(WriteResult.Done(current.id), hasLostPhoto = isPhotoLost)
+
+            val photoWrite = if (change.photo?.then == null) null else photo?.let(current::photoWrite)
+            val photoDeletes = if (change.photo != null && change.photo.then == null) current.photos.map { RowChange.Delete(it.id) } else emptyList()
+            val written = writeWithPhoto(photoWrite != null, hasMore) { withPhoto ->
+                phone.update(current, change.changes + photoDeletes + listOfNotNull(photoWrite.takeIf { withPhoto }), change.starred)
             }
-            return Written(written.result, written.hasLostPhoto || isPhotoMissing)
+            val hasLostPhoto = written.hasLostPhoto || isPhotoLost
+            return Written(written.result, hasLostPhoto, hasNewPhoto = photoWrite != null && !hasLostPhoto)
         }
 
-        /** Links the parts of the card at [index] that are on the phone by now. False if that failed. */
-        private suspend fun link(index: Int): Boolean {
-            val parts = groups[now.cards[index].card.meta?.linkGroup].orEmpty().mapNotNull { rawIds[it] }
+        /**
+         * Links the parts of the Contact of [difference] that are on the phone by now. False if that failed, or if it would
+         * pull in somebody whom the user has not seen in the preview.
+         */
+        private suspend fun link(difference: Difference): Boolean {
+            val parts = groups[now.cards[difference.index].card.meta?.linkGroup].orEmpty().mapNotNull { rawIds[it] }
             if (parts.size < 2) return true
-            val result = attempt { phone.link(parts) }
+            val result = attempt {
+                val linked = parts.map { phone.linkedWith(it) }
+                when {
+                    linked.first().containsAll(parts) -> WriteResult.Done(parts.first())
+                    linked.any { it.isEmpty() } || !(parts + difference.link.otherIds).containsAll(linked.flatten()) -> WriteResult.Conflict
+                    else -> phone.link(parts)
+                }
+            }
             (result as? WriteResult.Failed)?.let { onProblem("Linking restored contacts failed", it.cause) }
             return result is WriteResult.Done
         }
@@ -282,14 +302,14 @@ class BulkActions(
         reason: Reason,
         keep: SafetyCopy?,
         stop: StateFlow<Boolean>,
-        onProgress: (Int) -> Unit,
+        onCopied: () -> Unit,
         change: suspend () -> Result<BulkResult>,
     ): Result<BulkResult> {
         if (!turn.tryLock()) return Result.failure(BulkChangeRunningException())
         try {
             val copy = copyUnlessStopped(stop) { makeCopy(reason, keep) } ?: return Result.success(BulkResult(0, emptyList(), end = BulkEnd.Stopped))
             copy.onFailure { return Result.failure(it) }
-            onProgress(0)
+            onCopied()
             return change()
         } finally {
             turn.unlock()
@@ -315,7 +335,7 @@ class BulkActions(
     }
 
     /** How writing one Contact ended, and what it had to do without. */
-    private class Written(val result: WriteResult, val hasLostPhoto: Boolean = false, val hasLostLink: Boolean = false)
+    private class Written(val result: WriteResult, val hasLostPhoto: Boolean = false, val hasLostLink: Boolean = false, val hasNewPhoto: Boolean = false)
 
     /**
      * One Contact after the other, and what came of them. After a failure that [concernsAll] nothing more is tried, and
