@@ -1,0 +1,21 @@
+BEGIN:VCARD
+VERSION:4.0
+PRODID:-//Sabre//Sabre VObject 4.5.4//EN
+UID:4c7a5f1e-0000-4000-8000-000000000001
+FN:Dora Beispiel
+N:Beispiel;Dora;Mia,Lea;Dr.,Prof.;
+TEL;TYPE="home,voice";PREF=2:+49 30 23125 008
+TEL;TYPE=cell;PREF=1;VALUE=uri:tel:+49-171-3920015
+EMAIL;TYPE=WORK:dora@example.org
+ADR;TYPE=WORK;LABEL="Beispielweg 4\n20095 Hamburg":PF 12;;Beispielweg 4;Hamburg;HH;20095;Deutschland
+BDAY;VALUE=DATE:19790101
+ANNIVERSARY:20050607
+RELATED;TYPE=spouse;VALUE=text:Emil Beispiel
+RELATED;TYPE=friend:urn:uuid:4c7a5f1e-0000-4000-8000-000000000002
+IMPP:matrix:dora
+IMPP:sip:dora@example.org
+NOTE:Zeile 1\n\n[clearcontacts]\nKundennummer: 12345
+PHOTO:data:image/jpeg;base64\,/9j/4AABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4fICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj9AQUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVpbXF1eX2BhYmNkZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5/gIGCg4SFhoeIiYqLjI2Oj5CRkpOUlZaXmJmam5ydnp+goaKjpKWmp6ipqqusra6vsLGys7S1tre4ubq7vL2+v8DBwsPExcbH/9k=
+CATEGORIES:Familie
+REV:20261201T120000Z
+END:VCARD

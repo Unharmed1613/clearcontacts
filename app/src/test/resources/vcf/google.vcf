@@ -1,0 +1,34 @@
+BEGIN:VCARD
+VERSION:3.0
+FN:Dr. Anna Eva Müller
+N:Müller;Anna;Eva;Dr.;
+NICKNAME:Anni
+EMAIL;TYPE=INTERNET;TYPE=HOME:anna@example.org
+item1.EMAIL;TYPE=INTERNET:werkstatt@example.org
+item1.X-ABLabel:Werkstatt
+TEL;TYPE=CELL;TYPE=PREF:0171 3920012
+TEL;TYPE=WORK:+49 30 23125 001
+TEL:+49 30 23125 002
+ADR;TYPE=HOME:;;Hauptstr. 1;Bremen;;28195;Deutschland;Hauptstr. 1\n28195 Br
+ emen
+ORG:Beispiel\, Söhne GmbH;Einkauf
+TITLE:Leitung
+BDAY:--0503
+item2.URL:https\://example.org/anna
+item2.X-ABLabel:_$!<HomePage>!$_
+item3.X-ABDATE:2010-06-12
+item3.X-ABLabel:_$!<Anniversary>!$_
+item4.X-ABRELATEDNAMES:Ben Beispiel
+item4.X-ABLabel:_$!<Brother>!$_
+NOTE:Erste Zeile\nZweite Zeile ist so lang\, dass sie in der Datei umgebro
+ chen wird 🎉
+PHOTO:https://example.com/photo.jpg
+CATEGORIES:myContacts
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+FN:Bäckerei Probe
+N:;;;;
+ORG:Bäckerei Probe
+TEL;TYPE=WORK:+49 30 23125 003
+END:VCARD

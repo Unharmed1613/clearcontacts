@@ -1,0 +1,28 @@
+BEGIN:VCARD
+VERSION:3.0
+PRODID:-//Apple Inc.//iPhone OS 18.0//EN
+N:Muster;Carla;;;
+FN:Carla Muster
+X-PHONETIC-FIRST-NAME:Karla
+ORG:Example Org;
+item1.EMAIL;type=INTERNET;type=pref:carla@example.net
+item1.X-ABLabel:_$!<Other>!$_
+TEL;type=IPHONE;type=CELL;type=VOICE;type=pref:0171 3920014
+item2.TEL:+49 30 23125 006
+item2.X-ABLabel:Ferienhaus
+TEL;type=MAIN:+49 30 23125 007
+item3.ADR;type=HOME;type=pref:;;Am Markt 3\nHinterhaus;Bremen;;28195;Germany
+item3.X-ABADR:de
+item4.URL;type=pref:https://example.net
+item4.X-ABLabel:_$!<HomePage>!$_
+BDAY;X-APPLE-OMIT-YEAR=1604:1604-02-29
+IMPP;X-SERVICE-TYPE=Jabber;type=HOME;type=pref:xmpp:carla@example.net
+IMPP;X-SERVICE-TYPE=Telegram;type=WORK:x-apple:carla%20m
+X-JABBER;type=HOME;type=pref:carla@example.net
+X-SOCIALPROFILE;type=twitter:https://example.com/carla
+PHOTO;ENCODING=b;TYPE=JPEG;X-ABCROP-RECTANGLE=ABClipRect_1&0&0&640&640&AAAAAAAAAAAAAAA
+ AAAAAAA==:/9j/4AABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4fICEiIyQlJicoKSorLC0uLz
+ AxMjM0NTY3ODk6Ozw9Pj9AQUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVpbXF1eX2BhYmNk
+ ZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5/gIGCg4SFhoeIiYqLjI2Oj5CRkpOUlZaXmJ
+ mam5ydnp+goaKjpKWmp6ipqqusra6vsLGys7S1tre4ubq7vL2+v8DBwsPExcbH/9k=
+END:VCARD

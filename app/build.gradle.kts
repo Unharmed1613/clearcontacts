@@ -37,7 +37,7 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
 
@@ -68,9 +68,17 @@ dependencies {
     implementation(libs.androidx.navigation.compose)
     implementation(libs.datastore.preferences)
     implementation(libs.kotlinx.serialization.json)
+    implementation(libs.ez.vcard) {
+        // Only needed for vCards as HTML and JSON.
+        exclude(group = "org.jsoup")
+        exclude(group = "org.freemarker")
+        exclude(group = "com.fasterxml.jackson.core")
+    }
 
     testImplementation(libs.junit)
     testImplementation(libs.coroutines.test)
+    // The JVM, unlike Android, does not load ez-vcard's VCard without the exception that it catches from there.
+    testRuntimeOnly(libs.freemarker)
 
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.rules)
