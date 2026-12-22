@@ -56,6 +56,17 @@ class PhotoForm(
     var note by mutableStateOf<PhotoNote?>(null)
         private set
 
+    /** How [cropping] lies in the view; anew for each image. */
+    var zoom by mutableStateOf(Zoom())
+        private set
+
+    fun changeZoom(change: (Zoom) -> Zoom) {
+        zoom = change(zoom)
+    }
+
+    /** Whether a new photo is chosen that can be dropped again for the one the contact has. */
+    val canKeepStored: Boolean get() = isStored && input is PhotoInput.New
+
     val isShown: Boolean get() = if (input == PhotoInput.Unchanged) isStored else input is PhotoInput.New
     val preview: Bitmap?
         get() = when (val input = input) {
@@ -90,6 +101,8 @@ class PhotoForm(
     }
 
     fun remove() = change(if (isStored) PhotoInput.Removed else PhotoInput.Unchanged)
+
+    fun keepStored() = change(PhotoInput.Unchanged)
 
     /** Where the camera app shall write to; null if there is no space. */
     fun fileForCamera(): Uri? {
@@ -130,6 +143,7 @@ class PhotoForm(
         isWorking = true
         scope.launch {
             try {
+                zoom = Zoom()
                 cropping = withContext(Dispatchers.IO) { readImage(open) }
                 if (cropping == null) note = failure
             } finally {
@@ -149,14 +163,14 @@ class PhotoForm(
         if (isWorking) return
         isWorking = true
         scope.launch {
-            val photo = withContext(Dispatchers.Default) { cropToJpeg(image, rect).let { PhotoInput.New(it, decode(it)) } }
+            val photo = withContext(Dispatchers.Default) { cropToJpeg(image, rect)?.let { PhotoInput.New(it, decode(it)) } }
             isWorking = false
             cropping = null
-            change(photo)
+            if (photo == null) note = PhotoNote.UNREADABLE else change(photo)
         }
     }
 
-    fun change(new: PhotoInput) {
+    private fun change(new: PhotoInput) {
         input = new
         note = null
         onInput()
@@ -168,5 +182,9 @@ class PhotoForm(
         cameraFile = null
     }
 
-    private fun decode(jpeg: ByteArray): Bitmap? = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size)
+    private fun decode(jpeg: ByteArray): Bitmap? = try {
+        BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size)
+    } catch (_: OutOfMemoryError) {
+        null
+    }
 }

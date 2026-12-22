@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Undo
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.PhotoLibrary
@@ -58,6 +59,7 @@ fun PhotoCard(photo: PhotoForm, form: EditForm, enabled: Boolean, sources: Photo
             val canChange = enabled && !photo.isBusy
             PhotoButton(Icons.Outlined.PhotoCamera, R.string.photo_take, canChange, sources.take)
             PhotoButton(Icons.Outlined.PhotoLibrary, R.string.photo_choose, canChange, sources.choose)
+            if (photo.canKeepStored) PhotoButton(Icons.AutoMirrored.Outlined.Undo, R.string.photo_keep, canChange, photo::keepStored)
             if (photo.isShown) PhotoButton(Icons.Outlined.Delete, R.string.photo_remove, canChange, photo::remove)
         }
     }

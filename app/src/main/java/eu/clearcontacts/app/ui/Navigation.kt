@@ -97,7 +97,7 @@ fun ClearContactsNavHost(navController: NavHostController = rememberNavControlle
                             SaveOutcome.Unchanged -> Unit
                             is SaveOutcome.Changed -> {
                                 val undo = outcome.undo
-                                if (undo == null) undoHost.tell(R.string.saved) else undoHost.offer(R.string.saved) { undo.run(app.writer) }
+                                if (undo == null) undoHost.tell(R.string.saved_for_good) else undoHost.offer(R.string.saved) { undo.run(app.writer) }
                             }
                         }
                     },

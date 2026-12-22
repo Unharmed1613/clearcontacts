@@ -16,12 +16,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.listSaver
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -47,16 +42,20 @@ import eu.clearcontacts.app.ui.BackButton
 import eu.clearcontacts.app.ui.ClearTopBar
 import eu.clearcontacts.app.ui.theme.clearColors
 
-private val ZoomSaver = listSaver<Zoom, Float>(save = { listOf(it.scale, it.x, it.y) }, restore = { Zoom(it[0], it[1], it[2]) })
-
 /** Lies over what the round photo in the app will not show; other apps may show the whole square. */
 private val Shade = Color.Black.copy(alpha = 0.45f)
 
-/** Chooses the square of [image] that becomes the photo; untouched it is the middle. */
+/** Chooses the square of [image] that becomes the photo; untouched it is the middle. [onZoom] gets what the fingers do to [zoom]. */
 @Composable
-fun CropScreen(image: Bitmap, enabled: Boolean, onCancel: () -> Unit, onCrop: (Rect4) -> Unit) {
+fun CropScreen(
+    image: Bitmap,
+    zoom: Zoom,
+    onZoom: ((Zoom) -> Zoom) -> Unit,
+    enabled: Boolean,
+    onCancel: () -> Unit,
+    onCrop: (Rect4) -> Unit,
+) {
     val c = clearColors
-    var zoom by rememberSaveable(stateSaver = ZoomSaver) { mutableStateOf(Zoom()) }
     fun rect(view: Int) = cropRect(image.width, image.height, view, zoom.scale, zoom.x * view, zoom.y * view)
     BackHandler(onBack = onCancel)
 
@@ -90,7 +89,9 @@ fun CropScreen(image: Bitmap, enabled: Boolean, onCancel: () -> Unit, onCrop: (R
                         .pointerInput(image) {
                             detectTransformGestures { center, pan, factor, _ ->
                                 val side = size.width.toFloat()
-                                zoom = zoom.moved(image.width, image.height, pan.x / side, pan.y / side, factor, center.x / side - 0.5f, center.y / side - 0.5f)
+                                onZoom {
+                                    it.moved(image.width, image.height, pan.x / side, pan.y / side, factor, center.x / side - 0.5f, center.y / side - 0.5f)
+                                }
                             }
                         },
                 ) {

@@ -95,7 +95,7 @@ fun EditScreen(rawId: Long?, onBack: () -> Unit, onSaved: (SaveOutcome) -> Unit)
     BackHandler(enabled = state.isTouched || photo.input != PhotoInput.Unchanged || state.saving, onBack = leave)
 
     photo.cropping?.let { image ->
-        CropScreen(image, enabled = !photo.isWorking, onCancel = photo::cancelCrop, onCrop = photo::crop)
+        CropScreen(image, photo.zoom, photo::changeZoom, enabled = !photo.isWorking, onCancel = photo::cancelCrop, onCrop = photo::crop)
         return
     }
     val canSave = state.form != null && !state.saving && !photo.isBusy
@@ -171,10 +171,9 @@ private fun problemText(problem: SaveProblem): Int = when (problem) {
     SaveProblem.REJECTED -> R.string.save_rejected
     SaveProblem.GONE -> R.string.save_gone
     SaveProblem.FAILED -> R.string.save_failed
-    SaveProblem.PHOTO -> R.string.save_photo_failed
 }
 
-/** Says what was not saved and why. */
+/** Says why nothing was saved. */
 @Composable
 private fun Problem(problem: SaveProblem, onOpenSettings: () -> Unit) {
     val c = clearColors

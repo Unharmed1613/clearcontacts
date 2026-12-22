@@ -17,7 +17,6 @@ import java.util.zip.DeflaterOutputStream
 import kotlin.math.abs
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -84,7 +83,7 @@ class PhotoImagesTest {
         Canvas(image).drawRect(0f, 0f, 50f, 100f, Paint().apply { color = Color.BLUE })
         file.writeBytes(encoded(image, Bitmap.CompressFormat.PNG))
 
-        val photo = decode(cropToJpeg(readImage { file.inputStream() }!!, Rect4(0, 0, 100, 100)))
+        val photo = decode(cropToJpeg(readImage { file.inputStream() }!!, Rect4(0, 0, 100, 100))!!)
 
         assertColor("transparent", Color.WHITE, photo.getPixel(75, 50))
         assertColor("opaque", Color.BLUE, photo.getPixel(25, 50))
@@ -105,25 +104,21 @@ class PhotoImagesTest {
     @Test
     fun theFinishedPhotoIsSmallEnoughAndNeverEnlarged() {
         val image = fourColors(2000, 1500)
-        assertEquals(720 to 720, decode(cropToJpeg(image, Rect4(250, 0, 1750, 1500))).run { width to height })
-        assertEquals(300 to 300, decode(cropToJpeg(image, Rect4(0, 0, 300, 300))).run { width to height })
-        assertEquals(1 to 1, decode(cropToJpeg(image, Rect4(1999, 1499, 2000, 1500))).run { width to height })
+        assertEquals(720 to 720, decode(cropToJpeg(image, Rect4(250, 0, 1750, 1500))!!).run { width to height })
+        assertEquals(300 to 300, decode(cropToJpeg(image, Rect4(0, 0, 300, 300))!!).run { width to height })
+        assertEquals(1 to 1, decode(cropToJpeg(image, Rect4(1999, 1499, 2000, 1500))!!).run { width to height })
     }
 
     @Test
     fun onlyTheCropIsInThePhoto() {
-        val photo = decode(cropToJpeg(fourColors(2000, 1500), Rect4(0, 0, 700, 700)))
+        val photo = decode(cropToJpeg(fourColors(2000, 1500), Rect4(0, 0, 700, 700))!!)
         listOf(5 to 5, 694 to 5, 5 to 694, 694 to 694).forEach { (x, y) -> assertColor("$x, $y", Color.RED, photo.getPixel(x, y)) }
     }
 
     @Test
-    fun theSameImageIsRecognizedInAnotherSize() {
-        val large = encoded(fourColors(720, 720), Bitmap.CompressFormat.JPEG)
-        val small = encoded(Bitmap.createScaledBitmap(decode(large), 96, 96, true), Bitmap.CompressFormat.JPEG)
-        assertTrue(isSameImage(large, small))
-        val other = Bitmap.createBitmap(720, 720, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.GRAY) }
-        assertFalse(isSameImage(large, encoded(other, Bitmap.CompressFormat.JPEG)))
-        assertFalse(isSameImage(large, byteArrayOf(1)))
+    fun aCropThatCannotBeMadeIsNoCrash() {
+        assertNull(cropToJpeg(fourColors(100, 100), Rect4(0, 0, 200, 200)))
+        assertNull(cropToJpeg(fourColors(100, 100).apply { recycle() }, Rect4(0, 0, 100, 100)))
     }
 
     /** Red, green, yellow and blue quarters. */

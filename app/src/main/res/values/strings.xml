@@ -43,6 +43,7 @@
     <string name="edit">Edit</string>
     <string name="save">Save</string>
     <string name="saved">Saved</string>
+    <string name="saved_for_good">Saved. This change cannot be undone.</string>
     <string name="undo">Undo</string>
     <string name="undone">Change undone</string>
     <string name="undo_conflict">Not undone: the contact has been changed since.</string>
@@ -70,7 +71,7 @@
     <string name="save_no_access">Without access to your contacts nothing can be saved.</string>
     <string name="save_rejected">This account takes no new contacts. Please choose another one.</string>
     <string name="save_gone">This contact has been deleted in the meantime. Nothing was saved.</string>
-    <string name="save_failed">Could not save. Please try again.</string>
+    <string name="save_failed">Could not save. Nothing was changed. Please try again.</string>
     <string name="accounts">Accounts</string>
     <string name="accounts_hint">Contacts of accounts that are switched off do not appear in the list and the search. Nothing is deleted.</string>
     <string name="account_locked">Android currently stores new contacts only in the account that is chosen as default in the settings.</string>
@@ -119,6 +120,7 @@
     <string name="photo_take">Take photo</string>
     <string name="photo_choose">Choose photo</string>
     <string name="photo_remove">Remove photo</string>
+    <string name="photo_keep">Keep previous photo</string>
     <string name="photo_loading">Loading image</string>
     <string name="photo_nothing_chosen">No photo was selected.</string>
     <string name="photo_unreadable">This image cannot be opened. Please choose another one.</string>
@@ -126,7 +128,6 @@
     <string name="photo_no_camera">There is no app on this phone that can take a photo.</string>
     <string name="photo_no_gallery">There is no app on this phone that can choose a photo.</string>
     <string name="photo_replaced">another photo</string>
-    <string name="save_photo_failed">Your other details are saved, but the new photo is not. Save again to retry.</string>
     <string name="crop_title">Crop photo</string>
     <string name="crop_hint">Move with one finger, zoom with two.</string>
     <string name="crop_image">Section of the photo</string>

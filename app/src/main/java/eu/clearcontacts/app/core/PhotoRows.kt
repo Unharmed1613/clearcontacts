@@ -26,6 +26,6 @@ fun RawContact.withFullPhoto(full: ByteArray?): RawContact? {
     )
 }
 
-/** What storing [jpeg] as the photo does to the rows, for [isResultOf]. */
+/** The change that makes [jpeg] the photo. */
 fun RawContact.photoWrite(jpeg: ByteArray): RowChange =
     photos.firstOrNull()?.let { RowChange.Update(it.copy(blob = jpeg)) } ?: RowChange.Insert(DataRow(0, MimeTypes.PHOTO, emptyMap(), blob = jpeg))

@@ -15,6 +15,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.net.Uri
 import android.os.Build
+import android.os.TransactionTooLargeException
 import android.provider.ContactsContract
 import android.provider.ContactsContract.Data
 import android.provider.ContactsContract.RawContacts
@@ -28,7 +29,9 @@ import eu.clearcontacts.app.core.DataRow
 import eu.clearcontacts.app.core.MimeTypes
 import eu.clearcontacts.app.core.RawContact
 import eu.clearcontacts.app.core.RowChange
+import eu.clearcontacts.app.core.photoWrite
 import java.io.ByteArrayOutputStream
+import kotlin.random.Random
 import java.io.FileNotFoundException
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
@@ -391,8 +394,6 @@ class ContactWriterTest {
 
         assertEquals(WriteResult.Conflict, writer.setStarred(contactId, true))
         assertEquals(WriteResult.Conflict, writer.setLinked(listOf(kept.id, gone.id), true))
-        assertEquals(WriteResult.Conflict, writer.setPhoto(gone.id, jpeg(Color.RED)))
-        assertEquals(WriteResult.Conflict, writer.setPhoto(gone.id, null))
 
         assertEquals(kept, raw(kept.id))
         assertEquals(0, count(Data.CONTENT_URI, "${Data.RAW_CONTACT_ID}=${gone.id}"))
@@ -425,52 +426,84 @@ class ContactWriterTest {
     }
 
     @Test
-    fun setPhotoStoresReplacesAndRemoves() = runBlocking {
-        val raw = create("ZZ Test Bild", phone("0421 1"))
+    fun updateStoresAWholePhotoReplacesAndRemovesIt() = runBlocking {
+        val before = create("ZZ Test Bild", phone("0421 1"))
 
-        done(writer.setPhoto(raw.id, jpeg(Color.RED)))
-        assertColor(Color.RED, raw.id)
+        storePhoto(before.id, jpeg(Color.RED))
+        assertColor(Color.RED, before.id)
+        assertWhole(before.id)
 
         // Like a motion photo: the picture ends long before the file.
-        done(writer.setPhoto(raw.id, jpeg(Color.BLUE) + ByteArray(2_000_000)))
-        assertColor(Color.BLUE, raw.id)
+        storePhoto(before.id, jpeg(Color.BLUE) + ByteArray(500_000))
+        assertColor(Color.BLUE, before.id)
+        assertWhole(before.id)
 
-        val failed = writer.setPhoto(raw.id, byteArrayOf(1, 2, 3))
-        assertTrue("$failed", failed is WriteResult.Failed)
-        assertColor(Color.BLUE, raw.id)
+        // The size of a thumbnail: Android keeps no file for it, and none of the old one may stay.
+        storePhoto(before.id, jpeg(Color.GREEN, size = 64))
+        assertColor(Color.GREEN, before.id)
+        assertNull(raw(before.id).only(MimeTypes.PHOTO).values[14])
 
-        repeat(2) { done(writer.setPhoto(raw.id, null)) }
-        assertEquals(raw.rows, raw(raw.id).rows)
-    }
+        storePhoto(before.id, jpeg(Color.RED))
+        assertWhole(before.id)
 
-    @Test
-    fun setPhotoReplacesALargePhotoByASmallOneCompletely() = runBlocking {
-        val raw = create("ZZ Test Klein")
-        done(writer.setPhoto(raw.id, jpeg(Color.RED)))
-
-        done(writer.setPhoto(raw.id, jpeg(Color.BLUE, size = 64)))
-        assertColor(Color.BLUE, raw.id)
-        // Android keeps no file for a photo this small.
-        assertNull(raw(raw.id).only(MimeTypes.PHOTO).values[14])
-
-        done(writer.setPhoto(raw.id, jpeg(Color.RED)))
-        assertColor(Color.RED, raw.id)
-        assertEquals(720, displayPhoto(raw.id)!!.width)
+        val raw = raw(before.id)
+        done(writer.update(raw, listOf(RowChange.Delete(raw.only(MimeTypes.PHOTO).id))))
+        assertEquals(before.rows, raw(before.id).rows)
 
         // As the first photo, too.
         assertColor(Color.BLUE, done(writer.create(device, listOf(name("ZZ Test Klein Neu"), photo(jpeg(Color.BLUE, size = 64))))))
     }
 
     @Test
-    fun updateReplacesALargePhotoByASmallOneCompletely() = runBlocking {
-        val id = create("ZZ Test Klein Zeile").id
-        done(writer.setPhoto(id, jpeg(Color.RED)))
+    fun updateChangesNothingIfThePhotoCannotBeStored() = runBlocking {
+        val id = create("ZZ Test Kaputt").id
+        storePhoto(id, jpeg(Color.RED))
         val raw = raw(id)
 
-        done(writer.update(raw, listOf(RowChange.Update(raw.only(MimeTypes.PHOTO).copy(blob = jpeg(Color.BLUE, size = 64))))))
+        // The first is no picture at all, the second only turns out to be none when it is decoded.
+        listOf(byteArrayOf(1, 2, 3), undecodable(jpeg(Color.BLUE))).forEach {
+            val result = writer.update(raw, listOf(RowChange.Insert(note("neu")), raw.photoWrite(it)))
+            assertTrue("$result", result is WriteResult.Failed)
+            assertEquals(raw, raw(id))
+        }
+        assertColor(Color.RED, id)
+    }
 
-        assertColor(Color.BLUE, id)
-        assertNull(raw(id).only(MimeTypes.PHOTO).values[14])
+    @Test
+    fun updateCompressesAPhotoMoreIfOtherwiseItIsTooMuchAtOnce() = runBlocking {
+        val raw = create("ZZ Test Viel")
+        val noise = noise()
+        // A letter takes two bytes. Together a little more than the megabyte Android allows.
+        val note = note("x".repeat((1024 * 1024 - noise.size) / 2 + 20_000))
+
+        done(writer.update(raw, listOf(RowChange.Insert(note), raw.photoWrite(noise))))
+
+        assertTrue(note.values[1] == raw(raw.id).only(MimeTypes.NOTE).values[1])
+        assertWhole(raw.id)
+    }
+
+    @Test
+    fun updateChangesNothingIfItIsTooMuchAtOnceInAnyCase() = runBlocking {
+        val raw = create("ZZ Test Zu Viel")
+        listOf(listOf(note("x".repeat(490_000)), photo(noise())), listOf(note("x".repeat(600_000)))).forEach { rows ->
+            val result = writer.update(raw, rows.map { RowChange.Insert(it) })
+            assertTrue("$result", result is WriteResult.Failed && result.cause is TransactionTooLargeException)
+            assertTrue(raw == raw(raw.id))
+        }
+    }
+
+    private suspend fun storePhoto(rawId: Long, data: ByteArray) = raw(rawId).let { done(writer.update(it, listOf(it.photoWrite(data)))) }
+
+    private fun assertWhole(rawId: Long) {
+        assertTrue("not only a thumbnail", raw(rawId).only(MimeTypes.PHOTO).values[14] != null)
+        assertEquals(720, displayPhoto(rawId)!!.width)
+    }
+
+    /** A photo that JPEG cannot make small. */
+    private fun noise(): ByteArray {
+        val random = Random(1)
+        val bitmap = Bitmap.createBitmap(IntArray(720 * 720) { random.nextInt() or 0xFF000000.toInt() }, 720, 720, Bitmap.Config.ARGB_8888)
+        return ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) }.toByteArray()
     }
 
     @Test
@@ -491,7 +524,7 @@ class ContactWriterTest {
                 ),
             )
             assertEquals(WriteResult.Conflict, writer.update(raw, listOf(RowChange.Insert(note("neu")))))
-            done(writer.setPhoto(raw.id, jpeg(Color.RED)))
+            raw(raw.id).let { done(writer.update(it, listOf(it.photoWrite(jpeg(Color.RED))))) }
             done(writer.setStarred(contactIdOf(raw.id), true))
 
             val after = raw(raw.id)
@@ -526,8 +559,7 @@ class ContactWriterTest {
             { it.delete(listOf(1)) },
             { it.setStarred(1, true) },
             { it.setLinked(listOf(1, 2), true) },
-            { it.setPhoto(1, jpeg) },
-            { it.setPhoto(1, null) },
+            { it.update(raw, listOf(raw.photoWrite(jpeg))) },
         )
         val refused = ContactWriter(throwing { SecurityException("refused") }, accounts)
         val cancelled = ContactWriter(throwing { CancellationException("cancelled") }, accounts)

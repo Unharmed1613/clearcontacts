@@ -6,10 +6,13 @@ import android.content.ContentResolver
 import android.content.ContentUris
 import android.content.ContentValues
 import android.content.OperationApplicationException
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.os.TransactionTooLargeException
 import android.provider.ContactsContract
 import android.provider.ContactsContract.AggregationExceptions
+import android.provider.ContactsContract.CommonDataKinds.Photo
 import android.provider.ContactsContract.Contacts
 import android.provider.ContactsContract.Data
 import android.provider.ContactsContract.DisplayPhoto
@@ -19,6 +22,7 @@ import eu.clearcontacts.app.core.DataRow
 import eu.clearcontacts.app.core.MimeTypes
 import eu.clearcontacts.app.core.RawContact
 import eu.clearcontacts.app.core.RowChange
+import java.io.ByteArrayOutputStream
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -49,6 +53,9 @@ private const val MAX_OPERATIONS = 499
 /** The provider stores photos in the background; this is how long it may take. */
 private const val PHOTO_TIMEOUT_MS = 10_000L
 private const val PHOTO_POLL_MS = 50L
+
+/** For a photo that would not fit otherwise, as a JPEG quality. */
+private const val LOW_QUALITY = 60
 
 /**
  * The only place that changes Android's contacts. Each call is written completely or not at all, with
@@ -100,14 +107,23 @@ class ContactWriter(private val resolver: ContentResolver, private val accounts:
      * Applies [changes] to [raw], if it still is as it was read. Of an updated row only the columns that
      * differ from [raw] are written: Android then composes the full name or address from its changed
      * parts. If the first column differs, the row is written as given. A missing blob means
-     * "not read" and never clears one.
+     * "not read" and never clears one. If all of it is too much for one transaction, photos are
+     * compressed more, once; if that does not help either, nothing is written.
      */
     suspend fun update(raw: RawContact, changes: List<RowChange>): WriteResult = write {
+        try {
+            applyChanges(raw, changes)
+        } catch (e: TransactionTooLargeException) {
+            applyChanges(raw, changes.map(::withLighterPhoto).also { if (it == changes) throw e })
+        }
+    }
+
+    private fun applyChanges(raw: RawContact, changes: List<RowChange>): WriteResult {
         val assertion = assertUnchanged(raw)
         val operations = mutableListOf(assertion)
         changes.forEach { addChange(operations, raw, it) }
-        if (operations.size == 1) return@write WriteResult.Done(raw.id)
-        try {
+        if (operations.size == 1) return WriteResult.Done(raw.id)
+        return try {
             apply(operations)
             WriteResult.Done(raw.id)
         } catch (e: OperationApplicationException) {
@@ -150,22 +166,6 @@ class ContactWriter(private val resolver: ContentResolver, private val accounts:
         applyIfExisting(operations, ids.first())
     }
 
-    /** Replaces the photo, or removes it if [jpeg] is null; with [unchangedSince] only if the contact still is as it was read there. */
-    suspend fun setPhoto(rawId: Long, jpeg: ByteArray?, unchangedSince: RawContact? = null): WriteResult = write {
-        require(unchangedSince == null || unchangedSince.id == rawId) { "Not the same Raw contact" }
-        val assertion = unchangedSince?.let(::assertUnchanged) ?: assertExists(rawId)
-        if (jpeg == null) {
-            val removal = ContentProviderOperation.newDelete(Data.CONTENT_URI)
-                .withSelection("${Data.RAW_CONTACT_ID}=? AND ${Data.MIMETYPE}=?", arrayOf(rawId.toString(), MimeTypes.PHOTO))
-                .build()
-            return@write applyIfExisting(listOf(assertion, removal), rawId)
-        }
-        requirePicture(jpeg)
-        val existence = applyIfExisting(listOf(assertion), rawId)
-        if (existence is WriteResult.Done) withContext(NonCancellable) { storePhoto(rawId, jpeg) }
-        existence
-    }
-
     private suspend fun write(block: suspend () -> WriteResult): WriteResult = withContext(Dispatchers.IO) {
         try {
             block()
@@ -183,7 +183,7 @@ class ContactWriter(private val resolver: ContentResolver, private val accounts:
         return resolver.applyBatch(ContactsContract.AUTHORITY, ArrayList(operations))
     }
 
-    /** [apply] for operations of which only the assertion about the Raw contact can fail. */
+    /** [apply] for operations of which only the [assertExists] can fail. */
     private fun applyIfExisting(operations: List<ContentProviderOperation>, rawId: Long): WriteResult = try {
         apply(operations)
         WriteResult.Done(rawId)
@@ -211,28 +211,51 @@ class ContactWriter(private val resolver: ContentResolver, private val accounts:
     private fun addChange(operations: MutableList<ContentProviderOperation>, raw: RawContact, change: RowChange) {
         when (change) {
             is RowChange.Insert -> {
-                val isPhoto = change.row.mimeType == MimeTypes.PHOTO
-                if (isPhoto) picture(change.row)
+                val photo = if (change.row.mimeType == MimeTypes.PHOTO) picture(change.row) else null
                 operations += ContentProviderOperation.newInsert(Data.CONTENT_URI)
                     .withValue(Data.RAW_CONTACT_ID, raw.id)
                     .withValues(insertValues(change.row))
                     .build()
                 // The provider skips a photo it cannot decode without an error.
-                if (isPhoto) {
-                    operations += ContentProviderOperation.newAssertQuery(Data.CONTENT_URI)
-                        .withSelection("${Data._ID}=?", arrayOf(""))
-                        .withSelectionBackReference(0, operations.lastIndex)
-                        .withExpectedCount(1)
-                        .build()
-                }
+                if (photo != null) operations += assertStored(photo, arrayOf("")) { withSelectionBackReference(0, operations.lastIndex) }
             }
             is RowChange.Update -> {
                 val values = updateValues(raw.row(change.row.id), change.row)
                 if (values.size() > 0) operations += ofRow(ContentProviderOperation.newUpdate(Data.CONTENT_URI), raw, change.row.id).withValues(values).build()
+                // A photo it cannot decode leaves the row as it is, which then does not count as updated and fails above.
+                val photo = if (change.row.mimeType == MimeTypes.PHOTO) values.getAsByteArray(Data.DATA15) else null
+                if (photo != null) operations += assertStored(photo, arrayOf(change.row.id.toString()))
             }
             is RowChange.Delete ->
                 operations += ofRow(ContentProviderOperation.newDelete(Data.CONTENT_URI), raw, raw.row(change.rowId).id).build()
         }
+    }
+
+    /** Fails if the row with the id [rowId] does not hold [photo], or only its thumbnail because the file could not be written. */
+    private fun assertStored(
+        photo: ByteArray,
+        rowId: Array<String>,
+        refer: ContentProviderOperation.Builder.() -> Unit = {},
+    ): ContentProviderOperation {
+        val whole = if (longerSide(photo) > thumbnailSize()) " AND ${Photo.PHOTO_FILE_ID} IS NOT NULL" else ""
+        return ContentProviderOperation.newAssertQuery(Data.CONTENT_URI)
+            .withSelection("${Data._ID}=? AND ${Data.DATA15} IS NOT NULL$whole", rowId)
+            .apply(refer)
+            .withExpectedCount(1)
+            .build()
+    }
+
+    private fun withLighterPhoto(change: RowChange): RowChange = when (change) {
+        is RowChange.Insert -> change.copy(row = withLighterPhoto(change.row))
+        is RowChange.Update -> change.copy(row = withLighterPhoto(change.row))
+        is RowChange.Delete -> change
+    }
+
+    private fun withLighterPhoto(row: DataRow): DataRow {
+        if (row.mimeType != MimeTypes.PHOTO || row.blob == null) return row
+        val picture = BitmapFactory.decodeByteArray(row.blob, 0, row.blob.size) ?: return row
+        val lighter = ByteArrayOutputStream().also { picture.compress(Bitmap.CompressFormat.JPEG, LOW_QUALITY, it) }.toByteArray()
+        return if (lighter.isNotEmpty() && lighter.size < row.blob.size) row.copy(blob = lighter) else row
     }
 
     private fun RawContact.row(rowId: Long): DataRow =
@@ -307,20 +330,8 @@ class ContactWriter(private val resolver: ContentResolver, private val accounts:
         }
     }
 
-    /** Hands [jpeg] to the provider and waits until it is stored; throws if that does not happen. */
+    /** Hands [jpeg] to the provider as the first photo of a new contact and waits until it is stored; throws if that does not happen. */
     private suspend fun storePhoto(rawId: Long, jpeg: ByteArray) {
-        val before = photoVersions(rawId)
-        val row = before.keys.firstOrNull()
-        if (row != null && longerSide(jpeg) <= thumbnailSize()) {
-            // Through the file below, Android would only replace the thumbnail and keep the old large photo.
-            val replacement = ContentProviderOperation.newUpdate(Data.CONTENT_URI)
-                .withSelection("${Data._ID}=? AND ${Data.RAW_CONTACT_ID}=?", arrayOf(row.toString(), rawId.toString()))
-                .withExpectedCount(1)
-                .withValue(Data.DATA15, jpeg)
-                .build()
-            apply(listOf(replacement))
-            return
-        }
         val uri = Uri.withAppendedPath(rawUri(rawId), RawContacts.DisplayPhoto.CONTENT_DIRECTORY)
         val file = checkNotNull(resolver.openAssetFileDescriptor(uri, "rw"))
         val problem = try {
@@ -331,20 +342,19 @@ class ContactWriter(private val resolver: ContentResolver, private val accounts:
             e
         }
         withTimeoutOrNull(PHOTO_TIMEOUT_MS) {
-            while (photoVersions(rawId).let { it.isEmpty() || it == before }) delay(PHOTO_POLL_MS)
+            while (!hasPhoto(rawId)) delay(PHOTO_POLL_MS)
         } ?: throw IOException("The photo was not stored", problem)
     }
 
-    /** The photo rows of a Raw contact, the shown one first, with the version that changes on every write. */
-    private fun photoVersions(rawId: Long): Map<Long, Int> = checkNotNull(
+    private fun hasPhoto(rawId: Long): Boolean = checkNotNull(
         resolver.query(
             Data.CONTENT_URI,
-            arrayOf(Data._ID, Data.DATA_VERSION),
+            arrayOf(Data._ID),
             "${Data.RAW_CONTACT_ID}=? AND ${Data.MIMETYPE}=?",
             arrayOf(rawId.toString(), MimeTypes.PHOTO),
-            "${Data.IS_PRIMARY} DESC",
+            null,
         ),
-    ).use { cursor -> buildMap { while (cursor.moveToNext()) put(cursor.getLong(0), cursor.getInt(1)) } }
+    ).use { it.count > 0 }
 
     private fun firstRawId(contactId: Long): Long? = checkNotNull(
         resolver.query(

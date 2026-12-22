@@ -42,6 +42,7 @@
     <string name="edit">Bearbeiten</string>
     <string name="save">Speichern</string>
     <string name="saved">Gespeichert</string>
+    <string name="saved_for_good">Gespeichert. Diese Änderung lässt sich nicht zurücknehmen.</string>
     <string name="undo">Rückgängig</string>
     <string name="undone">Änderung zurückgenommen</string>
     <string name="undo_conflict">Nicht zurückgenommen: Der Kontakt wurde inzwischen geändert.</string>
@@ -69,7 +70,7 @@
     <string name="save_no_access">Ohne Zugriff auf deine Kontakte lässt sich nichts speichern.</string>
     <string name="save_rejected">Dieses Konto nimmt keine neuen Kontakte an. Bitte wähle ein anderes.</string>
     <string name="save_gone">Der Kontakt wurde inzwischen gelöscht. Es wurde nichts gespeichert.</string>
-    <string name="save_failed">Speichern hat nicht geklappt. Bitte noch einmal versuchen.</string>
+    <string name="save_failed">Speichern hat nicht geklappt. Es wurde nichts geändert. Bitte noch einmal versuchen.</string>
     <string name="accounts">Konten</string>
     <string name="accounts_hint">Kontakte aus ausgeschalteten Konten erscheinen nicht in Liste und Suche. Gelöscht wird dabei nichts.</string>
     <string name="account_locked">Android speichert neue Kontakte zurzeit nur im Konto, das in den Einstellungen als Standard gewählt ist.</string>
@@ -118,6 +119,7 @@
     <string name="photo_take">Foto aufnehmen</string>
     <string name="photo_choose">Foto auswählen</string>
     <string name="photo_remove">Foto entfernen</string>
+    <string name="photo_keep">Bisheriges Foto behalten</string>
     <string name="photo_loading">Bild wird geladen</string>
     <string name="photo_nothing_chosen">Es wurde kein Foto ausgewählt.</string>
     <string name="photo_unreadable">Dieses Bild lässt sich nicht öffnen. Bitte wähle ein anderes.</string>
@@ -125,7 +127,6 @@
     <string name="photo_no_camera">Auf diesem Handy gibt es keine App, die Fotos aufnehmen kann.</string>
     <string name="photo_no_gallery">Auf diesem Handy gibt es keine App, mit der sich Fotos auswählen lassen.</string>
     <string name="photo_replaced">anderes Foto</string>
-    <string name="save_photo_failed">Deine übrigen Angaben sind gespeichert, das neue Foto aber nicht. Tippe noch einmal auf „Speichern“.</string>
     <string name="crop_title">Ausschnitt</string>
     <string name="crop_hint">Mit einem Finger verschieben, mit zweien vergrößern.</string>
     <string name="crop_image">Ausschnitt des Fotos</string>

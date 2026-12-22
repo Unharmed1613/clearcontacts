@@ -9,6 +9,9 @@ import android.view.MotionEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.activity.compose.setContent
 import androidx.annotation.StringRes
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import eu.clearcontacts.app.MainActivity
@@ -28,6 +31,7 @@ class CropScreenTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private lateinit var activity: MainActivity
     private var cropped: Rect4? = null
+    private var zoom by mutableStateOf(Zoom())
 
     @Before
     fun show() {
@@ -36,7 +40,7 @@ class CropScreenTest {
         ) as MainActivity
         val image = Bitmap.createBitmap(1200, 1600, Bitmap.Config.ARGB_8888)
         instrumentation.runOnMainSync {
-            activity.setContent { ClearContactsTheme { CropScreen(image, enabled = true, onCancel = {}, onCrop = { cropped = it }) } }
+            activity.setContent { ClearContactsTheme { CropScreen(image, zoom, { zoom = it(zoom) }, enabled = true, onCancel = {}, onCrop = { cropped = it }) } }
         }
     }
 
