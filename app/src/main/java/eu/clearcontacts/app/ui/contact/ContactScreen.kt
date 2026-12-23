@@ -111,18 +111,20 @@ import java.util.Locale
 import kotlinx.coroutines.launch
 
 /**
- * One Contact with its Quick actions. [onExport] gets its id and lookup key, which may not be those it was opened with. Editing
- * concerns one of its Raw contacts, whose id [onEdit] gets, and [onMove] gets any of them; deleting all that can be deleted, whose ids [onDelete] gets after the user has agreed. [onUnlinked] gets the result of
+ * One Contact with its Quick actions: the one that the Raw contact [rawId] belongs to, see [ContactViewModel]. [onExport] and
+ * [onMove] get the Raw contact that it is about by then. Editing concerns one of its Raw contacts, whose id [onEdit] gets;
+ * deleting all that can be deleted, whose ids [onDelete] gets after the user has agreed. [onUnlinked] gets the result of
  * separating the parts, and their ids.
  */
 @Composable
 fun ContactScreen(
     contactId: Long,
     lookupKey: String,
+    rawId: Long,
     snackbar: SnackbarHostState,
     onBack: () -> Unit,
     onEdit: (Long) -> Unit,
-    onExport: (contactId: Long, lookupKey: String) -> Unit,
+    onExport: (Long) -> Unit,
     onMove: (Long) -> Unit,
     onDelete: (List<Long>) -> Unit,
     onUnlinked: (WriteResult, List<Long>) -> Unit,
@@ -131,7 +133,7 @@ fun ContactScreen(
     val activity = checkNotNull(LocalActivity.current)
     val scope = rememberCoroutineScope()
     val app = context.applicationContext as Application
-    val viewModel: ContactViewModel = viewModel(key = "contact-$contactId") { ContactViewModel(app, contactId, lookupKey) }
+    val viewModel: ContactViewModel = viewModel(key = "contact-$rawId") { ContactViewModel(app, contactId, lookupKey, rawId) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val shown = state as? ContactScreenState.Shown
     val editable = shown?.let { writableParts(it.contact.raws, it.accounts) }.orEmpty()
@@ -204,9 +206,9 @@ fun ContactScreen(
                     if (shown != null) {
                         OverflowMenu(
                             listOfNotNull(
-                                MenuEntry(R.string.export) { onExport(shown.contact.id, shown.contact.lookupKey) },
+                                MenuEntry(R.string.export) { onExport(shown.rawId) },
                                 // Also if it cannot be moved: the screen says why.
-                                MenuEntry(R.string.move) { onMove(shown.contact.raws.first().id) },
+                                MenuEntry(R.string.move) { onMove(shown.rawId) },
                                 if (shown.contact.raws.size > 1) MenuEntry(R.string.unlink, unlink) else null,
                                 if (deletion != null) MenuEntry(R.string.delete, askToDelete) else null,
                             ),

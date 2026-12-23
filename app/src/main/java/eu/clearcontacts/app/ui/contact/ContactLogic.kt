@@ -1,6 +1,7 @@
 package eu.clearcontacts.app.ui.contact
 
 import eu.clearcontacts.app.core.AccountRef
+import eu.clearcontacts.app.core.Contact
 import eu.clearcontacts.app.core.DataRow
 import eu.clearcontacts.app.core.MimeTypes
 import eu.clearcontacts.app.core.NoteBlock
@@ -8,6 +9,15 @@ import eu.clearcontacts.app.core.RawContact
 import eu.clearcontacts.app.data.AccountInfo
 import eu.clearcontacts.app.data.AccountKind
 import eu.clearcontacts.app.ui.accounts.writableParts
+
+/** The Contact that the Raw contact [rawId] belongs to. */
+fun List<Contact>.withRaw(rawId: Long): Contact? = firstOrNull { contact -> contact.raws.any { it.id == rawId } }
+
+/**
+ * The Raw contact that a screen of this Contact stays with if the parts are separated: the first of [known], those that it has
+ * shown so far, that is still there. Otherwise the one that gives the name.
+ */
+fun Contact.anchor(known: List<Long>): Long = known.firstOrNull { id -> raws.any { it.id == id } } ?: namedAfter.id
 
 /** The kinds of data on the contact screen, from top to bottom. */
 private val SHOWN = listOf(

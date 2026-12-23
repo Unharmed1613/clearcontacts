@@ -409,23 +409,22 @@ class ContactWriterTest {
         val ids = listOf("ZZ Test Stern A", "ZZ Test Stern B").map { TestContacts.create(it) }
         val raws = ids.map { rawIn(it) }
         TestContacts.link(ids[0], ids[1])
-        val contactId = contactIdOf(raws[0].id)
+        assertEquals(contactIdOf(raws[0].id), contactIdOf(raws[1].id))
 
-        done(writer.setStarred(contactId, true))
+        done(writer.setStarred(raws[0].id, true))
         assertEquals(listOf(true, true), raws.map { raw(it.id).starred })
 
-        done(writer.setStarred(contactId, false))
+        done(writer.setStarred(raws[1].id, false))
         assertEquals(listOf(false, false), raws.map { raw(it.id).starred })
     }
 
     @Test
     fun changesToAContactThatIsGoneAreConflicts() = runBlocking {
-        val contactId = TestContacts.create("ZZ Test Weg")
-        val gone = rawIn(contactId)
+        val gone = rawIn(TestContacts.create("ZZ Test Weg"))
         TestContacts.deleteAll()
         val kept = create("ZZ Test Da")
 
-        assertEquals(WriteResult.Conflict, writer.setStarred(contactId, true))
+        assertEquals(WriteResult.Conflict, writer.setStarred(gone.id, true))
         assertEquals(WriteResult.Conflict, writer.setLinked(listOf(kept.id, gone.id), true))
 
         assertEquals(kept, raw(kept.id))
@@ -557,7 +556,7 @@ class ContactWriterTest {
             )
             assertEquals(WriteResult.Conflict, writer.update(raw, listOf(RowChange.Insert(note("neu")))))
             raw(raw.id).let { done(writer.update(it, listOf(it.photoWrite(jpeg(Color.RED))))) }
-            done(writer.setStarred(contactIdOf(raw.id), true))
+            done(writer.setStarred(raw.id, true))
 
             val after = raw(raw.id)
             assertEquals(device, after.account)

@@ -93,7 +93,15 @@ data class Contact(
     val displayNameAlt: String?,
     val photoUri: String?,
     val raws: List<RawContact>,
+    /** The Raw contact that Android takes the name from; 0 if it was not asked for. */
+    val nameRawId: Long = 0,
 ) {
+    /** The one of [raws] whose name the user sees, as far as that is known. */
+    val namedAfter: RawContact
+        get() = raws.firstOrNull { it.id == nameRawId }
+            ?: raws.firstOrNull { raw -> raw.rows.any { it.mimeType == MimeTypes.NAME && it.values[1] == displayName } }
+            ?: raws.first()
+
     val phones: List<DataRow> get() = rows(MimeTypes.PHONE)
     val emails: List<DataRow> get() = rows(MimeTypes.EMAIL)
     val addresses: List<DataRow> get() = rows(MimeTypes.ADDRESS)

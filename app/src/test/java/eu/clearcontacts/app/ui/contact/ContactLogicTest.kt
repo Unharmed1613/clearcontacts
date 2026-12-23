@@ -1,6 +1,7 @@
 package eu.clearcontacts.app.ui.contact
 
 import eu.clearcontacts.app.core.AccountRef
+import eu.clearcontacts.app.core.Contact
 import eu.clearcontacts.app.core.DataRow
 import eu.clearcontacts.app.core.MimeTypes
 import eu.clearcontacts.app.core.RawContact
@@ -99,6 +100,29 @@ class ContactLogicTest {
         assertEquals("anna@example.org", accountLabel(AccountRef("anna@example.org", "com.google"), emptyList(), "Device"))
         assertEquals("org.example", accountLabel(AccountRef(null, "org.example"), emptyList(), "Device"))
         assertEquals("Device", accountLabel(AccountRef(null, null), emptyList(), "Device"))
+    }
+
+    @Test
+    fun `after a link is undone, the screen stays with the part it was opened for, whoever keeps the id`() {
+        fun raw(id: Long) = RawContact(id, AccountRef(null, null), null, 1, false, emptyList())
+        fun contact(id: Long, vararg raws: RawContact) = Contact(id, "key", null, null, null, raws.toList())
+        val (anna, ben) = listOf(raw(11), raw(12))
+
+        assertEquals(7L, listOf(contact(7, anna, ben)).withRaw(ben.id)?.id)
+        for (contacts in listOf(listOf(contact(7, anna), contact(8, ben)), listOf(contact(7, ben), contact(8, anna)))) {
+            assertEquals(listOf(anna), contacts.withRaw(anna.id)?.raws)
+            assertEquals(listOf(ben), contacts.withRaw(ben.id)?.raws)
+        }
+        assertEquals("rather nobody than somebody else", null, listOf(contact(7, ben)).withRaw(anna.id))
+    }
+
+    @Test
+    fun `the screen stays with its part as long as that is there, then with one that was shown with it`() {
+        fun contact(vararg ids: Long) = Contact(7, "key", null, null, null, ids.map { RawContact(it, AccountRef(null, null), null, 1, false, emptyList()) })
+
+        assertEquals(12L, contact(11, 12, 13).anchor(listOf(12, 11)))
+        assertEquals(11L, contact(11, 13).anchor(listOf(12, 11)))
+        assertEquals("nothing known of it yet", 13L, contact(11, 13).copy(nameRawId = 13).anchor(listOf(12)))
     }
 
     @Test

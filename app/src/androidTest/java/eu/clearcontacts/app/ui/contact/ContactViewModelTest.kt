@@ -10,6 +10,7 @@ import eu.clearcontacts.app.FragileContacts.Failure
 import eu.clearcontacts.app.TestContacts
 import eu.clearcontacts.app.contact
 import eu.clearcontacts.app.core.Contact
+import eu.clearcontacts.app.data.WriteResult
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -21,6 +22,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -47,7 +49,7 @@ class ContactViewModelTest {
 
     /** A screen for [contact] that is being looked at. */
     private fun open(contact: Contact) =
-        ContactViewModel(app, contact.id, contact.lookupKey, contacts.reader(scope)).also { scope.launch { it.state.collect {} } }
+        ContactViewModel(app, contact.id, contact.lookupKey, contact.namedAfter.id, contacts.reader(scope)).also { scope.launch { it.state.collect {} } }
 
     private suspend fun ContactViewModel.await(matches: (ContactScreenState) -> Boolean) = withTimeout(5_000) { state.first(matches) }
     private fun ContactViewModel.shownRaws() = (state.value as? ContactScreenState.Shown)?.contact?.raws?.size
@@ -72,16 +74,54 @@ class ContactViewModelTest {
         screens.forEach { screen -> screen.await { it is ContactScreenState.Shown } }
         contacts.failure = Failure.CUT_OFF
 
-        // One of the two loses its id by this and has to be looked for.
+        // One of the two loses its id by this, but both parts are still there.
         TestContacts.link(both[0].id, both[1].id)
         app.reader.reload()
+        screens.forEach { screen -> screen.await { (it as? ContactScreenState.Shown)?.contact?.raws?.size == 2 } }
+
+        // Now they are not among the contacts any more, and nobody can find out why.
+        TestContacts.deleteAll()
+        app.reader.reload()
         delay(1_000)
-        assertEquals("one as it was, one linked", setOf(1, 2), screens.map { it.shownRaws() }.toSet())
+        assertEquals("as they were", listOf(2, 2), screens.map { it.shownRaws() })
 
         contacts.failure = Failure.NONE
         TestContacts.create("ZZ Test Anlass")
         app.reader.reload()
-        screens.forEach { screen -> screen.await { (it as? ContactScreenState.Shown)?.contact?.raws?.size == 2 } }
+        screens.forEach { screen -> screen.await { it == ContactScreenState.Gone } }
+    }
+
+    @Test
+    fun aSeparatedContactStaysWithTheNameThatWasShown() = runBlocking {
+        val both = listOf("ZZ Test Trennen Anna", "ZZ Test Trennen Ben").map { app.reader.load(TestContacts.create(it)).contact!! }
+        val rawIds = both.map { it.raws.single().id }
+        app.reader.reload()
+        // Each opened on its own; one of them keeps the id of the Contact in the end, the other one does not.
+        val own = both.map(::open)
+        own.forEach { screen -> screen.await { it is ContactScreenState.Shown } }
+        TestContacts.link(both[0].id, both[1].id)
+        app.reader.reload()
+        own.forEach { screen -> screen.await { (it as? ContactScreenState.Shown)?.contact?.raws?.size == 2 } }
+        val linked = app.reader.loadByRaw(rawIds[0]).contact!!
+        val whole = open(linked)
+        whole.await { it is ContactScreenState.Shown }
+
+        assertTrue(app.writer.setLinked(rawIds, linked = false) is WriteResult.Done)
+        app.reader.reload()
+
+        fun ContactScreenState.isOnly(contact: Contact) = this is ContactScreenState.Shown && this.contact.raws.map { it.id } == contact.raws.map { it.id } &&
+            this.contact.displayName == contact.displayName && rawId == contact.raws.single().id
+        own.zip(both).forEach { (screen, contact) -> screen.await { it.isOnly(contact) } }
+        whole.await { it.isOnly(both.single { contact -> contact.displayName == linked.displayName }) }
+        val ids = own.map { (it.state.value as ContactScreenState.Shown).contact.id }
+        assertEquals("two contacts again, so only one can have the id from before", 1, ids.count { it == linked.id })
+
+        // The star goes to the one on the screen, and to nobody else.
+        own.forEachIndexed { index, screen ->
+            screen.switchStar { throw AssertionError("not starred") }
+            screen.await { (it as? ContactScreenState.Shown)?.contact?.isStarred == true }
+            assertEquals(List(2) { it <= index }, rawIds.map { app.reader.loadByRaw(it).contact!!.isStarred })
+        }
     }
 
     @Test

@@ -92,6 +92,9 @@ class Moving(
     /** Which Raw contact stands for which one that was moved since the app was started. */
     val newIds: Map<Long, Long> get() = mutableNewIds
 
+    /** The id that the Raw contact [rawId] has by now, also after several moves. */
+    fun latestId(rawId: Long): Long = generateSequence(rawId) { newIds[it] }.last()
+
     override suspend fun parts(rawId: Long): Parts? = when (val read = reader.loadByRaw(rawId)) {
         is ContactRead.Found -> {
             val gaps = mutableMapOf<Long, Gap>()

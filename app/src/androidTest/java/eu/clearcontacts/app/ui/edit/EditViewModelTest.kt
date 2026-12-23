@@ -105,7 +105,7 @@ class EditViewModelTest {
         form.edit { it.copy(firstName = "ZZ Test Störung") }
         contacts.failure = Failure.THROWS
 
-        assertEquals(SaveOutcome.Created(null), form.saved())
+        assertNull((form.saved() as SaveOutcome.Created).contact)
         assertEquals(1, TestContacts.count())
     }
 

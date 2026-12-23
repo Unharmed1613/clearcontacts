@@ -47,8 +47,8 @@ enum class SaveProblem { EMPTY, EMPTIED, NO_ACCESS, DEVICE_LOCKED, REJECTED, GON
 
 /** How the form was left behind by saving. */
 sealed interface SaveOutcome {
-    /** [contact] is null if it could not be read back. For [hasLighterPhoto] see [WriteResult.Done]. */
-    data class Created(val contact: Contact?, val hasLighterPhoto: Boolean = false) : SaveOutcome
+    /** The new Raw contact [rawId] and its [contact], which is null if it could not be read back. For [hasLighterPhoto] see [WriteResult.Done]. */
+    data class Created(val contact: Contact?, val rawId: Long, val hasLighterPhoto: Boolean = false) : SaveOutcome
     data object Unchanged : SaveOutcome
 
     /**
@@ -232,7 +232,7 @@ class EditViewModel(
 
     private suspend fun saveNew(account: AccountRef, rows: List<DataRow>) {
         when (val result = app.writer.create(account, rows)) {
-            is WriteResult.Done -> finish(SaveOutcome.Created((reader.loadByRaw(result.rawId) as? ContactRead.Found)?.contact, result.hasLighterPhoto))
+            is WriteResult.Done -> finish(SaveOutcome.Created((reader.loadByRaw(result.rawId) as? ContactRead.Found)?.contact, result.rawId, result.hasLighterPhoto))
             // Android's default account has changed since the form was opened.
             WriteResult.DeviceLocked -> fail(SaveProblem.DEVICE_LOCKED, app.accounts.all())
             WriteResult.Rejected -> fail(SaveProblem.REJECTED, app.accounts.all())

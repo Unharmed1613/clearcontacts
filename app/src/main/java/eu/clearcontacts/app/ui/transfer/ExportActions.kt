@@ -39,12 +39,12 @@ import eu.clearcontacts.app.ui.shareContacts
 import eu.clearcontacts.app.ui.theme.clearColors
 import java.io.File
 
-/** Saves or shares the Contact with [contactId], or all visible ones if that is null. */
+/** Saves or shares the Contact that the Raw contact [rawId] belongs to, or all visible ones if that is null. */
 @Composable
-fun ExportScreen(contactId: Long?, lookupKey: String, onBack: () -> Unit, onMessage: (Int) -> Unit) {
+fun ExportScreen(rawId: Long?, onBack: () -> Unit, onMessage: (Int) -> Unit) {
     val context = LocalContext.current
     val app = context.applicationContext as Application
-    val viewModel: ExportViewModel = viewModel { ExportViewModel(app, contactId, lookupKey) }
+    val viewModel: ExportViewModel = viewModel { ExportViewModel(app, rawId) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val content by viewModel.content.collectAsStateWithLifecycle()
     val offer: (File) -> Unit = { file ->
@@ -113,7 +113,7 @@ fun ExportScreen(contactId: Long?, lookupKey: String, onBack: () -> Unit, onMess
                         Notice(
                             stringResource(
                                 when {
-                                    contactId != null -> R.string.contact_gone
+                                    rawId != null -> R.string.contact_gone
                                     what.leavesOut -> R.string.empty_hidden
                                     else -> R.string.empty_contacts
                                 },

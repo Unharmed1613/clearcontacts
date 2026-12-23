@@ -35,6 +35,16 @@ class ModelTest {
     }
 
     @Test
+    fun `a contact is named after the part that android has chosen, or after one that is called so`() {
+        val (anna, ben) = listOf("Anna", "Ben").mapIndexed { index, name -> raw(index + 1L, listOf(row(index + 5L, "name", 1 to name))) }
+        val both = contact(anna, ben).copy(displayName = "Ben")
+
+        assertEquals(anna, both.copy(nameRawId = 1).namedAfter)
+        assertEquals("not among those that are shown", ben, both.copy(nameRawId = 9).namedAfter)
+        assertEquals(anna, both.copy(displayName = "Carla").namedAfter)
+    }
+
+    @Test
     fun `every view collects its rows from all raw contacts`() {
         val email = row(1, "email_v2", 1 to "zz@example.com")
         val address = row(2, "postal-address_v2", 1 to "Hauptstr. 1")

@@ -59,6 +59,7 @@ private val CONTACT_COLUMNS = arrayOf(
     Contacts.DISPLAY_NAME_PRIMARY,
     Contacts.DISPLAY_NAME_ALTERNATIVE,
     Contacts.PHOTO_URI,
+    Contacts.NAME_RAW_CONTACT_ID,
 )
 
 /** data1..data14; data15 holds blobs such as the photo and is only read for a single Contact. */
@@ -183,6 +184,12 @@ class ContactReader(context: Context, scope: CoroutineScope) {
             if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else null
         }
         contactId?.let { read(it).firstOrNull() }
+    }
+
+    /** The Contact that the first of the Raw contacts [rawIds] belongs to that Android still has, including its blobs. */
+    suspend fun loadByFirst(rawIds: List<Long>): ContactRead {
+        for (rawId in rawIds) loadByRaw(rawId).let { if (it != ContactRead.Gone) return it }
+        return ContactRead.Gone
     }
 
     /** Whether Android still has the Raw contact [rawId]. Throws if that cannot be found out. */
@@ -317,6 +324,7 @@ class ContactReader(context: Context, scope: CoroutineScope) {
                             photoUri = cursor.getString(4),
                             // A Contact that appeared between the two queries comes with the next read.
                             raws = raws[id] ?: continue,
+                            nameRawId = cursor.getLong(5),
                         ),
                     )
                 }

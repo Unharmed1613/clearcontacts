@@ -20,6 +20,7 @@ import eu.clearcontacts.app.data.ExportRequest
 import eu.clearcontacts.app.data.ExportScope
 import eu.clearcontacts.app.data.ExportState
 import eu.clearcontacts.app.data.fileToOffer
+import eu.clearcontacts.app.ui.contact.withRaw
 import java.io.File
 import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
@@ -60,8 +61,8 @@ fun visibleContent(contacts: List<Contact>, hidden: Set<String>, today: LocalDat
 fun singleContent(contact: Contact, order: NameOrder): ExportContent.Ready =
     contact.title(order).let { ExportContent.Ready(listOf(contact), fileName(it), title = it) }
 
-/** Exports the Contact with [contactId] and [lookupKey] as its own screen shows it, or all visible ones if that is null. */
-class ExportViewModel(application: Application, private val contactId: Long?, private val lookupKey: String) : AndroidViewModel(application) {
+/** Exports the Contact that the Raw contact [rawId] belongs to as its own screen shows it, or all visible ones if that is null. */
+class ExportViewModel(application: Application, private val rawId: Long?) : AndroidViewModel(application) {
     private val app = application as ClearContactsApp
 
     /** What was started last on this screen. */
@@ -79,10 +80,10 @@ class ExportViewModel(application: Application, private val contactId: Long?, pr
             ContactsState.Loading -> ExportContent.Loading
             ContactsState.NoPermission -> ExportContent.NoPermission
             ContactsState.Unreadable -> ExportContent.AllUnreadable
-            is ContactsState.Ready -> if (contactId == null) {
+            is ContactsState.Ready -> if (rawId == null) {
                 visibleContent(state.contacts, hidden, LocalDate.now())
             } else {
-                when (val read = find(state.contacts, contactId)) {
+                when (val read = find(state.contacts, app.moving.latestId(rawId))) {
                     is ContactRead.Found -> singleContent(read.contact, order)
                     ContactRead.Gone -> ExportContent.Ready(emptyList(), "")
                     ContactRead.Failed -> ExportContent.Unreadable
@@ -91,10 +92,10 @@ class ExportViewModel(application: Application, private val contactId: Long?, pr
         }
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, ExportContent.Loading)
 
-    /** The Contact, also if Android has given it another id. */
-    private suspend fun find(contacts: List<Contact>, id: Long): ContactRead {
-        contacts.firstOrNull { it.id == id }?.let { return ContactRead.Found(it) }
-        val read = app.reader.find(id, lookupKey)
+    /** The Contact, also if it is newer than [contacts]. */
+    private suspend fun find(contacts: List<Contact>, rawId: Long): ContactRead {
+        contacts.withRaw(rawId)?.let { return ContactRead.Found(it) }
+        val read = app.reader.loadByRaw(rawId)
         if (read !is ContactRead.Found) return read
         return listOf(read.contact).withoutRawContacts(app.pendingDelete.hidden.value).firstOrNull()?.let(ContactRead::Found) ?: ContactRead.Gone
     }
@@ -110,7 +111,7 @@ class ExportViewModel(application: Application, private val contactId: Long?, pr
         if (what is ExportContent.Ready && what.contacts.isNotEmpty()) return what.contacts
         throw ExportProblemException(
             when (what) {
-                is ExportContent.Ready -> if (contactId == null) ExportProblem.NOTHING_WRITTEN else ExportProblem.CONTACT_GONE
+                is ExportContent.Ready -> if (rawId == null) ExportProblem.NOTHING_WRITTEN else ExportProblem.CONTACT_GONE
                 ExportContent.NoPermission -> ExportProblem.NO_ACCESS
                 else -> ExportProblem.UNREADABLE
             },
@@ -126,7 +127,7 @@ class ExportViewModel(application: Application, private val contactId: Long?, pr
     private fun start(export: (ExportRequest) -> Boolean): Boolean {
         // Not known yet if Android has ended the app meanwhile.
         val title = (content.value as? ExportContent.Ready)?.contacts?.singleOrNull()?.title(NameOrder.FIRST_LAST)
-        val request = ExportRequest(if (contactId == null) ExportScope.All else ExportScope.One(title.orEmpty()))
+        val request = ExportRequest(if (rawId == null) ExportScope.All else ExportScope.One(title.orEmpty()))
         return export(request).also { isStarted -> if (isStarted) own = request }
     }
 

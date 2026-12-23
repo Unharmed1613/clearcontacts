@@ -173,9 +173,9 @@ class ContactWriter(private val resolver: ContentResolver, private val accounts:
         applyIfExisting(listOf(assertUnchanged(raw), ContentProviderOperation.newDelete(rawUri(raw.id)).build()), raw.id)
     }
 
-    /** Makes the Contact a Favorite or not, with all its Raw contacts. */
-    suspend fun setStarred(contactId: Long, starred: Boolean): WriteResult = write {
-        val rawId = firstRawId(contactId) ?: return@write WriteResult.Conflict
+    /** Makes the Contact that the Raw contact [rawId] belongs to right now a Favorite or not, with all its Raw contacts. */
+    suspend fun setStarred(rawId: Long, starred: Boolean): WriteResult = write {
+        val contactId = contactId(rawId) ?: return@write WriteResult.Conflict
         val values = ContentValues().apply { put(Contacts.STARRED, if (starred) 1 else 0) }
         val count = resolver.update(ContentUris.withAppendedId(Contacts.CONTENT_URI, contactId), values, null, null)
         if (count == 0) WriteResult.Conflict else WriteResult.Done(rawId)
@@ -389,15 +389,15 @@ class ContactWriter(private val resolver: ContentResolver, private val accounts:
         it.getInt(0)
     }
 
-    private fun firstRawId(contactId: Long): Long? = checkNotNull(
+    private fun contactId(rawId: Long): Long? = checkNotNull(
         resolver.query(
             RawContacts.CONTENT_URI,
-            arrayOf(RawContacts._ID),
-            "${RawContacts.CONTACT_ID}=? AND ${RawContacts.DELETED}=0",
-            arrayOf(contactId.toString()),
-            RawContacts._ID,
+            arrayOf(RawContacts.CONTACT_ID),
+            "${RawContacts._ID}=? AND ${RawContacts.DELETED}=0",
+            arrayOf(rawId.toString()),
+            null,
         ),
-    ).use { if (it.moveToFirst()) it.getLong(0) else null }
+    ).use { if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else null }
 
     private fun rawUri(rawId: Long): Uri = ContentUris.withAppendedId(RawContacts.CONTENT_URI, rawId)
 }

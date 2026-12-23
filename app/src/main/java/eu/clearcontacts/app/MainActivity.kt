@@ -15,6 +15,7 @@ import eu.clearcontacts.app.core.Contact
 import eu.clearcontacts.app.data.isOwnFile
 import eu.clearcontacts.app.ui.ClearContactsNavHost
 import eu.clearcontacts.app.ui.Route
+import eu.clearcontacts.app.ui.contactRoute
 import eu.clearcontacts.app.ui.theme.ClearContactsTheme
 import kotlinx.coroutines.launch
 
@@ -65,19 +66,22 @@ class MainActivity : ComponentActivity() {
     companion object {
         private const val EXTRA_BIRTHDAYS = "eu.clearcontacts.app.extra.BIRTHDAYS"
         private const val EXTRA_CONTACT_ID = "eu.clearcontacts.app.extra.CONTACT_ID"
+        private const val EXTRA_RAW_ID = "eu.clearcontacts.app.extra.RAW_ID"
         private const val EXTRA_LOOKUP_KEY = "eu.clearcontacts.app.extra.LOOKUP_KEY"
 
         /** Opens [contact], or the list of the birthdays without one. */
         fun birthdayIntent(context: Context, contact: Contact?): Intent = Intent(context, MainActivity::class.java).apply {
             putExtra(EXTRA_BIRTHDAYS, true)
-            if (contact != null) putExtra(EXTRA_CONTACT_ID, contact.id).putExtra(EXTRA_LOOKUP_KEY, contact.lookupKey)
+            if (contact == null) return@apply
+            val route = contactRoute(contact)
+            putExtra(EXTRA_CONTACT_ID, route.contactId).putExtra(EXTRA_LOOKUP_KEY, route.lookupKey).putExtra(EXTRA_RAW_ID, route.rawId)
         }
 
         /** What [intent] is to open if it is a [birthdayIntent]. */
         internal fun remindedOf(intent: Intent): Route? {
             if (!intent.getBooleanExtra(EXTRA_BIRTHDAYS, false) || intent.isRepeated) return null
             val lookupKey = intent.getStringExtra(EXTRA_LOOKUP_KEY) ?: return Route.Birthdays
-            return Route.Contact(intent.getLongExtra(EXTRA_CONTACT_ID, 0), lookupKey)
+            return Route.Contact(intent.getLongExtra(EXTRA_CONTACT_ID, 0), lookupKey, intent.getLongExtra(EXTRA_RAW_ID, 0))
         }
     }
 }
