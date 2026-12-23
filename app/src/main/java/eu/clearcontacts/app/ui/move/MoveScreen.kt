@@ -35,7 +35,6 @@ import eu.clearcontacts.app.R
 import eu.clearcontacts.app.core.AccountRef
 import eu.clearcontacts.app.core.MimeTypes
 import eu.clearcontacts.app.core.RawContact
-import eu.clearcontacts.app.core.titleOf
 import eu.clearcontacts.app.data.AccountInfo
 import eu.clearcontacts.app.data.BulkChangeRunningException
 import eu.clearcontacts.app.data.MoveState
@@ -145,7 +144,7 @@ private fun LazyListScope.preview(now: MoveState.Preview, target: AccountRef?, t
     val plan = movePlan(now.parts, target, now.accounts, now.gaps)
     item {
         Notice(
-            titleOf(now.parts.first().rows)?.ifBlank { null } ?: stringResource(R.string.no_name),
+            now.title.ifBlank { stringResource(R.string.no_name) },
             stringResource(
                 when {
                     plan.going.isEmpty() -> R.string.move_impossible

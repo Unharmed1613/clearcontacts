@@ -57,8 +57,8 @@ sealed interface MoveState {
     /** The Contact [isGone], or it cannot be read right now. */
     class Unusable(val isGone: Boolean) : MoveState
 
-    /** Waits for the user to choose an Account for the Contact with these [parts], of which those in [gaps] cannot be read as a whole. */
-    class Preview(val parts: List<RawContact>, val accounts: List<AccountInfo>, val gaps: Map<Long, Gap> = emptyMap()) : MoveState
+    /** Waits for the user to choose an Account for the Contact with these [parts], of which those in [gaps] cannot be read as a whole. [title] is what the one is called that it was opened for. */
+    class Preview(val title: String, val parts: List<RawContact>, val accounts: List<AccountInfo>, val gaps: Map<Long, Gap> = emptyMap()) : MoveState
 
     /** [total] parts of the Contact called [title] are being moved; [tried] is null while the Safety copy is being made. */
     data class Running(val title: String, val total: Int, val tried: Int? = null, val stopping: Boolean = false) : MoveState
@@ -96,7 +96,10 @@ class Moves(
     private val MoveState.isReplaceable get() = this !is MoveState.Running && this !is MoveState.Finished
 
     private suspend fun read(rawId: Long): MoveState = try {
-        phone.parts(rawId)?.let { MoveState.Preview(it.raws, phone.accounts(), it.gaps) } ?: MoveState.Unusable(isGone = true)
+        val parts = phone.parts(rawId)
+        // Without that one the others may be somebody else.
+        val opened = parts?.raws?.firstOrNull { it.id == rawId }
+        if (opened == null) MoveState.Unusable(isGone = true) else MoveState.Preview(titleOf(opened.rows).orEmpty(), parts.raws, phone.accounts(), parts.gaps)
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
@@ -108,12 +111,11 @@ class Moves(
     fun start(preview: MoveState.Preview, target: AccountRef): Boolean {
         if (preview.accounts.none { it.ref == target && it.acceptsNew && it.kind != AccountKind.SIM }) return false
         val going = movePlan(preview.parts, target, preview.accounts, preview.gaps).going
-        val title = titleOf(preview.parts.first().rows).orEmpty()
-        if (going.isEmpty() || !mutableState.compareAndSet(preview, MoveState.Running(title, going.size))) return false
+        if (going.isEmpty() || !mutableState.compareAndSet(preview, MoveState.Running(preview.title, going.size))) return false
         stop.value = false
         scope.launch {
             val result = bulk.move(going, target, stop) { tried -> updateRunning { it.copy(tried = tried) } }
-            mutableState.value = MoveState.Finished(title, going.size, result)
+            mutableState.value = MoveState.Finished(preview.title, going.size, result)
         }
         return true
     }

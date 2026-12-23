@@ -90,6 +90,39 @@ class MovesTest {
     }
 
     @Test
+    fun `a linked contact is called after the part it was opened for`() = runTest {
+        val anna = phone.add(phone.name("Anna"))
+        val bernd = phone.add(phone.name("Bernd"))
+        phone.link(listOf(anna, bernd))
+        val moves = moves()
+
+        for ((id, name) in listOf(bernd to "Bernd", anna to "Anna")) {
+            moves.open(id)
+            advanceUntilIdle()
+            assertEquals(name, (moves.state.value as MoveState.Preview).title)
+        }
+        moves.open(bernd)
+        advanceUntilIdle()
+        assertTrue(moves.start(moves.state.value as MoveState.Preview, phone.cloud))
+        assertEquals(MoveState.Running("Bernd", 2), moves.state.value)
+        advanceUntilIdle()
+        assertEquals("Bernd", (moves.state.value as MoveState.Finished).title)
+    }
+
+    @Test
+    fun `if the part it was opened for is about to be deleted, the others are not moved instead`() = runTest {
+        val anna = phone.add(phone.name("Anna"))
+        phone.link(listOf(anna, phone.add(phone.name("Bernd"))))
+        phone.hidden += anna
+        val moves = moves()
+
+        moves.open(anna)
+        advanceUntilIdle()
+
+        assertTrue((moves.state.value as MoveState.Unusable).isGone)
+    }
+
+    @Test
     fun `nothing starts if nothing would move or the account takes nobody`() = runTest {
         phone.isLocked = true
         val moves = moves()
