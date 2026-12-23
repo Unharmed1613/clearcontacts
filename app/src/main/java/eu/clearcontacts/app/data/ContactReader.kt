@@ -185,11 +185,8 @@ class ContactReader(context: Context, scope: CoroutineScope) {
         contactId?.let { read(it).firstOrNull() }
     }
 
-    /** The Contact that the first of the Raw contacts [rawIds] belongs to that Android still has, including its blobs. */
-    suspend fun loadByFirst(rawIds: List<Long>): ContactRead {
-        for (rawId in rawIds) loadByRaw(rawId).let { if (it != ContactRead.Gone) return it }
-        return ContactRead.Gone
-    }
+    /** [contact] as it is now, including its blobs, by the part that gives the name; see [firstOf]. */
+    suspend fun loadAgain(contact: Contact): ContactRead = firstOf((listOf(contact.namedAfter) + contact.raws).map { it.id }.distinct(), contact, ::loadByRaw)
 
     /** Whether Android still has the Raw contact [rawId]. Throws if that cannot be found out. */
     suspend fun exists(rawId: Long): Boolean = withContext(Dispatchers.IO) {

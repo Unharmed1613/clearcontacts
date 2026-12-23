@@ -97,7 +97,7 @@ class ExportViewModel(application: Application, private val rawId: Long?) : Andr
         contacts.withRaw(rawId)?.let { return ContactRead.Found(it) }
         val read = app.reader.loadByRaw(rawId)
         if (read !is ContactRead.Found) return read
-        return listOf(read.contact).withoutRawContacts(app.pendingDelete.hidden.value).firstOrNull()?.let(ContactRead::Found) ?: ContactRead.Gone
+        return listOf(read.contact).withoutRawContacts(app.pendingDelete.hidden.value).withRaw(rawId)?.let(ContactRead::Found) ?: ContactRead.Gone
     }
 
     /** Writes into the document [uri] from Android's dialog, which was opened at the time [askedAt]. False if another export is running. */

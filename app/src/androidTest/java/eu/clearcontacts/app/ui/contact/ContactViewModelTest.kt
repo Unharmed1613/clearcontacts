@@ -160,10 +160,9 @@ class ContactViewModelTest {
     }
 
     @Test
-    fun aLinkedContactStaysWhenOnlyThePartItWasOpenedForGoes() = runBlocking {
-        val both = listOf("ZZ Test Teil A", "ZZ Test Teil B").map { app.reader.load(TestContacts.create(it)).contact!! }
-        val rawIds = both.map { it.raws.single().id }
-        TestContacts.link(both[0].id, both[1].id)
+    fun aLinkedContactStaysIfThePartItWasOpenedForGoesAndAnotherHasItsName() = runBlocking<Unit> {
+        val rawIds = listOf("ZZ Test Teil", "ZZ Test teil").map { TestContacts.createRaw(it) }
+        assertTrue(app.writer.setLinked(rawIds, linked = true) is WriteResult.Done)
         app.reader.reload()
         val saved = SavedStateHandle()
         val screen = open(rawIds[0], saved)
@@ -176,6 +175,32 @@ class ContactViewModelTest {
         screen.await { it.isOther() }
         withTimeout(5_000) { while (saved.get<Long>("rawId") != rawIds[1]) delay(50) }
         open(rawIds[0], saved.copied()).await { it.isOther() }
+    }
+
+    @Test
+    fun aContactSeparatedAndDeletedWhileNobodyLooksIsGone() = runBlocking {
+        val rawIds = listOf("ZZ Test Weg Anna", "ZZ Test Weg Bernd").map { TestContacts.createRaw(it) }
+        assertTrue(app.writer.setLinked(rawIds, linked = true) is WriteResult.Done)
+        app.reader.reload()
+        val shown = app.reader.loadByRaw(rawIds[0]).contact!!.namedAfter.id
+        val screen = ContactViewModel(app, shown, SavedStateHandle(), contacts.reader(scope))
+        val looking = scope.launch { screen.state.collect {} }
+        screen.await { (it as? ContactScreenState.Shown)?.contact?.raws?.size == 2 }
+
+        // Home, for longer than the screen goes on reading.
+        looking.cancel()
+        delay(6_000)
+        assertTrue(app.writer.setLinked(rawIds, linked = false) is WriteResult.Done)
+        assertTrue(app.writer.delete(listOf(shown)) is WriteResult.Done)
+        app.reader.reload()
+        val seen = mutableListOf<ContactScreenState>()
+        scope.launch(Dispatchers.Unconfined) { screen.state.collect { seen += it } }
+
+        screen.await { it == ContactScreenState.Gone }
+        delay(1_000)
+        assertEquals(ContactScreenState.Gone, screen.state.value)
+        assertTrue("nobody else in between", seen.filterIsInstance<ContactScreenState.Shown>().all { it.rawId == shown })
+        assertNotNull("untouched", app.reader.loadByRaw(rawIds.single { it != shown }).contact)
     }
 
     @Test

@@ -158,9 +158,9 @@ class ContactLogicTest {
 
         // Opened anew: by a reminder, or after Android has ended the app.
         val known = OpenedRaw(SavedStateHandle(), 11) { it }.known(null)
-        assertEquals(ContactRead.Gone, contacts.follow(known) { rawIds -> ContactRead.Gone.also { asked += rawIds } })
+        assertEquals(ContactRead.Gone, contacts.follow(known, null) { rawId -> ContactRead.Gone.also { asked += rawId } })
         assertEquals("nobody asks for anybody else", listOf(11L), asked)
-        assertEquals("nobody knows", ContactRead.Failed, contacts.follow(known) { ContactRead.Failed })
+        assertEquals("nobody knows", ContactRead.Failed, contacts.follow(known, null) { ContactRead.Failed })
     }
 
     @Test
@@ -185,8 +185,8 @@ class ContactLogicTest {
     fun `a contact that is newer than the list is read by itself`() = runTest {
         val anna = Contact(8, "Anna", null, null, listOf(RawContact(11, AccountRef(null, null), null, 1, false, emptyList())))
 
-        assertEquals(ContactRead.Found(anna), listOf(anna).follow(listOf(11)) { throw AssertionError("is in the list") })
-        assertEquals(ContactRead.Found(anna), emptyList<Contact>().follow(listOf(11)) { ContactRead.Found(anna) })
+        assertEquals(ContactRead.Found(anna), listOf(anna).follow(listOf(11), null) { throw AssertionError("is in the list") })
+        assertEquals(ContactRead.Found(anna), emptyList<Contact>().follow(listOf(11), null) { ContactRead.Found(anna) })
     }
 
     @Test

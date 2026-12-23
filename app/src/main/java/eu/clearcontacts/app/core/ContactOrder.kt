@@ -34,11 +34,19 @@ fun Contact.positionAndCompany(title: String?): String? {
 }
 
 /** What the user would call a Contact made of [rows]: its name, else organization, nickname, email or phone; null if there is none of them. */
-fun titleOf(rows: List<DataRow>): String? {
+fun titleOf(rows: List<DataRow>): String? = nameOf(rows) ?: standIns(rows).firstOrNull()
+
+/** The name in [rows] and nothing that stands in for it; null if there is none. */
+private fun nameOf(rows: List<DataRow>): String? {
     val name = rows.firstOrNull { it.mimeType == MimeTypes.NAME }?.values.orEmpty()
     return name[1]?.takeIf { it.isNotBlank() }
         ?: listOf(4, 2, 5, 3, 6).mapNotNull { name[it] }.filter { it.isNotBlank() }.joinToString(" ").ifEmpty { null }
-        ?: standIns(rows).firstOrNull()
+}
+
+/** Whether the part that gives the name has the same one here and in [other], apart from case. Without a name nobody is the same. */
+fun Contact.isNamedLike(other: Contact): Boolean {
+    val name = nameOf(namedAfter.rows)?.trim() ?: return false
+    return name.equals(nameOf(other.namedAfter.rows)?.trim(), ignoreCase = true)
 }
 
 /** Sorted by title in [sort] order as [locale] does; Contacts without a title come last. */

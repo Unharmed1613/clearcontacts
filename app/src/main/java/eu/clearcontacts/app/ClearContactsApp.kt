@@ -106,7 +106,7 @@ class ClearContactsApp : Application() {
     val restores: Restores by lazy { Restores(scope, restoring, bulkActions, mark = File(filesDir, "unfinished-restore"), settle = pendingDelete::settle) }
     val imports by lazy { Imports(scope, File(cacheDir, "import"), bulkActions, mark = File(filesDir, "unfinished-import")) }
     val exports by lazy {
-        Exports(scope, shareFiles, reader::withThumbnails, { contact -> reader.loadByFirst((listOf(contact.namedAfter) + contact.raws).map { it.id }.distinct()) }, reader::fullPhoto, { deviceCountryCode(this) })
+        Exports(scope, shareFiles, reader::withThumbnails, reader::loadAgain, reader::fullPhoto, { deviceCountryCode(this) })
     }
     val pendingDelete by lazy { PendingDelete(scope, awaitReload = { reader.reload() }) { writer.delete(it) } }
 

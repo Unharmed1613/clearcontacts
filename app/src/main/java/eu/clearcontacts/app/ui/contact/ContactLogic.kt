@@ -14,6 +14,7 @@ import eu.clearcontacts.app.core.parseBirthday
 import eu.clearcontacts.app.data.AccountInfo
 import eu.clearcontacts.app.data.AccountKind
 import eu.clearcontacts.app.data.ContactRead
+import eu.clearcontacts.app.data.firstOf
 import eu.clearcontacts.app.ui.accounts.writableParts
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -30,10 +31,10 @@ fun Contact.anchor(known: List<Long>): Long = known.firstOrNull { id -> raws.any
 
 /**
  * The Contact that the first of the Raw contacts [known] belongs to by now, or if it is not among these, what [load] finds for
- * them. Once they are all gone, so is the Contact: whoever else was linked with it before may be somebody else.
+ * them after [shown] was seen last; see [firstOf].
  */
-suspend fun List<Contact>.follow(known: List<Long>, load: suspend (List<Long>) -> ContactRead): ContactRead =
-    withRaw(known.first())?.let(ContactRead::Found) ?: load(known)
+suspend fun List<Contact>.follow(known: List<Long>, shown: Contact?, load: suspend (Long) -> ContactRead): ContactRead =
+    withRaw(known.first())?.let(ContactRead::Found) ?: firstOf(known, shown, load)
 
 /**
  * The Raw contact that a screen stays with, at first [rawId]. [latestId] gives its id after moves in this run of the app; what is

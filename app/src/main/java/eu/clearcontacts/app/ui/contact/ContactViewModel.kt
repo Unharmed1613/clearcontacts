@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import eu.clearcontacts.app.ClearContactsApp
 import eu.clearcontacts.app.core.Contact
 import eu.clearcontacts.app.core.NameOrder
+import eu.clearcontacts.app.core.isNamedLike
 import eu.clearcontacts.app.core.withoutRawContacts
 import eu.clearcontacts.app.data.AccountInfo
 import eu.clearcontacts.app.data.ContactRead
@@ -118,17 +119,20 @@ class ContactViewModel(
 
     /**
      * Shows the Contact that [opened] belongs to by now, whatever id Android has given it. If that part is gone, the one of
-     * another part that was shown with it. Never another Contact, such as one that was linked with this one.
+     * another part that was shown with it, if it has the same name. Never another Contact, such as one that was linked with this one.
      */
     private suspend fun follow(contacts: List<Contact>, displayOrder: NameOrder): ContactScreenState {
         val known = opened.known(shown?.contact)
-        val found = when (val read = contacts.follow(known, reader::loadByFirst)) {
+        val found = when (val read = contacts.follow(known, shown?.contact, reader::loadByRaw)) {
             is ContactRead.Found -> read.contact
             ContactRead.Gone -> return ContactScreenState.Gone
             ContactRead.Failed -> shown?.contact ?: return ContactScreenState.Unreadable
         }
         // Android does not know yet what is about to be deleted.
         val contact = listOf(found).withoutRawContacts(app.pendingDelete.hidden.value).firstOrNull() ?: return ContactScreenState.Deleting
+        // Nor may the rest stand in for the part that this is about, if it is somebody else.
+        val isMeant = contact.raws.any { it.id == known.first() } || shown?.contact?.let(contact::isNamedLike) == true
+        if (!isMeant) return ContactScreenState.Deleting
         val rawId = contact.anchor(known)
         opened.stayWith(rawId)
         return ContactScreenState.Shown(contact, rawId, displayOrder, quickTargets(contact, deviceCountryCode(app)), app.accounts.all()).also { shown = it }

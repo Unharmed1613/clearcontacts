@@ -230,7 +230,7 @@ class ImportTest {
     }
 
     private fun exports() =
-        Exports(scope, ShareFiles(File(dir, "shared")), app.reader::withThumbnails, { contact -> app.reader.loadByFirst(contact.raws.map { it.id }) }, app.reader::fullPhoto, { "49" })
+        Exports(scope, ShareFiles(File(dir, "shared")), app.reader::withThumbnails, app.reader::loadAgain, app.reader::fullPhoto, { "49" })
 
     private suspend fun export(contacts: List<Contact>): String {
         val target = MemoryTarget()
