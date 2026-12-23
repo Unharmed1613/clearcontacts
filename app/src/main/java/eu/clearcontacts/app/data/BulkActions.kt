@@ -104,7 +104,10 @@ class CleanupSession {
     private var isOver = false
 
     /** What the latest copy holds, and what became of that by merging. */
-    private val covered = mutableMapOf<Long, RawContact>()
+    private var covered = mapOf<Long, RawContact>()
+
+    /** What the copy before the latest one covers. */
+    private var coveredBefore = covered
 
     /** What must not be deleted for a new copy. */
     internal val keep: List<SafetyCopy> get() = if (isOver) emptyList() else made
@@ -120,14 +123,20 @@ class CleanupSession {
     /** [copy] was made of [contacts], which were read before it was written. */
     internal fun onCopied(copy: SafetyCopy, contacts: List<Contact>) {
         made += copy
-        covered.clear()
-        contacts.flatMap { it.raws }.associateByTo(covered, { it.id }) { it.asCopied() }
+        coveredBefore = covered
+        covered = contacts.flatMap { it.raws }.associateBy({ it.id }) { it.asCopied() }
+    }
+
+    /** Nothing was merged after [copy], the latest one, was made, and it is deleted again: the one before it counts as before. */
+    internal fun forget(copy: SafetyCopy) {
+        made -= copy
+        covered = coveredBefore
     }
 
     /** [plan] was carried out. [after], read later, only counts as covered if nobody else can have changed it by then. */
     internal fun onMerged(plan: MergePlan, chosen: Map<String, DataRow>, after: RawContact?) {
         covered -= setOf(plan.keep.id, plan.remove.id)
-        if (after != null && plan.isResult(chosen, after)) covered[after.id] = after.asCopied()
+        if (after != null && plan.isResult(chosen, after)) covered += after.id to after.asCopied()
     }
 
     /** What can be compared: blobs and locks are not read for all, and a change of theirs raises the version. The copy has no options for calls. */
@@ -254,30 +263,41 @@ class BulkActions(
      * made first unless one of [session] holds both as they are now.
      *
      * Either all of it is done or nothing. Without the copy it fails with a [NoSafetyCopyException]. If the two would not be
-     * merged in the same way any more, before or after the copy was made, it is a [WriteResult.Conflict].
+     * merged in the same way any more, before or after the copy was made, it is a [WriteResult.Conflict]. If surely nothing
+     * was changed, all copies are as before.
      */
     suspend fun merge(plan: MergePlan, chosen: Map<String, DataRow>, session: CleanupSession): WriteResult {
         if (!turn.tryLock()) return WriteResult.Failed(BulkChangeRunningException())
         try {
-            return steps.attempt {
+            var made: SafetyCopy? = null
+            var hasBegun = false
+            val result = steps.attempt {
                 val changes = plan.changesWith(chosen)
                 merging.check(plan)?.let { return@attempt it }
                 if (!session.covers(plan.keep, plan.remove)) {
                     var read = emptyList<Contact>()
                     val copy = makeCopy(Reason.MERGE) { read = it }.getOrElse { return@attempt WriteResult.Failed(NoSafetyCopyException(it)) }
-                    // This one stays in any case: the visit goes on with it.
-                    tidyUp(null, needed())
+                    made = copy
                     session.onCopied(copy, read)
                     sessions += session
                 }
                 merging.protect(setOf(plan.keep.id, plan.remove.id)) {
                     // Making the copy takes a while.
                     val problem = merging.check(plan) ?: WriteResult.Conflict.takeUnless { session.covers(plan.keep, plan.remove) }
-                    problem ?: merging.merge(plan.keep, changes, plan.remove).also {
+                    if (problem != null) return@protect problem
+                    hasBegun = true
+                    merging.merge(plan.keep, changes, plan.remove).also {
                         if (it is WriteResult.Done) session.onMerged(plan, chosen, merging.read(plan.keep.id))
                     }
                 }
-            }.also { if (it is WriteResult.Failed) onProblem("Merging two contacts failed", it.cause) }
+            }
+            if (result is WriteResult.Failed) onProblem("Merging two contacts failed", result.cause)
+            made?.let { copy ->
+                val unneeded = copy.takeIf { (!hasBegun || result.hasSurelyWrittenNothing()) && it != openCopy() }
+                if (unneeded != null) session.forget(unneeded)
+                tidyUp(unneeded, needed())
+            }
+            return result
         } finally {
             turn.unlock()
         }

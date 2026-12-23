@@ -80,7 +80,7 @@ class MergeBulkTest {
         val (e, f) = List(2) { phone.add(phone.name("Neu")) }
         phone.mergeTwo(e, f, session)
         assertEquals("created", 3, phone.log.count { it == "copy" })
-        assertEquals("each one of the visit stays", listOf(0, 1, 2), phone.kept.map { it.size })
+        assertEquals("each one of the visit stays", listOf(1, 2, 3), phone.kept.map { it.size })
 
         val (g, h) = phone.raws.keys.toList()
         phone.mergeTwo(g, h, session)
@@ -159,7 +159,7 @@ class MergeBulkTest {
     }
 
     @Test
-    fun `an import of nothing costs no copy, and the one of a visit stays although nothing was merged`() = runTest {
+    fun `an import of nothing costs no copy, and neither does a merge that changes nothing`() = runTest {
         val phone = phone()
         phone.three()
         repeat(3) { phone.importOne() }
@@ -168,9 +168,47 @@ class MergeBulkTest {
         phone.bulk.import(emptyFlow(), phone.account) {}.getOrThrow()
         assertEquals(before, phone.copies.list())
 
-        phone.writeResult = WriteResult.Conflict
+        for (nothing in listOf(WriteResult.Conflict, WriteResult.Failed(SecurityException()))) {
+            phone.writeResult = nothing
+            phone.mergeNew(CleanupSession())
+            assertEquals("$nothing", before, phone.copies.list())
+        }
+        phone.writeResult = null
+        val (a, b) = List(2) { phone.add(phone.name("Neu")) }
+        phone.afterCopy = { phone.edit(a) { it.copy(starred = true) } }
+        assertEquals("changed before it was written", WriteResult.Conflict, phone.mergeTwo(a, b, CleanupSession()))
+        assertEquals(before, phone.copies.list())
+    }
+
+    @Test
+    fun `the copy of a merge stays if nobody knows whether it has changed something`() = runTest {
+        val phone = phone()
+        phone.three()
+        repeat(3) { phone.importOne() }
+        phone.writeResult = WriteResult.Failed(IllegalStateException("provider died"))
+
         phone.mergeNew(CleanupSession())
-        assertEquals(listOf(Reason.MERGE) + before.take(2).map { it.reason }, phone.copies.list().map { it.reason })
+
+        assertEquals(listOf(Reason.MERGE, Reason.IMPORT, Reason.IMPORT), phone.copies.list().map { it.reason })
+    }
+
+    @Test
+    fun `after a merge that changed nothing, the visit goes on with the copy it had`() = runTest {
+        val phone = phone()
+        val (a, b, c) = phone.three()
+        val session = CleanupSession()
+        phone.mergeTwo(a, b, session)
+        val first = phone.copies.list()
+
+        phone.writeResult = WriteResult.Conflict
+        phone.mergeNew(session)
+        assertEquals("the new one is gone again", first, phone.copies.list())
+        phone.writeResult = null
+        assertTrue(phone.mergeTwo(phone.raws.keys.first(), c, session) is WriteResult.Done)
+
+        assertEquals("what the first one holds needs no other", first, phone.copies.list())
+        phone.mergeNew(session)
+        assertEquals("what it does not hold still does", 2, phone.copies.list().size)
     }
 
     @Test
