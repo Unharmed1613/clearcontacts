@@ -14,14 +14,18 @@ import eu.clearcontacts.app.data.ContactsState
 import eu.clearcontacts.app.data.WriteResult
 import eu.clearcontacts.app.data.deviceCountryCode
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+
+/** How long the screen may take to show a star that was read. */
+private const val SHOW_TIMEOUT_MS = 5_000L
 
 /** What the contact screen shows. */
 sealed interface ContactScreenState {
@@ -61,10 +65,18 @@ class ContactViewModel(
     private val app = application as ClearContactsApp
 
     /** The Raw contact that this screen stays with. The id of the Contact may be somebody else's after linking and separating. */
+    @Volatile
     private var anchor = rawId
 
-    /** What the user has just made of the star, until the Contact was read with it. */
-    private val newStar = MutableStateFlow<Boolean?>(null)
+    private val star = StarSwitch(
+        write = { app.writer.setStarred(app.moving.latestId(anchor), it) },
+        read = {
+            app.reader.reload()
+            (reader.loadByRaw(app.moving.latestId(anchor)) as? ContactRead.Found)?.contact?.isStarred
+        },
+        // Not for ever: the screen may have been left for good.
+        awaitShown = { star -> withTimeoutOrNull(SHOW_TIMEOUT_MS) { state.first { (it as? ContactScreenState.Shown)?.contact?.isStarred == star } } },
+    )
 
     private val contact = combine(
         app.contacts,
@@ -78,20 +90,16 @@ class ContactViewModel(
         }
     }
 
-    val state: StateFlow<ContactScreenState> = combine(contact, newStar) { state, star ->
+    val state: StateFlow<ContactScreenState> = combine(contact, star.wish) { state, star ->
         if (state is ContactScreenState.Shown && star != null) state.copy(isStarred = star) else state
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ContactScreenState.Loading)
 
-    /** Makes the Contact a Favorite, with all its parts, or no longer one. A second tap while that is going on does nothing. */
+    /** Makes the Contact a Favorite, with all its parts, or no longer one. While that is going on, the last tap counts. */
     fun switchStar(onFailed: () -> Unit) {
         val now = state.value as? ContactScreenState.Shown ?: return
-        if (!newStar.compareAndSet(null, !now.isStarred)) return
+        if (!star.tap(now.contact.isStarred)) return
         // Not in the scope of the screen, so that it comes to its end if that is left at once.
-        app.scope.launch(Dispatchers.Main.immediate) {
-            val result = app.writer.setStarred(now.rawId, !now.isStarred)
-            if (result is WriteResult.Done) app.reader.reload() else onFailed()
-            newStar.value = null
-        }
+        app.scope.launch(Dispatchers.Main.immediate) { if (!star.run()) onFailed() }
     }
 
     /** Separates all parts of the Contact from each other. [onDone] gets the result and the ids of the parts. */

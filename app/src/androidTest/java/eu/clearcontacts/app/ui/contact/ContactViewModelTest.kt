@@ -136,10 +136,33 @@ class ContactViewModelTest {
         for (star in listOf(true, false)) {
             var failures = 0
             screen.switchStar { failures++ }
-            screen.switchStar { failures++ }
             screen.await { it.has(star) }
             assertEquals(0, failures)
             delay(500)
         }
+
+        // Every tap counts, so two of them leave it as it was, and it never jumps in between.
+        val seen = mutableListOf<Boolean>()
+        val watching = scope.launch(Dispatchers.Unconfined) { screen.state.collect { if (it is ContactScreenState.Shown) seen += it.isStarred } }
+        screen.switchStar { throw AssertionError("not starred") }
+        screen.await { it.has(star = true) }
+        screen.switchStar { throw AssertionError("not starred") }
+        screen.await { it.has(star = false) }
+        delay(1_000)
+        watching.cancel()
+        assertEquals(listOf(false, true, false), seen.fold(emptyList<Boolean>()) { all, star -> if (all.lastOrNull() == star) all else all + star })
+        assertTrue((screen.state.value as ContactScreenState.Shown).contact.raws.none { it.starred })
+    }
+
+    @Test
+    fun aSecondTapOnTheStarIsNotLost() = runBlocking {
+        val screen = open(app.reader.load(TestContacts.create("ZZ Test Stern")).contact!!.also { app.reader.reload() })
+        screen.await { it is ContactScreenState.Shown }
+
+        repeat(3) { screen.switchStar { throw AssertionError("not starred") } }
+
+        screen.await { it is ContactScreenState.Shown && it.contact.isStarred && it.isStarred }
+        delay(1_000)
+        assertTrue((screen.state.value as ContactScreenState.Shown).isStarred)
     }
 }
