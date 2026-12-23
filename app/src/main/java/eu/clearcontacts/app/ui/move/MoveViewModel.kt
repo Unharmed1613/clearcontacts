@@ -53,8 +53,10 @@ class MoveViewModel(application: Application) : AndroidViewModel(application) {
 
     fun stop() = app.moves.stop()
 
-    fun onSeen(state: MoveState) {
+    /** The screen is in front and shows [state]. If another Move screen on top of it has taken its Contact away, that is read again. */
+    fun onSeen(state: MoveState, rawId: Long) {
         seen = state
+        if (isOpened && app.moves.state.value == MoveState.Idle) app.moves.open(rawId)
     }
 
     /** The screen is left for good. What came after [seen] stays for whoever opens it next. */

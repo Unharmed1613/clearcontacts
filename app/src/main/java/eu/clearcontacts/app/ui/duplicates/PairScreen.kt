@@ -3,6 +3,7 @@ package eu.clearcontacts.app.ui.duplicates
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -69,6 +70,7 @@ import eu.clearcontacts.app.ui.contact.dateText
 import eu.clearcontacts.app.ui.contact.rowLabel
 import eu.clearcontacts.app.ui.contact.rowText
 import eu.clearcontacts.app.ui.edit.FormCard
+import eu.clearcontacts.app.ui.permission.openAppSettings
 import eu.clearcontacts.app.ui.permission.rememberWriteAccess
 import eu.clearcontacts.app.ui.theme.clearColors
 import eu.clearcontacts.app.ui.transfer.Hint
@@ -96,6 +98,7 @@ fun PairScreen(
     onDismiss: (Set<String>) -> Unit,
 ) {
     val app = LocalContext.current.applicationContext as ClearContactsApp
+    val activity = checkNotNull(LocalActivity.current)
     val viewModel: PairViewModel = viewModel { PairViewModel(app, rawA, rawB) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val isBusy by duplicates.isBusy.collectAsStateWithLifecycle()
@@ -146,6 +149,9 @@ fun PairScreen(
         LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = padding) {
             if (state.pair == PairRead.Failed) item { Unreadable() }
             state.problems.forEach { problem -> item(key = "problem $problem") { Notice(stringResource(problem), isProblem = true) } }
+            if (R.string.save_no_access in state.problems) {
+                item(key = "settings") { SideButton(stringResource(R.string.permission_open_settings), onClick = activity::openAppSettings) }
+            }
             if (state.hasChanged) item(key = "changed") { Notice(stringResource(R.string.pair_changed), isProblem = true) }
             if (pair == null) return@LazyColumn
             if (showsMerge) {

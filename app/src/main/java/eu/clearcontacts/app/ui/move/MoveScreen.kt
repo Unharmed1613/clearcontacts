@@ -70,7 +70,7 @@ fun MoveScreen(rawId: Long, onBack: () -> Unit, viewModel: MoveViewModel = viewM
     val activity = checkNotNull(LocalActivity.current)
     LaunchedEffect(rawId) { viewModel.open(rawId) }
     LifecycleResumeEffect(state) {
-        viewModel.onSeen(state)
+        viewModel.onSeen(state, rawId)
         onPauseOrDispose {}
     }
     var pickingAccount by rememberSaveable { mutableStateOf(false) }
@@ -104,7 +104,7 @@ fun MoveScreen(rawId: Long, onBack: () -> Unit, viewModel: MoveViewModel = viewM
                     item { Notice(stringResource(R.string.contact_gone), isProblem = true) }
                 } else {
                     item { Notice(stringResource(R.string.contact_unreadable), isProblem = true) }
-                    item { MainButton(stringResource(R.string.move_retry)) { viewModel.retry(rawId) } }
+                    item { MainButton(stringResource(R.string.try_again)) { viewModel.retry(rawId) } }
                 }
                 is MoveState.Preview -> {
                     if (isRefused) {
@@ -216,16 +216,18 @@ private fun Line(text: String, isEmphasized: Boolean = false) =
 private fun Result(finished: MoveState.Finished) = finished.result.fold(
     onSuccess = { result ->
         val left = finished.total - result.done - result.failed.size
+        // It is always one Contact that moves, whose linked parts are counted.
+        val isParts = finished.total > 1
         Notice(
-            pluralStringResource(R.plurals.move_done, result.done, result.done),
+            pluralStringResource(if (isParts) R.plurals.move_done_parts else R.plurals.move_done, result.done, result.done),
             finished.title.ifBlank { stringResource(R.string.no_name) },
             // What the user has to look after comes first.
             if (result.twice.isNotEmpty()) stringResource(R.string.move_twice, stringResource(R.string.unlink)) else null,
             if (result.maybeTwice.isNotEmpty()) stringResource(R.string.move_maybe_twice, stringResource(R.string.unlink)) else null,
-            if (result.failed.isNotEmpty()) pluralStringResource(R.plurals.import_failed, result.failed.size, result.failed.size) else null,
+            if (result.failed.isNotEmpty()) pluralStringResource(if (isParts) R.plurals.move_failed_parts else R.plurals.import_failed, result.failed.size, result.failed.size) else null,
             if (result.hasUncheckedDefaults) stringResource(R.string.move_defaults_unchecked) else null,
             endText(result.end)?.let { stringResource(it) },
-            if (left > 0) pluralStringResource(R.plurals.move_left, left, left) else null,
+            if (left > 0) pluralStringResource(if (isParts) R.plurals.move_left_parts else R.plurals.move_left, left, left) else null,
             isProblem = result.done == 0 || result.twice.isNotEmpty() || result.maybeTwice.isNotEmpty(),
         )
     },
