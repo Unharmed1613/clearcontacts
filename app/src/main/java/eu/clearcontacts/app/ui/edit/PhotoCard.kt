@@ -82,6 +82,7 @@ private fun noteText(note: PhotoNote): Int = when (note) {
     PhotoNote.NOTHING_CHOSEN -> R.string.photo_nothing_chosen
     PhotoNote.UNREADABLE -> R.string.photo_unreadable
     PhotoNote.CAMERA_FAILED -> R.string.photo_camera_failed
+    PhotoNote.NO_FILE_FOR_CAMERA -> R.string.photo_no_file
     PhotoNote.NO_CAMERA -> R.string.photo_no_camera
     PhotoNote.NO_GALLERY -> R.string.photo_no_gallery
 }

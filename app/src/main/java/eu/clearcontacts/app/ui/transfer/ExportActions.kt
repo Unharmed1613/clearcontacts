@@ -107,6 +107,7 @@ fun ExportScreen(contactId: Long?, lookupKey: String, onBack: () -> Unit, onMess
             when (val what = content) {
                 ExportContent.Loading, ExportContent.NoPermission -> Unit
                 ExportContent.Unreadable -> item { Unreadable() }
+                ExportContent.AllUnreadable -> item { ContactsUnreadable(viewModel::retry) }
                 is ExportContent.Ready -> if (what.contacts.isEmpty()) {
                     item {
                         Notice(
@@ -123,10 +124,12 @@ fun ExportScreen(contactId: Long?, lookupKey: String, onBack: () -> Unit, onMess
                 } else {
                     item {
                         Hint(
-                            pluralStringResource(R.plurals.export_count, what.contacts.size, what.contacts.size) +
+                            // Whose data it is must not be in doubt before it is handed on.
+                            (what.title?.let { stringResource(R.string.export_one, it) } ?: pluralStringResource(R.plurals.export_count, what.contacts.size, what.contacts.size)) +
                                 if (what.leavesOut) " " + stringResource(R.string.export_leaves_out) else "",
                         )
                     }
+                    item { Hint(stringResource(R.string.export_not_written)) }
                     item {
                         MainButton(stringResource(R.string.save)) {
                             askedAt = System.currentTimeMillis()

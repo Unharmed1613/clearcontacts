@@ -7,6 +7,8 @@ import eu.clearcontacts.app.core.RawContact
 import eu.clearcontacts.app.data.AccountInfo
 import eu.clearcontacts.app.data.AccountKind
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ContactLogicTest {
@@ -100,17 +102,25 @@ class ContactLogicTest {
     }
 
     @Test
-    fun `deleting concerns every writable part and names each account once`() {
+    fun `deleting concerns every writable part, and what was asked is all that counts`() {
         val device = AccountInfo(AccountRef(null, null), AccountKind.DEVICE, "", writable = true, acceptsNew = false)
         val cloud = AccountInfo(AccountRef("cloud", "type"), AccountKind.SYNCED, "cloud", writable = true, acceptsNew = true)
         val readOnly = AccountInfo(AccountRef("read only", "type"), AccountKind.SYNCED, "read only", writable = false, acceptsNew = false)
         fun raw(id: Long, account: AccountRef) = RawContact(id, account, null, 1, false, emptyList())
         val accounts = listOf(device, cloud, readOnly)
 
-        assertEquals(
-            Deletion(rawIds = listOf(1, 3, 4), from = listOf(device.ref, cloud.ref), staying = listOf(readOnly.ref)),
-            deletion(listOf(raw(1, device.ref), raw(2, readOnly.ref), raw(3, cloud.ref), raw(4, device.ref), raw(5, readOnly.ref)), accounts),
-        )
+        val raws = listOf(raw(1, device.ref), raw(2, readOnly.ref), raw(3, cloud.ref), raw(4, device.ref), raw(5, readOnly.ref))
+        val deletion = deletion(raws, accounts)!!
+        assertEquals(Deletion(parts = listOf(raws[0], raws[2], raws[3]), staying = listOf(readOnly.ref)), deletion)
+        assertEquals(listOf(1L, 3L, 4L), deletion.rawIds)
+
+        assertTrue("the order says nothing", deletion.isAgreedBy(listOf(4, 1, 3)))
+        assertFalse("one was linked meanwhile", deletion.isAgreedBy(listOf(1, 3)))
+        assertEquals("and is not shown until the user is asked again", listOf(1L, 3L), deletion.asked(listOf(1, 3)).rawIds)
+        assertFalse("one is gone meanwhile", deletion.isAgreedBy(listOf(1, 3, 4, 9)))
+        assertEquals(listOf(1L, 3L, 4L), deletion.asked(listOf(1, 3, 4, 9)).rawIds)
+        assertEquals("moved meanwhile, so that all have other ids", listOf(1L, 3L, 4L), deletion.asked(listOf(8, 9)).rawIds)
+        assertFalse(deletion.isAgreedBy(listOf(8, 9)))
         assertEquals("nothing to offer", null, deletion(listOf(raw(2, readOnly.ref)), accounts))
     }
 }

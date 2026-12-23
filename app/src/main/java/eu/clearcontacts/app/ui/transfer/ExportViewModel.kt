@@ -40,11 +40,14 @@ sealed interface ExportContent {
     data object Loading : ExportContent
     data object NoPermission : ExportContent
 
-    /** [leavesOut] tells that there are more in hidden Accounts. */
-    data class Ready(val contacts: List<Contact>, val fileName: String, val leavesOut: Boolean = false) : ExportContent
+    /** [leavesOut] tells that there are more in hidden Accounts; [title] is that of the only one if just that is asked for. */
+    data class Ready(val contacts: List<Contact>, val fileName: String, val leavesOut: Boolean = false, val title: String? = null) : ExportContent
 
     /** The single Contact cannot be read right now. */
     data object Unreadable : ExportContent
+
+    /** No Contact at all can be read, and there are none from before. */
+    data object AllUnreadable : ExportContent
 }
 
 /** All of [contacts] that the list shows. */
@@ -52,6 +55,10 @@ fun visibleContent(contacts: List<Contact>, hidden: Set<String>, today: LocalDat
     val visible = contacts.withoutAccounts(hidden)
     return ExportContent.Ready(visible, "contacts-$today.vcf", leavesOut = visible.sumOf { it.raws.size } < contacts.sumOf { it.raws.size })
 }
+
+/** Just [contact], with its name as [order] writes it, so that nobody hands on the wrong one. */
+fun singleContent(contact: Contact, order: NameOrder): ExportContent.Ready =
+    contact.title(order).let { ExportContent.Ready(listOf(contact), fileName(it), title = it) }
 
 /** Exports the Contact with [contactId] and [lookupKey] as its own screen shows it, or all visible ones if that is null. */
 class ExportViewModel(application: Application, private val contactId: Long?, private val lookupKey: String) : AndroidViewModel(application) {
@@ -71,11 +78,12 @@ class ExportViewModel(application: Application, private val contactId: Long?, pr
         when (state) {
             ContactsState.Loading -> ExportContent.Loading
             ContactsState.NoPermission -> ExportContent.NoPermission
+            ContactsState.Unreadable -> ExportContent.AllUnreadable
             is ContactsState.Ready -> if (contactId == null) {
                 visibleContent(state.contacts, hidden, LocalDate.now())
             } else {
                 when (val read = find(state.contacts, contactId)) {
-                    is ContactRead.Found -> ExportContent.Ready(listOf(read.contact), fileName(read.contact.title(order)))
+                    is ContactRead.Found -> singleContent(read.contact, order)
                     ContactRead.Gone -> ExportContent.Ready(emptyList(), "")
                     ContactRead.Failed -> ExportContent.Unreadable
                 }
@@ -124,6 +132,9 @@ class ExportViewModel(application: Application, private val contactId: Long?, pr
 
     /** The file of [state] that can be handed on right away; see [fileToOffer]. */
     fun fileToOffer(state: ExportState): File? = state.fileToOffer(own)
+
+    /** Reads the contacts again. */
+    fun retry() = app.reader.retry()
 
     fun onShared() = app.exports.shared()
 

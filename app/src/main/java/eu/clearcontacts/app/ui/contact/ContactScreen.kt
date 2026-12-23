@@ -39,6 +39,8 @@ import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Directions
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -67,6 +69,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -108,8 +111,8 @@ import java.util.Locale
 import kotlinx.coroutines.launch
 
 /**
- * One Contact with its Quick actions. Editing concerns one of its Raw contacts, whose id [onEdit] gets, and [onMove] gets any of them;
- * deleting all that can be deleted, whose ids [onDelete] gets after the user has agreed. [onUnlinked] gets the result of
+ * One Contact with its Quick actions. [onExport] gets its id and lookup key, which may not be those it was opened with. Editing
+ * concerns one of its Raw contacts, whose id [onEdit] gets, and [onMove] gets any of them; deleting all that can be deleted, whose ids [onDelete] gets after the user has agreed. [onUnlinked] gets the result of
  * separating the parts, and their ids.
  */
 @Composable
@@ -119,7 +122,7 @@ fun ContactScreen(
     snackbar: SnackbarHostState,
     onBack: () -> Unit,
     onEdit: (Long) -> Unit,
-    onExport: () -> Unit,
+    onExport: (contactId: Long, lookupKey: String) -> Unit,
     onMove: (Long) -> Unit,
     onDelete: (List<Long>) -> Unit,
     onUnlinked: (WriteResult, List<Long>) -> Unit,
@@ -134,7 +137,9 @@ fun ContactScreen(
     val editable = shown?.let { writableParts(it.contact.raws, it.accounts) }.orEmpty()
     var choosingPart by rememberSaveable { mutableStateOf(false) }
     val deletion = shown?.let { deletion(it.contact.raws, it.accounts) }
-    var confirmingDelete by rememberSaveable { mutableStateOf(false) }
+    // The parts that the question names, by their ids: the Contact may change while it is open.
+    var askedToDelete by rememberSaveable { mutableStateOf<List<Long>?>(null) }
+    var hasDeletionChanged by rememberSaveable { mutableStateOf(false) }
     val noAccess = stringResource(R.string.delete_no_access)
     val noWriteAccess = stringResource(R.string.save_no_access)
     val openSettings = stringResource(R.string.permission_open_settings)
@@ -147,7 +152,16 @@ fun ContactScreen(
     val unlink = rememberWriteAccess { granted -> if (granted) viewModel.unlink(onUnlinked) else tellNoAccess(noWriteAccess) }
     // Before the question, so that nothing can stand in the way once the user has left the app.
     val askToDelete = rememberWriteAccess { granted ->
-        if (granted) confirmingDelete = true else tellNoAccess(noAccess)
+        if (granted) {
+            askedToDelete = deletion?.rawIds
+            hasDeletionChanged = false
+        } else {
+            tellNoAccess(noAccess)
+        }
+    }
+    val starFailed = stringResource(R.string.star_failed)
+    val star = rememberWriteAccess { granted ->
+        if (granted) viewModel.switchStar { scope.launch { snackbar.showSnackbar(starFailed) } } else tellNoAccess(noWriteAccess)
     }
     val c = clearColors
 
@@ -171,6 +185,14 @@ fun ContactScreen(
             ClearTopBar(
                 navigationIcon = { BackButton(onBack) },
                 actions = {
+                    if (shown != null) {
+                        IconButton(onClick = star) {
+                            Icon(
+                                if (shown.isStarred) Icons.Filled.Star else Icons.Filled.StarBorder,
+                                contentDescription = stringResource(if (shown.isStarred) R.string.star_remove else R.string.star_add),
+                            )
+                        }
+                    }
                     if (editable.isNotEmpty()) {
                         IconButton(onClick = {
                             // With several parts the user has to see which one it is, even if only one can be edited.
@@ -182,7 +204,7 @@ fun ContactScreen(
                     if (shown != null) {
                         OverflowMenu(
                             listOfNotNull(
-                                MenuEntry(R.string.export, onExport),
+                                MenuEntry(R.string.export) { onExport(shown.contact.id, shown.contact.lookupKey) },
                                 // Also if it cannot be moved: the screen says why.
                                 MenuEntry(R.string.move) { onMove(shown.contact.raws.first().id) },
                                 if (shown.contact.raws.size > 1) MenuEntry(R.string.unlink, unlink) else null,
@@ -208,30 +230,72 @@ fun ContactScreen(
             },
         )
     }
-    if (confirmingDelete && deletion != null) {
+    val asked = askedToDelete
+    if (asked != null && deletion != null) {
         DeleteDialog(
-            shown.contact.title(shown.displayOrder) ?: stringResource(R.string.no_name), deletion, shown.accounts,
-            onDismiss = { confirmingDelete = false },
+            shown.contact.title(shown.displayOrder) ?: stringResource(R.string.no_name),
+            deletion.asked(asked),
+            isLinked = shown.contact.raws.size > 1,
+            hasChanged = hasDeletionChanged,
+            shown.accounts,
+            onDismiss = { askedToDelete = null },
             onConfirm = {
-                confirmingDelete = false
-                // The right may have been taken away while the question was open.
-                if (context.canWriteContacts()) onDelete(deletion.rawIds) else askToDelete()
+                when {
+                    !deletion.isAgreedBy(asked) -> {
+                        askedToDelete = deletion.rawIds
+                        hasDeletionChanged = true
+                    }
+                    // The right may have been taken away while the question was open.
+                    !context.canWriteContacts() -> {
+                        askedToDelete = null
+                        askToDelete()
+                    }
+                    else -> {
+                        askedToDelete = null
+                        onDelete(asked)
+                    }
+                }
             },
         )
     }
 }
 
-/** Asks whether the Contact [title] is to be deleted and names every Account that this concerns. */
+/**
+ * Asks whether the Contact [title] is to be deleted. If it [isLinked], its parts may be different people, so each one that goes
+ * is named. [hasChanged] tells that the user had agreed to something else, because the Contact has changed meanwhile.
+ */
 @Composable
-private fun DeleteDialog(title: String, deletion: Deletion, accounts: List<AccountInfo>, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+private fun DeleteDialog(
+    title: String,
+    deletion: Deletion,
+    isLinked: Boolean,
+    hasChanged: Boolean,
+    accounts: List<AccountInfo>,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
     val device = stringResource(R.string.account_device)
     val names = { refs: List<AccountRef> -> refs.map { accountLabel(it, accounts, device) }.distinct().joinToString("\n") }
+    val count = deletion.parts.size
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.delete_title)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(stringResource(R.string.delete_from, title, names(deletion.from)))
+                if (hasChanged) Text(stringResource(R.string.delete_changed))
+                when {
+                    !isLinked -> Text(stringResource(R.string.delete_from, title, names(deletion.parts.map { it.account })))
+                    count > 1 && deletion.staying.isEmpty() -> Text(stringResource(R.string.delete_all_parts, count))
+                    else -> Text(pluralStringResource(R.plurals.delete_parts, count, count))
+                }
+                if (isLinked) {
+                    deletion.parts.forEach { raw ->
+                        Column(Modifier.semantics(mergeDescendants = true) {}) {
+                            Text(partSummary(raw).ifEmpty { stringResource(R.string.no_name) }, color = clearColors.heading)
+                            Text(accountLabel(raw.account, accounts, device), style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
                 if (deletion.staying.isNotEmpty()) Text(stringResource(R.string.delete_staying, names(deletion.staying)))
             }
         },

@@ -83,4 +83,23 @@ class ContactViewModelTest {
         app.reader.reload()
         screens.forEach { screen -> screen.await { (it as? ContactScreenState.Shown)?.contact?.raws?.size == 2 } }
     }
+
+    @Test
+    fun theStarIsForAllPartsAndCanBeTakenAway() = runBlocking {
+        val both = listOf("ZZ Test Stern A", "ZZ Test Stern B").map { app.reader.load(TestContacts.create(it)).contact!! }
+        TestContacts.link(both[0].id, both[1].id)
+        app.reader.reload()
+        val screen = open(app.reader.loadByRaw(both[0].raws.single().id).contact!!)
+        fun ContactScreenState.has(star: Boolean) = this is ContactScreenState.Shown && isStarred == star && contact.raws.map { it.starred } == listOf(star, star)
+        screen.await { it.has(star = false) }
+
+        for (star in listOf(true, false)) {
+            var failures = 0
+            screen.switchStar { failures++ }
+            screen.switchStar { failures++ }
+            screen.await { it.has(star) }
+            assertEquals(0, failures)
+            delay(500)
+        }
+    }
 }

@@ -272,6 +272,23 @@ class ContactEditTest {
         )
     }
 
+    @Test
+    fun `taking everything out leaves an empty contact`() {
+        fun isEmptied(raw: RawContact, change: (EditForm) -> EditForm) = isEmptiedBy(raw, edit(raw, change))
+        val group = DataRow(12, "vnd.android.cursor.item/group_membership", mapOf(1 to "5"))
+        val photo = DataRow(13, MimeTypes.PHOTO, emptyMap(), blob = byteArrayOf(1))
+        val clear: (EditForm) -> EditForm = { EditForm() }
+
+        assertTrue(isEmptied(raw(name.copy(values = mapOf(1 to "Anna", 2 to "Anna")), mobile, email, note), clear))
+        assertTrue("a group or what another app keeps is not seen", isEmptied(raw(mobile, group, other), clear))
+        assertFalse("something is left", isEmptied(raw(mobile, email)) { it.copy(phones = emptyList()) })
+        assertFalse("something is new", isEmptied(raw(mobile)) { EditForm(firstName = "Anna") })
+        assertFalse("the anniversary is not in the form", isEmptied(raw(mobile, anniversary), clear))
+        assertFalse("the photo stays", isEmptied(raw(mobile, photo), clear))
+        assertTrue("the photo goes as well", isEmptiedBy(raw(mobile, photo), listOf(RowChange.Delete(2), RowChange.Delete(13))))
+        assertFalse("a phonetic name and more that is not in the form", isEmptied(full, clear))
+    }
+
     // --- Undo ---
 
     /** What [changes] make of this Raw contact; new rows get ids from 100. */

@@ -21,6 +21,7 @@ import eu.clearcontacts.app.core.RowChange
 import eu.clearcontacts.app.core.changes
 import eu.clearcontacts.app.core.hasSamePhoto
 import eu.clearcontacts.app.core.inverse
+import eu.clearcontacts.app.core.isEmptiedBy
 import eu.clearcontacts.app.core.isResultOf
 import eu.clearcontacts.app.core.photoWrite
 import eu.clearcontacts.app.core.photos
@@ -41,8 +42,8 @@ import eu.clearcontacts.app.ui.undoText
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
-/** Why nothing was saved. */
-enum class SaveProblem { EMPTY, NO_ACCESS, DEVICE_LOCKED, REJECTED, GONE, UNREADABLE, FAILED }
+/** Why nothing was saved. [EMPTY] is a new contact without anything, [EMPTIED] one from which everything was taken. */
+enum class SaveProblem { EMPTY, EMPTIED, NO_ACCESS, DEVICE_LOCKED, REJECTED, GONE, UNREADABLE, FAILED }
 
 /** How the form was left behind by saving. */
 sealed interface SaveOutcome {
@@ -249,6 +250,7 @@ class EditViewModel(
             is PhotoInput.New -> listOf(before.photoWrite(input.jpeg))
         }
         if (changes.isEmpty()) return finish(SaveOutcome.Unchanged)
+        if (isEmptiedBy(before, changes)) return fail(SaveProblem.EMPTIED)
         // Read now, because afterwards the whole photo is gone. Without it there is no undo.
         val undoable = if (input == PhotoInput.Unchanged) before else before.withFullPhoto(reader.fullPhoto(before))
         when (val result = app.writer.update(before, changes)) {

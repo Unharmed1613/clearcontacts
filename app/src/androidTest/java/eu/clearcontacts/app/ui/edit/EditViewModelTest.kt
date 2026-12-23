@@ -438,6 +438,22 @@ class EditViewModelTest {
         assertNull(form.state.problem)
     }
 
+    @Test
+    fun aContactCannotBeEmptied() {
+        val before = create("ZZ Test Leer", phone("0421 1"))
+        val form = open(before.id)
+        form.edit { EditForm() }
+
+        main { form.save() }
+        waitFor { form.state.problem != null }
+
+        assertEquals(SaveProblem.EMPTIED, form.state.problem)
+        assertFalse(form.state.saving)
+        assertEquals(before, raw(before.id))
+        form.edit { it.copy(company = "ZZ Test Firma") }
+        assertTrue(form.saved() is SaveOutcome.Changed)
+    }
+
     private fun open(rawId: Long, loaded: Boolean = true): EditViewModel {
         val viewModel = main { EditViewModel(app, rawId) }
         waitFor { viewModel.state.form != null || viewModel.state.missing }

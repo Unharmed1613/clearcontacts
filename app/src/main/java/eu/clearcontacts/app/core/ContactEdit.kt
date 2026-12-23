@@ -118,6 +118,33 @@ fun changes(before: RawContact, form: EditForm): List<RowChange> {
         listOfNotNull(birthdayChange(before, old, form), noteChange(before, old, form))
 }
 
+/** What the app shows of a contact. Groups and the entries of other apps are not among them. */
+private val SHOWN_KINDS = setOf(
+    MimeTypes.NAME, MimeTypes.PHOTO, MimeTypes.NICKNAME, MimeTypes.ORGANIZATION, MimeTypes.PHONE, MimeTypes.EMAIL, MimeTypes.MESSENGER, MimeTypes.SIP,
+    MimeTypes.ADDRESS, MimeTypes.WEBSITE, MimeTypes.EVENT, MimeTypes.RELATION, MimeTypes.NOTE,
+)
+
+private val DataRow.isSeen: Boolean
+    get() = mimeType in SHOWN_KINDS && when (mimeType) {
+        MimeTypes.PHOTO -> true
+        MimeTypes.NAME -> hasAny(NAME.content + 1)
+        MimeTypes.ORGANIZATION -> hasAny(COMPANY.content)
+        MimeTypes.ADDRESS -> hasAny(ADDRESS_PARTS) || hasAny(listOf(1))
+        else -> hasAny(listOf(1))
+    }
+
+/** Whether [raw] would be an empty contact after [changes], with nothing left of it that the app shows. */
+fun isEmptiedBy(raw: RawContact, changes: List<RowChange>): Boolean {
+    val rows = raw.rows.associateByTo(mutableMapOf()) { it.id }
+    val added = mutableListOf<DataRow>()
+    for (change in changes) when (change) {
+        is RowChange.Insert -> added += change.row
+        is RowChange.Update -> rows[change.row.id] = change.row
+        is RowChange.Delete -> rows -= change.rowId
+    }
+    return (rows.values + added).none { it.isSeen }
+}
+
 /** What brings [after] back to the state of [before]. */
 fun inverse(before: RawContact, after: RawContact): List<RowChange> {
     val old = before.rows.associateBy { it.id }

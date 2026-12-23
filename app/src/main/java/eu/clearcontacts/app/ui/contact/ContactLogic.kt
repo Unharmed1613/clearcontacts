@@ -58,12 +58,23 @@ fun entries(row: DataRow): List<Entry> {
         listOfNotNull(note.text.takeIf { it.isNotBlank() }?.let { Entry(null, it) })
 }
 
-/** What deleting a Contact means: [rawIds] go, in the Accounts [from]; the parts in the Accounts [staying] cannot be deleted. */
-data class Deletion(val rawIds: List<Long>, val from: List<AccountRef>, val staying: List<AccountRef>)
+/** What deleting a Contact means: [parts] go; those in the Accounts [staying] cannot be deleted. */
+data class Deletion(val parts: List<RawContact>, val staying: List<AccountRef>) {
+    val rawIds: List<Long> get() = parts.map { it.id }
+
+    /**
+     * What of this the user was asked about, by the [ids] of the parts. If none of them is there any more, all of this, which
+     * the user has to agree to anew.
+     */
+    fun asked(ids: List<Long>): Deletion = copy(parts = parts.filter { it.id in ids }.ifEmpty { parts })
+
+    /** Whether agreeing to delete the parts [ids] still means this, and nothing that has come or gone since. */
+    fun isAgreedBy(ids: List<Long>): Boolean = ids.toSet() == rawIds.toSet()
+}
 
 /** The [Deletion] of the Contact with the parts [raws]; null if none of them can be deleted. */
 fun deletion(raws: List<RawContact>, accounts: List<AccountInfo>): Deletion? {
     val going = writableParts(raws, accounts)
     if (going.isEmpty()) return null
-    return Deletion(going.map { it.id }, going.map { it.account }.distinct(), (raws - going.toSet()).map { it.account }.distinct())
+    return Deletion(going, (raws - going.toSet()).map { it.account }.distinct())
 }

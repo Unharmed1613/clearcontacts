@@ -25,7 +25,7 @@ sealed interface PhotoInput {
 }
 
 /** Why the photo in the form is still the one before. */
-enum class PhotoNote { NOTHING_CHOSEN, UNREADABLE, CAMERA_FAILED, NO_CAMERA, NO_GALLERY }
+enum class PhotoNote { NOTHING_CHOSEN, UNREADABLE, CAMERA_FAILED, NO_FILE_FOR_CAMERA, NO_CAMERA, NO_GALLERY }
 
 /**
  * The photo in the form of a contact, from choosing to the finished JPEG. Lives in the form's ViewModel,
@@ -109,7 +109,7 @@ class PhotoForm(
         note = null
         cameraFile?.delete()
         cameraFile = files.create()
-        return cameraFile?.let(files::uri) ?: null.also { note = PhotoNote.CAMERA_FAILED }
+        return cameraFile?.let(files::uri) ?: null.also { note = PhotoNote.NO_FILE_FOR_CAMERA }
     }
 
     fun onNoApp(note: PhotoNote) {

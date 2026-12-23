@@ -14,6 +14,7 @@ import eu.clearcontacts.app.data.ContactsState
 import eu.clearcontacts.app.data.WriteResult
 import eu.clearcontacts.app.data.deviceCountryCode
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -40,6 +41,7 @@ sealed interface ContactScreenState {
         val displayOrder: NameOrder,
         val targets: Map<QuickAction, List<String>>,
         val accounts: List<AccountInfo>,
+        val isStarred: Boolean = contact.isStarred,
     ) : ContactScreenState
 }
 
@@ -56,16 +58,36 @@ class ContactViewModel(
     private var id = contactId
     private var key = lookupKey
 
-    val state: StateFlow<ContactScreenState> = combine(
+    /** What the user has just made of the star, until the Contact was read with it. */
+    private val newStar = MutableStateFlow<Boolean?>(null)
+
+    private val contact = combine(
         app.contacts,
         app.settings.displayOrder.distinctUntilChanged(),
     ) { state, displayOrder ->
         when (state) {
             ContactsState.Loading -> ContactScreenState.Loading
             ContactsState.NoPermission -> ContactScreenState.NoPermission
+            ContactsState.Unreadable -> ContactScreenState.Unreadable
             is ContactsState.Ready -> follow(state.contacts, displayOrder)
         }
+    }
+
+    val state: StateFlow<ContactScreenState> = combine(contact, newStar) { state, star ->
+        if (state is ContactScreenState.Shown && star != null) state.copy(isStarred = star) else state
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ContactScreenState.Loading)
+
+    /** Makes the Contact a Favorite, with all its parts, or no longer one. A second tap while that is going on does nothing. */
+    fun switchStar(onFailed: () -> Unit) {
+        val now = state.value as? ContactScreenState.Shown ?: return
+        if (!newStar.compareAndSet(null, !now.isStarred)) return
+        // Not in the scope of the screen, so that it comes to its end if that is left at once.
+        app.scope.launch(Dispatchers.Main.immediate) {
+            val result = app.writer.setStarred(now.contact.id, !now.isStarred)
+            if (result is WriteResult.Done) app.reader.reload() else onFailed()
+            newStar.value = null
+        }
+    }
 
     /** Separates all parts of the Contact from each other. [onDone] gets the result and the ids of the parts. */
     fun unlink(onDone: (WriteResult, List<Long>) -> Unit) {

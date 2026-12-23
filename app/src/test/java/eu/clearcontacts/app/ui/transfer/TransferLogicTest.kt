@@ -3,6 +3,7 @@ package eu.clearcontacts.app.ui.transfer
 import eu.clearcontacts.app.R
 import eu.clearcontacts.app.core.AccountRef
 import eu.clearcontacts.app.core.Contact
+import eu.clearcontacts.app.core.NameOrder
 import eu.clearcontacts.app.core.RawContact
 import eu.clearcontacts.app.data.AccountGoneException
 import eu.clearcontacts.app.data.AccountInfo
@@ -53,6 +54,15 @@ class TransferLogicTest {
         assertEquals(listOf(listOf(1L)), some.contacts.map { contact -> contact.raws.map { it.id } })
         assertEquals(true, some.leavesOut)
         assertEquals(emptyList<Contact>(), visibleContent(contacts, setOf(cloud.key, device.key), today).contacts)
+    }
+
+    @Test
+    fun `a single contact is named before it is exported`() {
+        val contact = Contact(1, "1", "Anna Muster", "Muster, Anna", null, emptyList())
+
+        assertEquals(ExportContent.Ready(listOf(contact), "Anna Muster.vcf", title = "Anna Muster"), singleContent(contact, NameOrder.FIRST_LAST))
+        assertEquals("Muster, Anna", singleContent(contact, NameOrder.LAST_FIRST).title)
+        assertEquals("all of them have no name", null, visibleContent(listOf(contact), emptySet(), LocalDate.of(2026, 12, 22)).title)
     }
 
     @Test

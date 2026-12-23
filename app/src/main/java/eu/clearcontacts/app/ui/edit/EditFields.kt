@@ -376,7 +376,7 @@ private fun CustomFieldsCard(fields: List<CustomField>, onChange: ((List<CustomF
             fun change(change: (CustomField) -> CustomField) = onChange { all -> all.mapIndexed { i, it -> if (i == index) change(it) else it } }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TextInput(field.label, R.string.field_label, Modifier.weight(1f), keyboard = sentences) { v -> change { it.copy(label = v) } }
-                RemoveButton(field.label.ifBlank { stringResource(R.string.section_fields) }) {
+                RemoveButton(field.label.ifBlank { stringResource(R.string.custom_field) }) {
                     onChange { all -> all.filterIndexed { i, _ -> i != index } }
                 }
             }
