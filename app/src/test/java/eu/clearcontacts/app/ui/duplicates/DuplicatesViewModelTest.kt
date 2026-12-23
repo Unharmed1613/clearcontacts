@@ -3,6 +3,7 @@ package eu.clearcontacts.app.ui.duplicates
 import androidx.lifecycle.ViewModelStore
 import eu.clearcontacts.app.R
 import eu.clearcontacts.app.core.CallOptions
+import eu.clearcontacts.app.core.MimeTypes
 import eu.clearcontacts.app.core.NameOrder
 import eu.clearcontacts.app.data.MergePhone
 import eu.clearcontacts.app.data.PairRead
@@ -103,6 +104,19 @@ class DuplicatesViewModelTest {
             results += result
             told += shown.onResult(result, mergeProblem(result))
         }
+    }
+
+    @Test
+    fun `another language is no change, but its words are shown`() = test {
+        pair.choose(MimeTypes.NAME, isOther = true)
+        phone.accountLabel = "ich"
+
+        pair.refresh()
+        runCurrent()
+
+        assertFalse(pair.state.value.hasChanged)
+        assertEquals("ich", pair.state.value.found!!.accounts.single().label)
+        assertEquals("what was chosen stays", setOf(MimeTypes.NAME), pair.state.value.takenFromOther)
     }
 
     @Test

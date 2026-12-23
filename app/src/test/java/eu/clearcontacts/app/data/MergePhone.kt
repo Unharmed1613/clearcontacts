@@ -41,6 +41,9 @@ class MergePhone(dir: File, scope: CoroutineScope) : MergeAccess {
     var writeResult: WriteResult? = null
     var hiddenAccounts = emptySet<String>()
 
+    /** Accounts can be called something else in another language. */
+    var accountLabel = "me"
+
     val pendingDelete = PendingDelete(scope) { ids ->
         log += "delete $ids"
         raws -= ids.toSet()
@@ -62,7 +65,7 @@ class MergePhone(dir: File, scope: CoroutineScope) : MergeAccess {
             }
         },
         forMerging = { raw -> if (locksRows) raw.copy(rows = raw.rows.map { it.copy(isReadOnly = true) }) else raw.copy(knowsLocks = knowsLocks) },
-        accounts = { listOf(AccountInfo(account, AccountKind.SYNCED, "me", writable = true, acceptsNew = true)) },
+        accounts = { listOf(AccountInfo(account, AccountKind.SYNCED, accountLabel, writable = true, acceptsNew = true)) },
         hidden = { pendingDelete.hidden.value },
         countryCode = { "49" },
         hiddenAccounts = { hiddenAccounts },

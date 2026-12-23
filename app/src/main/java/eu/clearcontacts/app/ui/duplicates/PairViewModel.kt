@@ -39,6 +39,9 @@ data class PairState(
     val chosen: Map<String, DataRow> get() = found?.plan?.choices.orEmpty().filter { it.mimeType in takenFromOther }.associate { it.mimeType to it.b }
 }
 
+/** What makes a difference to the user: the names of the Accounts change with the language. */
+private fun PairRead.withoutLabels() = if (this is PairRead.Found) copy(accounts = accounts.map { it.copy(label = "") }) else this
+
 /** Shows the pair that [read] gives. */
 class PairViewModel(private val read: suspend () -> PairRead, private val displayOrder: suspend () -> NameOrder) : ViewModel() {
     constructor(app: ClearContactsApp, rawA: Long, rawB: Long) : this({ app.pairs.read(rawA, rawB) }, { app.settings.displayOrder.first() })
@@ -84,7 +87,8 @@ class PairViewModel(private val read: suspend () -> PairRead, private val displa
             isRefused = false
             mutableState.update { known ->
                 when {
-                    known.pair == pair -> known.copy(hasChanged = known.hasChanged || wasRefused, isUnreadable = false)
+                    // What was chosen stays, but the names of the Accounts may be in another language now.
+                    known.pair?.withoutLabels() == pair.withoutLabels() -> known.copy(pair = pair, hasChanged = known.hasChanged || wasRefused, isUnreadable = false)
                     // Why the last attempt was refused is still worth knowing.
                     else -> PairState(pair, displayOrder, hasChanged = known.found != null, problem = known.problem)
                 }
