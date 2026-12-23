@@ -28,6 +28,13 @@ class DuplicatesTest {
     }
 
     @Test
+    fun `numbers of one office with different extensions are not the same`() {
+        assertNone(contact("Anna", phone("0421 123456,1")), contact("Ben", phone("0421 123456,2")))
+        assertNone(contact("Anna", phone("0421 123456,1")), contact("Ben", phone("0421 1234561")))
+        assertPair(contact("Anna", phone("0421 123456,1")), contact("Ben", phone("+49421123456,1")), MatchReason.PHONE)
+    }
+
+    @Test
     fun `an email regardless of case`() {
         assertPair(contact("Anna", email("Anna@Example.org ")), contact("Mama", email("anna@example.org")), MatchReason.EMAIL)
         assertNone(contact("Anna", email("anna@example.org")), contact("Ben", email("ben@example.org")))

@@ -226,11 +226,7 @@ private fun DataRow.isSame(other: DataRow, countryCode: String): Boolean =
 
 private fun DataRow.value(countryCode: String): Any = when (mimeType) {
     MimeTypes.NAME -> titleOf(listOf(this)).orEmpty().trim().replace(BLANKS, " ")
-    MimeTypes.PHONE -> {
-        // What is dialled after a pause is not part of the number, but must not be ignored either.
-        val pause = text(1).indexOfAny(charArrayOf(',', ';')).let { if (it < 0) text(1).length else it }
-        (phoneKey(text(1).substring(0, pause), countryCode).ifEmpty { text(1) }) to text(1).substring(pause)
-    }
+    MimeTypes.PHONE -> phoneValue(text(1), countryCode)
     MimeTypes.WEBSITE -> text(1).replace(WEB_SCHEME, "").let { address ->
         val end = address.indexOfAny(charArrayOf('/', '?', '#')).let { if (it < 0) address.length else it }
         address.substring(0, end).lowercase() + address.substring(end).removeSuffix("/")

@@ -86,6 +86,14 @@ class ExportCardTest {
     }
 
     @Test
+    fun `a number with an extension after a pause is another one`() {
+        val numbers = listOf("0421 1234,5", "0421 12345", "0421 1234")
+        val contact = contact("Anna", raw(google, *numbers.map { row(MimeTypes.PHONE, 1 to it) }.toTypedArray()), raw(google, row(MimeTypes.PHONE, 1 to "+49 421 1234,5")))
+
+        assertEquals(numbers, contact.texts(MimeTypes.PHONE))
+    }
+
+    @Test
     fun `only one number is the primary one`() {
         val contact = contact(
             null,

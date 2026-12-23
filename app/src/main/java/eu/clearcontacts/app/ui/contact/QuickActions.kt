@@ -6,7 +6,7 @@ import android.content.Intent
 import androidx.core.net.toUri
 import eu.clearcontacts.app.core.Contact
 import eu.clearcontacts.app.core.DataRow
-import eu.clearcontacts.app.core.phoneKey
+import eu.clearcontacts.app.core.phoneValue
 import java.net.URLEncoder
 
 /** A one-tap way to reach a Contact. */
@@ -18,7 +18,7 @@ enum class QuickAction { CALL, MESSAGE, EMAIL, ROUTE }
  * leading 0 in phone numbers stands for.
  */
 fun quickTargets(contact: Contact, countryCode: String): Map<QuickAction, List<String>> {
-    val numbers = targets(contact.phones) { phoneKey(it, countryCode) }
+    val numbers = targets(contact.phones) { phoneValue(it, countryCode) }
     return mapOf(
         QuickAction.CALL to numbers,
         QuickAction.MESSAGE to numbers,

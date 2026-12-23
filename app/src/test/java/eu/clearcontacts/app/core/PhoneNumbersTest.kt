@@ -29,6 +29,16 @@ class PhoneNumbersTest {
     }
 
     @Test
+    fun `what is dialled after a pause tells numbers apart`() {
+        val main = phoneValue("0421 1234", "49")
+
+        assertEquals(main, phoneValue("+49 421 1234", "49"))
+        assertEquals(phoneValue("0421 1234,5", "49"), phoneValue("+49 (0)421/1234,5", "49"))
+        assertEquals(4, setOf(main, phoneValue("0421 12345", "49"), phoneValue("0421 1234,5", "49"), phoneValue("0421 1234;5", "49")).size)
+        assertEquals("nothing to compare by", listOf("-", ",5"), listOf("-", ",5").map { phoneValue(it, "49") })
+    }
+
+    @Test
     fun `without a known country only the notation is evened out`() {
         assertEquals("015123456", phoneKey("0151/23456", ""))
         assertEquals("+4915123456", phoneKey("0049 151 23456", ""))

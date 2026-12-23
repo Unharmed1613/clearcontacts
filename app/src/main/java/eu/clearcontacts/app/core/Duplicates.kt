@@ -22,7 +22,7 @@ fun matchKeys(rows: List<DataRow>, countryCode: String): Map<MatchKey, String> =
     for (row in rows) {
         val written = (if (row.mimeType == MimeTypes.NAME) titleOf(listOf(row)) else row.values[1])?.trim().orEmpty()
         val key = when (row.mimeType) {
-            MimeTypes.PHONE -> if (written.count(Char::isDigit) < MIN_DIGITS) null else MatchKey(MatchReason.PHONE, phoneKey(written, countryCode))
+            MimeTypes.PHONE -> if (written.count(Char::isDigit) < MIN_DIGITS) null else MatchKey(MatchReason.PHONE, phoneValue(written, countryCode))
             MimeTypes.EMAIL -> if (written.isEmpty()) null else MatchKey(MatchReason.EMAIL, written.lowercase())
             MimeTypes.NAME -> if (written.none(Char::isLetterOrDigit)) null else MatchKey(MatchReason.NAME, fold(written).replace(SPACES, " "))
             else -> null

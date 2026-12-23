@@ -43,7 +43,7 @@ internal fun DataRow.meaning(countryCode: String): Any {
     fun text(column: Int) = values[column].orEmpty().trim()
     fun texts(vararg columns: Int) = columns.map(::text)
     return when (mimeType) {
-        MimeTypes.PHONE -> phoneKey(text(1), countryCode).ifEmpty { text(1) }
+        MimeTypes.PHONE -> phoneValue(text(1), countryCode)
         MimeTypes.EMAIL -> text(1).lowercase()
         MimeTypes.WEBSITE, MimeTypes.NICKNAME, MimeTypes.SIP -> text(1)
         MimeTypes.NOTE -> text(1).lines()

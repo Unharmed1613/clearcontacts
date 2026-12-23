@@ -29,6 +29,16 @@ fun phoneKey(raw: String, countryCode: String): String {
     return "+" + if (own) countryCode + international.drop(countryCode.length).removePrefix("0") else international
 }
 
+/**
+ * What two written numbers have in common if they are the same: [phoneKey], and what is dialled after a pause (`,` or `;`),
+ * such as an extension, as it is written. A text without any number stays as it is.
+ */
+fun phoneValue(raw: String, countryCode: String): String {
+    val pause = raw.indexOfAny(charArrayOf(',', ';')).let { if (it < 0) raw.length else it }
+    val key = phoneKey(raw.substring(0, pause), countryCode)
+    return if (key.isEmpty()) raw else key + raw.substring(pause)
+}
+
 /** The region whose country code a leading 0 stands for: that of the SIM card, else that of the language. */
 fun homeRegion(simRegion: String?, languageRegion: String): String =
     if (simRegion.isNullOrBlank()) languageRegion else simRegion
