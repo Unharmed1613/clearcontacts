@@ -16,8 +16,8 @@ import eu.clearcontacts.app.data.WriteResult
 import eu.clearcontacts.app.data.logProblem
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -59,6 +59,9 @@ internal data class Messages(
 ) {
     val first: Message? get() = deletion ?: failure ?: latest ?: notices.firstOrNull()
 
+    /** The [first] one, but no notice unless the app [isVisible]: its time would pass unseen. */
+    fun toShow(isVisible: Boolean): Message? = first.takeIf { isVisible || it !in notices }
+
     /** A deletion has just been asked for. An older message may be about the very contact that goes now, but no notice is. */
     fun deleting(offer: Message) = copy(deletion = offer, latest = null)
 
@@ -83,18 +86,28 @@ class UndoHost(application: Application) : AndroidViewModel(application) {
     private val pendingDelete = (application as ClearContactsApp).pendingDelete
     private val messages = MutableStateFlow(Messages())
 
+    /** How many run [whileVisible]: after turning the phone the next one may begin before the last one has ended. */
+    private val viewers = MutableStateFlow(0)
+
     init {
-        viewModelScope.launch { messages.map { it.first }.distinctUntilChanged().collectLatest { if (it != null) show(it) } }
+        viewModelScope.launch {
+            combine(messages, viewers) { now, viewers -> now.toShow(isVisible = viewers > 0) }.distinctUntilChanged().collectLatest { if (it != null) show(it) }
+        }
     }
 
     /**
-     * Tells of deletions that did not work, for as long as it is collected. Only to be called while the app
-     * is visible: a message also times out unseen, and until then the failures wait.
+     * To be called for as long as the app is visible. Only then it tells of deletions that did not work and of what has ended,
+     * see [tellInTurn]: a message also times out unseen, and until then these wait.
      */
-    suspend fun tellFailures() {
-        pendingDelete.failures.collect { result ->
-            if (result is WriteResult.Failed) logProblem("Deleting failed", result.cause)
-            messages.update { it.copy(failure = Message(R.string.delete_failed, SnackbarDuration.Long)) }
+    suspend fun whileVisible() {
+        viewers.update { it + 1 }
+        try {
+            pendingDelete.failures.collect { result ->
+                if (result is WriteResult.Failed) logProblem("Deleting failed", result.cause)
+                messages.update { it.copy(failure = Message(R.string.delete_failed, SnackbarDuration.Long)) }
+            }
+        } finally {
+            viewers.update { it - 1 }
         }
     }
 
@@ -106,7 +119,7 @@ class UndoHost(application: Application) : AndroidViewModel(application) {
 
     /**
      * For what the user can learn nowhere else: unlike with [tell], nothing takes the place of [message]. If the app is left
-     * before it was shown to its end, [onTold] is not called, and it may be told anew. While it waits, telling [about] the
+     * before it was shown to its end, [onTold] is not called, and it is shown anew as soon as the app is back. While it waits, telling [about] the
      * same again changes nothing.
      */
     fun tellInTurn(@StringRes message: Int, about: Any, isLong: Boolean = false, onTold: () -> Unit) {

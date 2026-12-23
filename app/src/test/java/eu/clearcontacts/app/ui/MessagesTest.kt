@@ -1,6 +1,7 @@
 package eu.clearcontacts.app.ui
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Test
 
@@ -34,6 +35,17 @@ class MessagesTest {
 
         assertSame(latest, messages.first)
         assertSame(runs[0], messages.without(latest).first)
+    }
+
+    @Test
+    fun `a notice only has its turn while the user can see it, everything else as before`() {
+        val messages = Messages(latest = latest, notices = runs)
+
+        assertSame(latest, messages.toShow(isVisible = false))
+        val waiting = messages.without(latest)
+        assertNull(waiting.toShow(isVisible = false))
+        assertSame("anew and for its whole time", runs[0], waiting.toShow(isVisible = true))
+        assertSame(offer, waiting.deleting(offer).toShow(isVisible = false))
     }
 
     @Test

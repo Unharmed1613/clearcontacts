@@ -120,7 +120,7 @@ fun ClearContactsNavHost(
     // Outside of the screens, so it belongs to the activity.
     val undoHost: UndoHost = viewModel()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(undoHost, lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { undoHost.tellFailures() } }
+    LaunchedEffect(undoHost, lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { undoHost.whileVisible() } }
     LaunchedEffect(undoHost, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             // Whoever has left the screen meanwhile would not notice that something went wrong.

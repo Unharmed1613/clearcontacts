@@ -151,7 +151,7 @@ class UndoHostTest {
         assertNull("nobody would see it while the app is away", message())
 
         val visible = CoroutineScope(Job() + Dispatchers.Main)
-        visible.launch { host.tellFailures() }
+        visible.launch { host.whileVisible() }
         waitForMessage(R.string.delete_failed)
         visible.cancel()
     }
@@ -161,7 +161,7 @@ class UndoHostTest {
         val failing = create("ZZ Test Bleibt")
         val other = create("ZZ Test Andere")
         val visible = CoroutineScope(Job() + Dispatchers.Main)
-        visible.launch { host.tellFailures() }
+        visible.launch { host.whileVisible() }
         // Refused for being too many before anything is written; besides, nobody has the other ids.
         delete(listOf(ownPart(failing)) + (1L..500L).map { Long.MAX_VALUE - it })
 
@@ -201,7 +201,7 @@ class UndoHostTest {
         val failing = create("ZZ Test Bleibt")
         val other = create("ZZ Test Andere")
         val visible = CoroutineScope(Job() + Dispatchers.Main)
-        visible.launch { host.tellFailures() }
+        visible.launch { host.whileVisible() }
         delete(listOf(ownPart(failing)) + (1L..500L).map { Long.MAX_VALUE - it })
         delete(other)
         onMain {
@@ -230,6 +230,19 @@ class UndoHostTest {
             host.tellInTurn(R.string.import_over, about = "import") { told += R.string.import_over }
             host.tellInTurn(R.string.export_over, about = "export") { told += R.string.export_over }
         }
+        runBlocking { delay(500) }
+        assertNull("nobody would see it while the app is away", message())
+        var visible = CoroutineScope(Job() + Dispatchers.Main)
+        visible.launch { host.whileVisible() }
+        waitForMessage(R.string.import_over)
+
+        // Left while it is there, and away for longer than it would have been shown.
+        visible.cancel()
+        waitUntil("no message") { message() == null }
+        runBlocking { delay(5_000) }
+        assertEquals("not seen to its end", emptyList<Int>(), told)
+        visible = CoroutineScope(Job() + Dispatchers.Main)
+        visible.launch { host.whileVisible() }
         waitForMessage(R.string.import_over)
         delete(contact)
         assertEquals("pushed aside, so not told yet", emptyList<Int>(), told)
@@ -240,7 +253,9 @@ class UndoHostTest {
             onMain { host.snackbar.currentSnackbarData!!.dismiss() }
         }
         waitUntil("no message") { message() == null }
+        assertEquals(listOf(R.string.import_over, R.string.export_over), told)
         assertNotNull(shown(contact.id))
+        visible.cancel()
     }
 
     /** An edit as the form makes it. */
