@@ -42,8 +42,11 @@ import eu.clearcontacts.app.ui.undoText
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
-/** Why nothing was saved. [EMPTY] is a new contact without anything, [EMPTIED] one from which everything was taken. */
-enum class SaveProblem { EMPTY, EMPTIED, NO_ACCESS, DEVICE_LOCKED, REJECTED, GONE, UNREADABLE, FAILED }
+/**
+ * Why nothing was saved. [EMPTY] is a new contact without anything, [EMPTIED] one from which everything was taken, and
+ * [EMPTIED_PART] the same for one part of a linked Contact.
+ */
+enum class SaveProblem { EMPTY, EMPTIED, EMPTIED_PART, NO_ACCESS, DEVICE_LOCKED, REJECTED, GONE, UNREADABLE, FAILED }
 
 /** How the form was left behind by saving. */
 sealed interface SaveOutcome {
@@ -178,6 +181,9 @@ class EditViewModel(
         ContactRead.Failed -> RawRead.Failed
     }
 
+    /** Whether the Contact would still have other parts without [rawId]. */
+    private suspend fun isLinked(rawId: Long): Boolean = (reader.loadByRaw(rawId) as? ContactRead.Found)?.contact.let { it != null && it.raws.size > 1 }
+
     fun update(change: (EditForm) -> EditForm) {
         // What is typed while saving would neither be saved nor asked about.
         if (state.saving) return
@@ -256,7 +262,7 @@ class EditViewModel(
             is PhotoInput.New -> listOf(before.photoWrite(input.jpeg))
         }
         if (changes.isEmpty()) return finish(SaveOutcome.Unchanged)
-        if (isEmptiedBy(before, changes)) return fail(SaveProblem.EMPTIED)
+        if (isEmptiedBy(before, changes)) return fail(if (isLinked(rawId)) SaveProblem.EMPTIED_PART else SaveProblem.EMPTIED)
         // Read now, because afterwards the whole photo is gone. Without it there is no undo.
         val undoable = if (input == PhotoInput.Unchanged) before else before.withFullPhoto(reader.fullPhoto(before))
         when (val result = app.writer.update(before, changes)) {

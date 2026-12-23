@@ -81,6 +81,7 @@
     <string name="overlaps_hint">Beim Speichern ersetzen deine Eingaben diese Werte.</string>
     <string name="save_empty">Gib mindestens eine Angabe ein.</string>
     <string name="save_emptied">Dann wäre der Kontakt leer. Gib mindestens eine Angabe ein oder lösche den Kontakt.</string>
+    <string name="save_emptied_part">Dann wäre dieser Teil des Kontakts leer. Gib mindestens eine Angabe ein.</string>
     <string name="save_no_access">Ohne Zugriff auf deine Kontakte lässt sich nichts speichern.</string>
     <string name="save_rejected">Dieses Konto nimmt keine neuen Kontakte an. Bitte wähle ein anderes.</string>
     <string name="save_gone">Der Kontakt wurde inzwischen gelöscht. Es wurde nichts gespeichert.</string>

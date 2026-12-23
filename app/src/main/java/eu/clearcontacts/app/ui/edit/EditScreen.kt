@@ -181,6 +181,7 @@ private fun ScrollUpForNews(count: Int, isThere: Boolean, scroll: ScrollState) {
 private fun problemText(problem: SaveProblem): Int = when (problem) {
     SaveProblem.EMPTY -> R.string.save_empty
     SaveProblem.EMPTIED -> R.string.save_emptied
+    SaveProblem.EMPTIED_PART -> R.string.save_emptied_part
     SaveProblem.NO_ACCESS -> R.string.save_no_access
     SaveProblem.DEVICE_LOCKED -> R.string.account_locked
     SaveProblem.REJECTED -> R.string.save_rejected

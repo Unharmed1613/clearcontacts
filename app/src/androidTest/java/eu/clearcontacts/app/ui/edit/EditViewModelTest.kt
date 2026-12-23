@@ -471,6 +471,21 @@ class EditViewModelTest {
         assertTrue(form.saved() is SaveOutcome.Changed)
     }
 
+    @Test
+    fun aPartOfALinkedContactIsNotCalledTheContact() {
+        val before = create("ZZ Test Teil", phone("0421 1"))
+        val other = create("ZZ Test Anderer")
+        assertTrue(runBlocking { app.writer.setLinked(listOf(before.id, other.id), linked = true) } is WriteResult.Done)
+        val form = open(before.id)
+        form.edit { EditForm() }
+
+        main { form.save() }
+        waitFor { form.state.problem != null }
+
+        assertEquals(SaveProblem.EMPTIED_PART, form.state.problem)
+        assertEquals(before.content(), raw(before.id).content())
+    }
+
     private fun open(rawId: Long, loaded: Boolean = true): EditViewModel {
         val viewModel = main { EditViewModel(app, rawId) }
         waitFor { viewModel.state.form != null || viewModel.state.missing }

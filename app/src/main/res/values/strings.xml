@@ -82,6 +82,7 @@
     <string name="overlaps_hint">If you save, your input replaces these values.</string>
     <string name="save_empty">Enter at least one detail.</string>
     <string name="save_emptied">The contact would then be empty. Enter at least one detail or delete the contact.</string>
+    <string name="save_emptied_part">This part of the contact would then be empty. Enter at least one detail.</string>
     <string name="save_no_access">Without access to your contacts nothing can be saved.</string>
     <string name="save_rejected">This account takes no new contacts. Please choose another one.</string>
     <string name="save_gone">This contact has been deleted in the meantime. Nothing was saved.</string>
