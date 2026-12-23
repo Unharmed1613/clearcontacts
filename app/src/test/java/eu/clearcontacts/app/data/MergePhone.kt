@@ -34,6 +34,9 @@ class MergePhone(dir: File, scope: CoroutineScope) : MergeAccess {
 
     var isFull = false
 
+    /** The name of the copy that a restore was cut off with. */
+    var cutOffCopy: String? = null
+
     /** Every row is locked, which is only seen by whoever reads for merging. */
     var locksRows = false
     var knowsLocks = true
@@ -87,6 +90,7 @@ class MergePhone(dir: File, scope: CoroutineScope) : MergeAccess {
             kept += keep.toList()
             copies.tidyUp(unneeded, keep)
         },
+        cutOffCopy = { copies.named(cutOffCopy) },
     )
 
     /** Another Bulk change, of which nothing is seen but its Safety copy. */

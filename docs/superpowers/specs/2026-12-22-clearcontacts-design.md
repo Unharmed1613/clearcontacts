@@ -137,7 +137,7 @@ Kennengelernt: Messe Bremen
 ### Sicherung und Wiederherstellen
 
 - Eine vCard-Datei je Sicherung im App-Speicher, mit Fotos, die letzten 3 mit Kontakten bleiben. [Timo] Zusätzliche `X-CLEARCONTACTS-`Zeilen halten Konto, Favorit und Verknüpfung fest, dazu die Version des Formats. Sicherungen der Version 1, auch die ersten ohne diese Zeile, müssen immer lesbar bleiben.
-- Hat die Aktion sicher gar nichts geändert, wird ihre neue Sicherung wieder gelöscht, damit sie keine ältere verdrängt. Ältere Sicherungen werden erst gelöscht, wenn das Ergebnis der Aktion feststeht.
+- Hat die Aktion sicher gar nichts geändert, wird ihre neue Sicherung wieder gelöscht, damit sie keine ältere verdrängt. Ältere Sicherungen werden erst gelöscht, wenn das Ergebnis der Aktion feststeht. Wurde ein Wiederherstellen abgebrochen, bleibt seine Sicherung zusätzlich, bis die App das gemeldet hat.
 - Die App sagt auf dem Bildschirm der Sicherungen und vor dem Wiederherstellen, was nicht darin ist: Gruppen, Klingeltöne, Einträge anderer Apps, Einstellungen für Anrufe und ein paar seltene Angaben.
 - Die Datei wird fertig geschrieben und gegengelesen, bevor die Aktion startet. Klappt das nicht, etwa weil Speicher fehlt, startet die Aktion nicht.
 - **Eine Sicherung je Aufräumrunde:** Bei Duplikaten entsteht sie vor dem ersten Zusammenführen und gilt, bis man den Bildschirm verlässt. Sonst hätte man nach vier Paaren den Stand vom Anfang schon verloren. ADR 0002 ist entsprechend angepasst.

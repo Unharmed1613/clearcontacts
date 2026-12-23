@@ -212,6 +212,24 @@ class MergeBulkTest {
     }
 
     @Test
+    fun `the copy of a restore that was cut off goes only after that was told`() = runTest {
+        val phone = phone()
+        phone.three()
+        phone.importOne()
+        val cutOff = phone.copies.list().single()
+        phone.cutOffCopy = cutOff.file.name
+
+        repeat(4) { phone.importOne() }
+        assertTrue(cutOff in phone.copies.list())
+        assertEquals("in addition to the usual ones", 4, phone.copies.list().size)
+
+        phone.cutOffCopy = null
+        phone.importOne()
+        assertEquals(3, phone.copies.list().size)
+        assertFalse(cutOff in phone.copies.list())
+    }
+
+    @Test
     fun `a merge that is still running when its visit ends does not prolong it`() = runTest {
         val phone = phone()
         val session = CleanupSession()

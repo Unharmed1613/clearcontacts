@@ -155,8 +155,9 @@ private const val MAX_TITLE = 200
 /**
  * The Bulk changes, each with a Safety copy first and only one at a time; so there may only be one object of this.
  * [makeCopy] deletes no other copy. [tidyUp] does that as soon as the change is over, except for those it is given to keep, and
- * deletes the new one, too, if nobody needs it. [takesNew] tells whether an Account accepts new Contacts right now, and
- * [openCopy] is the copy that the user is looking at to restore from it.
+ * deletes the new one, too, if nobody needs it. [takesNew] tells whether an Account accepts new Contacts right now,
+ * [openCopy] is the copy that the user is looking at to restore from it, and [cutOffCopy] the one of a restore that was cut
+ * off, as long as the user has not been told to open it again.
  */
 class BulkActions(
     private val makeCopy: suspend (Reason, onRead: (List<Contact>) -> Unit) -> Result<SafetyCopy>,
@@ -168,14 +169,16 @@ class BulkActions(
     private val onProblem: (String, Exception) -> Unit = ::logProblem,
     private val tidyUp: suspend (unneeded: SafetyCopy?, keep: Collection<SafetyCopy>) -> Unit = { _, _ -> },
     private val openCopy: () -> SafetyCopy? = { null },
+    private val cutOffCopy: () -> SafetyCopy? = { null },
 ) {
     constructor(
         copies: SafetyCopies, writer: ContactWriter, accounts: Accounts, phone: RestoreAccess, merging: MergeAccess, moving: MoveAccess,
-        openCopy: () -> SafetyCopy? = { null },
+        openCopy: () -> SafetyCopy? = { null }, cutOffCopy: () -> SafetyCopy? = { null },
     ) : this(
         makeCopy = copies::add,
         tidyUp = copies::tidyUp,
         openCopy = openCopy,
+        cutOffCopy = cutOffCopy,
         create = writer::create,
         takesNew = { account -> accounts.all().any { it.ref == account && it.acceptsNew } },
         phone = phone,
@@ -190,10 +193,10 @@ class BulkActions(
     /** Those that have made Safety copies. Only to be used by whoever has the [turn]. */
     private val sessions = mutableSetOf<CleanupSession>()
 
-    /** What no new copy may push out: [using], the one that is open, and those of a [CleanupSession]. */
+    /** What no new copy may push out: [using], the one that is open, that of a restore that was cut off, and those of a [CleanupSession]. */
     private fun needed(using: SafetyCopy? = null): List<SafetyCopy> {
         sessions.removeAll { it.keep.isEmpty() }
-        return listOfNotNull(using, openCopy()) + sessions.flatMap { it.keep }
+        return listOfNotNull(using, openCopy(), cutOffCopy()) + sessions.flatMap { it.keep }
     }
 
     /**

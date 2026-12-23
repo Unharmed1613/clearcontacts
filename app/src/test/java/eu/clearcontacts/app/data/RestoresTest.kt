@@ -73,7 +73,7 @@ class RestoresTest {
     }
 
     @Test
-    fun `a restore is marked while it writes, without anything about a contact`() = runBlocking {
+    fun `a restore is marked with its copy while it writes, without anything about a contact`() = runBlocking {
         change()
         val states = mutableListOf<Boolean>()
         beforeCopy = { states += mark.exists() }
@@ -82,7 +82,7 @@ class RestoresTest {
         assertFalse("nobody has agreed yet", mark.exists())
         phone.updateResult = { _, _ ->
             states += mark.exists()
-            assertEquals(0, mark.length())
+            assertEquals(phone.copy.file.name, mark.readText())
             null
         }
 
@@ -103,6 +103,24 @@ class RestoresTest {
 
         assertFalse(restores.wasCutOff.value)
         assertFalse("not at the next start either", mark.exists())
+    }
+
+    @Test
+    fun `the copy of a restore that was cut off is known until that is told`() {
+        mark.writeText("7-1-IMPORT-3.vcf")
+
+        assertEquals("7-1-IMPORT-3.vcf", restores.cutOffCopy)
+        restores.onCutOffTold()
+
+        assertNull(restores.cutOffCopy)
+    }
+
+    @Test
+    fun `an empty mark, as earlier versions have set it, names no copy`() {
+        mark.createNewFile()
+
+        assertTrue(restores.wasCutOff.value)
+        assertNull(restores.cutOffCopy)
     }
 
     @Test

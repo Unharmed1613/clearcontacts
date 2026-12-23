@@ -53,7 +53,7 @@ class RestoreViewModel(application: Application) : AndroidViewModel(application)
     fun compare() {
         val name = fileName ?: return
         viewModelScope.launch {
-            val copy = withContext(Dispatchers.IO) { app.safetyCopies.list() }.firstOrNull { it.file.name == name }
+            val copy = withContext(Dispatchers.IO) { app.safetyCopies.named(name) }
             if (copy != null) app.restores.open(copy)
             mutableIsGone.value = copy == null
         }

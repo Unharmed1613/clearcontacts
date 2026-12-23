@@ -38,8 +38,9 @@ sealed interface RestoreState {
 
 /**
  * The one restore there can be at a time, from the comparison to the result. It outlives the screens in [scope].
- * [settle] waits until the contacts are as the user sees them, without any that are still about to be deleted. [mark] is an
- * empty file that is there while Contacts are being written, so that the next start knows of a restore that was cut off.
+ * [settle] waits until the contacts are as the user sees them, without any that are still about to be deleted. [mark] is a
+ * file that is there while Contacts are being written, so that the next start knows of a restore that was cut off. It only
+ * holds the name of the copy, or nothing if an earlier version of the app has made it.
  */
 class Restores(
     private val scope: CoroutineScope,
@@ -67,6 +68,11 @@ class Restores(
 
     /** The process was killed in the middle of the last restore, until that [onCutOffTold]. */
     val wasCutOff: StateFlow<Boolean> = mutableWasCutOff.asStateFlow()
+
+    /** The file name of the copy of that restore, as long as it [wasCutOff] and if it is known. */
+    @Volatile
+    var cutOffCopy: String? = if (mark.exists()) readMark() else null
+        private set
 
     /** Compares [copy] with the contacts. False if a restore is running or its result has not been [close]d. */
     fun open(copy: SafetyCopy): Boolean {
@@ -107,7 +113,7 @@ class Restores(
                     onComparing = { updateRunning { it.copy(isComparing = true) } },
                     onProgress = { tried ->
                         // The new Safety copy is there now, and the first Contact comes next.
-                        if (tried == 0) setMark()
+                        if (tried == 0) setMark(preview.copy)
                         updateRunning { it.copy(tried = tried) }
                     },
                 )
@@ -120,14 +126,22 @@ class Restores(
     }
 
     /** A restore must not fail for the lack of it. */
-    private fun setMark() = try {
-        mark.createNewFile()
+    private fun setMark(copy: SafetyCopy) = try {
+        mark.writeText(copy.file.name)
     } catch (e: IOException) {
         onProblem("Noting that a restore has begun failed", e)
     }
 
+    private fun readMark(): String? = try {
+        mark.readText().ifEmpty { null }
+    } catch (e: IOException) {
+        onProblem("Reading which restore was cut off failed", e)
+        null
+    }
+
     /** The user knows of the restore that was cut off. */
     fun onCutOffTold() {
+        cutOffCopy = null
         // One that has begun meanwhile sets its own.
         if (mutableWasCutOff.compareAndSet(expect = true, update = false) && mutableState.value !is RestoreState.Running) mark.delete()
     }

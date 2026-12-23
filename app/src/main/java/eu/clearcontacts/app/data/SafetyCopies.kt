@@ -169,6 +169,9 @@ class SafetyCopies(
     /** All copies, the newest first. Reads only the names of the files. */
     fun list(): List<SafetyCopy> = numbered().map { it.second }
 
+    /** The copy in the file [name], if there still is one. */
+    fun named(name: String?): SafetyCopy? = if (name == null) null else list().firstOrNull { it.file.name == name }
+
     /** What [copy] holds, without the photos; [photos] gives those. Throws an [IOException] if the file cannot be read. */
     suspend fun read(copy: SafetyCopy): SafetyContent {
         val cards = mutableListOf<SafetyCard>()
