@@ -164,7 +164,6 @@ private fun Reminder(state: SettingsState, viewModel: SettingsViewModel) {
         Hint(stringResource(R.string.settings_unused))
         SideButton(stringResource(R.string.settings_unused_open)) { unusedApps.launch(UnusedApps.settingsIntent(context)) }
     }
-    if (state.hasClearDays) Hint(stringResource(R.string.settings_cleardays))
     if (isPickingTime) {
         TimeDialog(
             initial = state.reminderTime,

@@ -12,9 +12,6 @@
         <intent>
             <action android:name="android.content.SyncAdapter" />
         </intent>
-        <!-- cleardays can remind of birthdays as well; the settings say so if it is there. -->
-        <package android:name="eu.cleardays.app" />
-        <package android:name="eu.cleardays.app.debug" />
     </queries>
 
     <application

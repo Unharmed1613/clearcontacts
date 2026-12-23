@@ -166,11 +166,9 @@ class BirthdaysTest {
     }
 
     @Test
-    fun `the own reminder is off until the user switches it on, whatever cleardays does`() {
-        for (isInstalled in listOf(false, true)) {
-            assertFalse(ownReminderActive(null, isInstalled))
-            assertFalse(ownReminderActive(false, isInstalled))
-            assertTrue(ownReminderActive(true, isInstalled))
-        }
+    fun `the own reminder is off until the user switches it on`() {
+        assertFalse(ownReminderActive(null))
+        assertFalse(ownReminderActive(false))
+        assertTrue(ownReminderActive(true))
     }
 }

@@ -85,10 +85,5 @@ val DEFAULT_REMINDER_TIME: LocalTime = LocalTime.of(9, 0)
 /** The latest time for the reminder of birthdays: Android may bring it an hour late, and after midnight it would be too late. */
 val LATEST_REMINDER_TIME: LocalTime = LocalTime.of(22, 0)
 
-/**
- * Whether clearcontacts itself reminds of birthdays. It does not unless the user has chosen so, and what the user has chosen
- * counts whether cleardays is installed or not. So [clearDaysInstalled] changes nothing for as long as the reminder is off
- * at the start.
- */
-@Suppress("UNUSED_PARAMETER")
-fun ownReminderActive(userChoice: Boolean?, clearDaysInstalled: Boolean): Boolean = userChoice ?: false
+/** Whether clearcontacts itself reminds of birthdays: not unless the user has chosen so. */
+fun ownReminderActive(userChoice: Boolean?): Boolean = userChoice ?: false

@@ -164,7 +164,7 @@ Reihenfolge: Sicherung, neuen Kontakt anlegen, zurücklesen und vergleichen, ers
 
 - Liste nach nächstem Termin, mit Alter, wenn das Jahr bekannt ist. Der 29. Februar zählt in Nicht-Schaltjahren am 28.
 - Erinnerung am Tag selbst um 9 Uhr, Uhrzeit einstellbar, zu Beginn aus.
-- Ist cleardays installiert, ist die eigene Erinnerung aus, mit Hinweis und Schalter. [Timo] clearcontacts erkennt nur, dass cleardays da ist, nicht, ob es dort wirklich erinnert. Der Hinweis sagt das.
+- cleardays, clearcal und clearcontacts dürfen alle an Geburtstage erinnern. [Timo] Jede App wird für sich eingeschaltet, sie stimmen sich nicht ab, und clearcontacts prüft nicht, ob eine der anderen installiert ist.
 
 ## Fehler
 

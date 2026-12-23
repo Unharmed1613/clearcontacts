@@ -73,7 +73,6 @@ class BirthdayReminderTest {
     private val problems = mutableListOf<Exception>()
     private val phone = object : ReminderPhone {
         var time: ZonedDateTime = at("2026-05-03T09:00")
-        var clearDays = false
         var alarm: ZonedDateTime? = null
         var isAllowed = true
         var contacts = listOf(contact("Anna", "1985-05-03"))
@@ -83,7 +82,6 @@ class BirthdayReminderTest {
 
         /** The other alarm, and as which try it comes. */
         var retry: Pair<ZonedDateTime, Int>? = null
-        var clearDaysProblem: Exception? = null
 
         /** The contacts provider does not answer, and cannot be interrupted either. */
         var hangs = false
@@ -92,11 +90,6 @@ class BirthdayReminderTest {
         var readingTakes = 0L
 
         override fun now() = time
-        override fun hasClearDays(): Boolean {
-            clearDaysProblem?.let { throw it }
-            return clearDays
-        }
-
         override fun schedule(at: ZonedDateTime?) {
             alarm = at
             if (at == null) retry = null
@@ -180,27 +173,19 @@ class BirthdayReminderTest {
     }
 
     @Test
-    fun `cleardays changes nothing about what the user has chosen, before or after`() = runTest {
-        phone.clearDays = true
+    fun `only what the user has chosen sets the alarm or takes it away`() = runTest {
         startAt("2026-05-03T10:00")
         assertNull("no choice yet", phone.alarm)
 
         settings.setBirthdayReminder(true)
         startAt("2026-05-03T10:00")
         assertEquals(listOf(anna), shown)
-        phone.clearDays = false
-        startAt("2026-05-03T10:01")
-        assertEquals(at("2026-05-04T09:00"), phone.alarm)
-        phone.clearDays = true
         startAt("2026-05-03T10:02")
         assertEquals(at("2026-05-04T09:00"), phone.alarm)
 
         settings.setBirthdayReminder(false)
         startAt("2026-05-03T10:03")
         assertNull(phone.alarm)
-        phone.clearDays = false
-        startAt("2026-05-03T10:04")
-        assertNull("off stays off without cleardays", phone.alarm)
     }
 
     // --- The alarm ---
@@ -429,13 +414,6 @@ class BirthdayReminderTest {
         settings.setReminderTime(LocalTime.of(18, 0))
         retryAt("2026-05-04T09:00")
         assertEquals(at("2026-05-04T18:00"), phone.alarm)
-    }
-
-    @Test
-    fun `cleardays that cannot be looked for does not end the chain`() = test {
-        phone.clearDaysProblem = IllegalStateException()
-        alarmAt("2026-05-03T09:00")
-        assertEquals(at("2026-05-03T09:15") to 1, phone.retry)
     }
 
     @Test

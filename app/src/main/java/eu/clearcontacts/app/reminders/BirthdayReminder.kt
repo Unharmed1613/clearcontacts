@@ -29,7 +29,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 /** What the reminder needs of the phone. */
 interface ReminderPhone {
     fun now(): ZonedDateTime
-    fun hasClearDays(): Boolean
 
     /** Sets the daily alarm to [at], or takes away every alarm if that is null. */
     fun schedule(at: ZonedDateTime?)
@@ -96,7 +95,7 @@ class BirthdayReminder(
         try {
             withTimeout(limit) {
                 turn.withLock {
-                    val isActive = ownReminderActive(settings.birthdayReminder.first(), phone.hasClearDays())
+                    val isActive = ownReminderActive(settings.birthdayReminder.first())
                     val now = phone.now()
                     val today = now.toLocalDate()
                     val time = settings.reminderTime.first()

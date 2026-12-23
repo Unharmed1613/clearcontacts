@@ -552,7 +552,6 @@
     <string name="settings_reminder">An Geburtstage erinnern</string>
     <string name="settings_reminder_hint">Eine Mitteilung am Tag selbst, mit allen Geburtstagen des Tages. Hat heute jemand Geburtstag und die Uhrzeit ist schon vorbei, kommt sie sofort. Kontakte ausgeblendeter Konten fehlen darin.</string>
     <string name="settings_reminder_time">Uhrzeit</string>
-    <string name="settings_cleardays">cleardays ist auf diesem Handy installiert. clearcontacts erkennt nur das, nicht ob cleardays an Geburtstage erinnert.</string>
     <string name="settings_reminder_too_late">Spätestens %1$s: Android kann die Erinnerung bis zu eine Stunde später bringen, nach Mitternacht käme sie zu spät.</string>
     <string name="settings_unused">Wenn du clearcontacts einige Monate lang nicht öffnest, kann Android der App die Berechtigungen entziehen und die Erinnerung stoppen.</string>
     <string name="settings_unused_open">Einstellung in Android öffnen</string>

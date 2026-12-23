@@ -9,7 +9,6 @@ import eu.clearcontacts.app.core.ownReminderActive
 import eu.clearcontacts.app.data.Settings
 import eu.clearcontacts.app.reminders.NotificationPermission
 import eu.clearcontacts.app.reminders.UnusedApps
-import eu.clearcontacts.app.reminders.hasClearDays
 import java.time.LocalTime
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -22,7 +21,6 @@ data class SettingsState(
     val sortOrder: NameOrder,
     val isReminderOn: Boolean,
     val reminderTime: LocalTime,
-    val hasClearDays: Boolean,
     /** Whether Android would show a reminder. */
     val canNotify: Boolean,
     /** Whether Android stops the reminder if the app is not opened for some months. */
@@ -32,22 +30,18 @@ data class SettingsState(
 class SettingsViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as ClearContactsApp
 
-    /** What can change while the app is away. */
-    private data class Phone(val hasClearDays: Boolean, val canNotify: Boolean)
-
-    private val phone = MutableStateFlow(readPhone())
+    /** Can change while the app is away. */
+    private val canNotify = MutableStateFlow(NotificationPermission.canPost(app))
     private val stopsWhenUnused = MutableStateFlow(false)
 
     /** Null until the settings are read. */
     val state: StateFlow<SettingsState?> =
-        combine(app.settings.sortOrder, app.settings.birthdayReminder, app.settings.reminderTime, phone, stopsWhenUnused) { sortOrder, choice, time, phone, stops ->
-            SettingsState(sortOrder, ownReminderActive(choice, phone.hasClearDays), time, phone.hasClearDays, phone.canNotify, stops)
+        combine(app.settings.sortOrder, app.settings.birthdayReminder, app.settings.reminderTime, canNotify, stopsWhenUnused) { sortOrder, choice, time, canNotify, stops ->
+            SettingsState(sortOrder, ownReminderActive(choice), time, canNotify, stops)
         }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    private fun readPhone() = Phone(app.hasClearDays(), NotificationPermission.canPost(app))
-
     fun refresh() {
-        phone.value = readPhone()
+        canNotify.value = NotificationPermission.canPost(app)
         viewModelScope.launch { stopsWhenUnused.value = UnusedApps.isRestricted(app) }
     }
 
