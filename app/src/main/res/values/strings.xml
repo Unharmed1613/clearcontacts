@@ -55,11 +55,20 @@
     <string name="delete">Delete</string>
     <string name="delete_title">Delete contact?</string>
     <string name="delete_from">%1$s will be deleted from:\n%2$s</string>
+    <string name="delete_all_parts">This contact consists of %1$d linked parts. All of them will be deleted:</string>
+    <plurals name="delete_parts">
+        <item quantity="one">%1$d linked part will be deleted:</item>
+        <item quantity="other">%1$d linked parts will be deleted:</item>
+    </plurals>
+    <string name="delete_changed">The contact has changed in the meantime. Please check again what will be deleted.</string>
     <string name="delete_staying">Stays, because the account does not allow changes:\n%1$s</string>
     <string name="delete_no_access">Without access to your contacts nothing can be deleted.</string>
     <string name="deleting">Deleting contact</string>
     <string name="contact_kept">The contact was kept</string>
     <string name="delete_failed">Could not delete. The contact is still there.</string>
+    <string name="star_add">Add to favorites</string>
+    <string name="star_remove">Remove from favorites</string>
+    <string name="star_failed">The favorite could not be changed. Please try again.</string>
     <string name="ok">OK</string>
     <string name="discard_title">Discard changes?</string>
     <string name="discard">Discard</string>
@@ -72,14 +81,17 @@
     <string name="overlap_removed">removed</string>
     <string name="overlaps_hint">If you save, your input replaces these values.</string>
     <string name="save_empty">Enter at least one detail.</string>
+    <string name="save_emptied">The contact would then be empty. Enter at least one detail or delete the contact.</string>
     <string name="save_no_access">Without access to your contacts nothing can be saved.</string>
     <string name="save_rejected">This account takes no new contacts. Please choose another one.</string>
     <string name="save_gone">This contact has been deleted in the meantime. Nothing was saved.</string>
     <string name="save_unreadable">The contact cannot be read right now. Nothing was saved, your input is still here. Please try again.</string>
     <string name="contact_unreadable">The contact cannot be read right now. Please open it again later.</string>
+    <string name="contacts_unreadable">Your contacts cannot be read right now.</string>
+    <string name="try_again">Try again</string>
     <string name="save_failed">Could not save. Nothing was changed. Please try again.</string>
     <string name="accounts">Accounts</string>
-    <string name="accounts_hint">Contacts of accounts that are switched off do not appear in the list, the search and the birthdays. Nothing is deleted.</string>
+    <string name="accounts_hint">Contacts of accounts that are switched off do not appear in the list, the search, the birthdays and the duplicates. The export of all contacts and the reminder leave them out as well. Nothing is deleted.</string>
     <string name="account_locked">Android currently stores new contacts only in the account that is chosen as default in the settings.</string>
     <string name="account_takes_no_new">This account takes no new contacts.</string>
     <string name="account_read_only">This account does not allow changes.</string>
@@ -110,6 +122,7 @@
     <string name="section_addresses">Addresses</string>
     <string name="section_websites">Websites</string>
     <string name="section_fields">Custom fields</string>
+    <string name="custom_field">Custom field</string>
     <string name="fields_hint">For example a customer number. Custom fields are stored in the note.</string>
     <string name="add_number">Add number</string>
     <string name="add_email">Add email address</string>
@@ -131,6 +144,7 @@
     <string name="photo_nothing_chosen">No photo was selected.</string>
     <string name="photo_unreadable">This image cannot be opened. Please choose another one.</string>
     <string name="photo_camera_failed">The photo did not arrive here. Please take it again.</string>
+    <string name="photo_no_file">The camera cannot be opened, because no file could be created for the photo. Please check whether there is enough free space.</string>
     <string name="photo_no_camera">There is no app on this phone that can take a photo.</string>
     <string name="photo_no_gallery">There is no app on this phone that can choose a photo.</string>
     <string name="photo_replaced">another photo</string>
@@ -139,7 +153,8 @@
     <string name="crop_image">Section of the photo</string>
     <string name="crop_apply">Apply</string>
     <string name="safety_copies">Safety copies</string>
-    <string name="safety_hint">Before importing, merging, moving and restoring, clearcontacts copies all contacts by itself; uninstalling the app deletes these copies.</string>
+    <string name="safety_hint">Before importing, merging, moving and restoring, clearcontacts copies all contacts by itself. The last three copies are kept. Uninstalling the app deletes them.</string>
+    <string name="safety_leaves_out">Not in a safety copy: groups, ringtones, entries of other apps, the settings for voicemail and SIM card, and a few rare details such as the office of a company.</string>
     <string name="safety_empty">There are no safety copies yet.</string>
     <string name="safety_import">Before an import</string>
     <string name="safety_merge">Before merging</string>
@@ -171,6 +186,10 @@
         <item quantity="one">%1$d entry in the file was unreadable or empty and was left out.</item>
         <item quantity="other">%1$d entries in the file were unreadable or empty and were left out.</item>
     </plurals>
+    <plurals name="import_incomplete">
+        <item quantity="one">Some details of %1$d contact cannot be imported, such as groups.</item>
+        <item quantity="other">Some details of %1$d contacts cannot be imported, such as groups.</item>
+    </plurals>
     <string name="import_account">Where should the contacts be stored?</string>
     <string name="import_hidden">This account is hidden, so the contacts will not appear in the list.</string>
     <string name="import_no_undo">An import cannot be undone in one go.</string>
@@ -182,9 +201,10 @@
     <string name="import_running">An import is still running. Please open the file again afterwards.</string>
     <string name="import_result_first">Please look at the result of the last import first and then open the file again.</string>
     <string name="import_other_running">Another change of many contacts is still running. Nothing was imported.</string>
-    <string name="import_no_copy">The safety copy could not be made, so nothing was imported. Please check whether there is enough free space on the phone.</string>
+    <string name="import_no_copy">The safety copy could not be made, so nothing was imported. Please try again in a moment. If it fails again, check whether there is enough free space on the phone.</string>
     <string name="import_over">The import has ended. You find the result under Import in the menu.</string>
     <string name="import_cut_off">The last import was cut off when the app was closed. Some of its contacts may be there already; importing the file again would create them twice.</string>
+    <string name="restore_cut_off">The last restore was cut off when the app was closed. Some contacts may be restored already, others not. Open the safety copy again to restore the rest.</string>
     <plurals name="import_done">
         <item quantity="one">%1$d contact imported</item>
         <item quantity="other">%1$d contacts imported</item>
@@ -221,7 +241,9 @@
         <item quantity="one">%1$d contact will be written to a vCard file.</item>
         <item quantity="other">%1$d contacts will be written to one vCard file.</item>
     </plurals>
+    <string name="export_one">%1$s will be written to a vCard file.</string>
     <string name="export_leaves_out">Contacts of hidden accounts are left out.</string>
+    <string name="export_not_written">Not in the file: favorites, groups, ringtones, entries of other apps, the settings for voicemail and SIM card, and a few rare details such as the office of a company.</string>
     <string name="export_nothing">So there is nothing to export.</string>
     <string name="export_writing">Writing the file</string>
     <plurals name="export_done">
@@ -285,7 +307,7 @@
         <item quantity="other">%1$d contacts of the copy cannot be matched for certain to one on the phone, so they are left out. You find them at the end.</item>
     </plurals>
     <string name="restore_unclear_names">Not clear which one it is (%1$d)</string>
-    <string name="restore_select_all">Select all</string>
+    <string name="restore_select_all">Select all clear cases</string>
     <string name="restore_missing">Missing on the phone (%1$d)</string>
     <string name="restore_changed">Different (%1$d)</string>
     <string name="restore_account_gone">This account is no longer on this phone, so the contact cannot be restored.</string>
@@ -303,6 +325,7 @@
     <string name="restore_link_if_chosen">Is linked again, if restored as well, with: %1$s</string>
     <string name="restore_link_others">Not linked in the copy, but still linked afterwards: %1$s</string>
     <string name="restore_locked">Android currently takes no new contacts on the device. The missing device contacts you selected need another account.</string>
+    <string name="restore_account">Where should the missing device contacts go?</string>
     <plurals name="restore_start">
         <item quantity="one">Restore %1$d contact</item>
         <item quantity="other">Restore %1$d contacts</item>
@@ -312,8 +335,9 @@
     <string name="restore_goes_on">You can leave this screen. Restoring goes on, but Android may pause it while you use other apps.</string>
     <string name="restore_over">Restoring has ended. You find the result under Safety copies in the menu.</string>
     <string name="restore_other_running">Another change of many contacts is still running. Nothing was restored.</string>
-    <string name="restore_no_copy">A new safety copy could not be made, so nothing was restored. Please check whether there is enough free space on the phone.</string>
+    <string name="restore_no_copy">A new safety copy could not be made, so nothing was restored. Please try again in a moment. If it fails again, check whether there is enough free space on the phone.</string>
     <string name="restore_not_compared">The copy could not be compared with your contacts once more, so nothing was restored.</string>
+    <string name="restore_gone_meanwhile">This safety copy no longer exists, so nothing was restored.</string>
     <string name="restore_end_unreadable">The copy could not be read to the end.</string>
     <plurals name="restore_done">
         <item quantity="one">%1$d contact restored</item>
@@ -381,7 +405,7 @@
     <string name="link_failed">The contacts could not be linked.</string>
     <string name="merge">Merge</string>
     <string name="merge_removed">“%1$s” (%2$s) will be deleted</string>
-    <string name="merge_removed_hint">The contact that stays gets everything shown below. This cannot be undone with a tap, but a safety copy of all contacts is made before.</string>
+    <string name="merge_removed_hint">Below you see what the contact will hold afterwards and what is not taken over. This cannot be undone with a tap, but a safety copy of all contacts is made before.</string>
     <string name="merge_keep_value">of the contact that stays</string>
     <string name="merge_other_value">of the contact that is deleted</string>
     <string name="merge_choose">Which one should stay? %1$s</string>
@@ -407,7 +431,7 @@
     <string name="merge_not_read_only">They can only be linked: their account does not allow changes.</string>
     <string name="merge_not_unknown_data">They can only be linked: another app keeps data with one of them that cannot be taken over.</string>
     <string name="merge_not_unreadable">They can only be linked right now: not everything about them can be read.</string>
-    <string name="merge_no_copy">The safety copy could not be made, so nothing was merged. Please check whether there is enough free space on the phone.</string>
+    <string name="merge_no_copy">The safety copy could not be made, so nothing was merged. Please try again in a moment. If it fails again, check whether there is enough free space on the phone.</string>
     <string name="merge_other_running">Another change of many contacts is still running. Nothing was merged.</string>
     <string name="merge_too_large">Together the two hold too much data. Nothing was changed, but you can link them.</string>
     <string name="merge_failed">Merging did not work. Nothing was changed.</string>
@@ -425,7 +449,6 @@
     <string name="merge_calls_not_in_copy">These settings are not in the safety copy either.</string>
     <string name="move">Move</string>
     <string name="move_reading">Reading the contact</string>
-    <string name="move_retry">Try again</string>
     <string name="move_account">Where should the contact go?</string>
     <string name="move_hint">The contact is created in the other account and compared. Only then is the original deleted. All contacts are saved in a safety copy first.</string>
     <string name="move_impossible">This contact cannot be moved. The reason is given below.</string>
@@ -454,16 +477,28 @@
     <string name="move_goes_on">You can leave this screen. Moving goes on, but Android may pause it while you use other apps.</string>
     <string name="move_over">Moving has ended. You find the result under Move in the menu of any contact.</string>
     <string name="move_other_running">Another change of many contacts is still running. Nothing was moved.</string>
-    <string name="move_no_copy">The safety copy could not be made, so nothing was moved. Please check whether there is enough free space on the phone.</string>
+    <string name="move_no_copy">The safety copy could not be made, so nothing was moved. Please try again in a moment. If it fails again, check whether there is enough free space on the phone.</string>
     <plurals name="move_done">
         <item quantity="one">%1$d contact moved</item>
         <item quantity="other">%1$d contacts moved</item>
+    </plurals>
+    <plurals name="move_done_parts">
+        <item quantity="one">%1$d part of the contact moved</item>
+        <item quantity="other">%1$d parts of the contact moved</item>
+    </plurals>
+    <plurals name="move_failed_parts">
+        <item quantity="one">%1$d part failed. You find it below.</item>
+        <item quantity="other">%1$d parts failed. You find them below.</item>
     </plurals>
     <plurals name="move_left">
         <item quantity="one">%1$d more contact was not moved.</item>
         <item quantity="other">%1$d more contacts were not moved.</item>
     </plurals>
-    <string name="move_twice">This contact may now exist twice, because the new one could not be removed again. Please compare the two and delete one of them. If they appear as one contact, or the one is linked with another contact, choose “%1$s” in the menu first, or more than that one will be deleted.</string>
+    <plurals name="move_left_parts">
+        <item quantity="one">%1$d more part was not moved.</item>
+        <item quantity="other">%1$d more parts were not moved.</item>
+    </plurals>
+    <string name="move_twice">This contact may now exist twice, because the new one could not be removed again. Please compare the two and delete one of them. If they appear as one contact, or the one you want to delete is linked with another contact, choose “%1$s” in the menu first, or more than that one will be deleted.</string>
     <string name="result_twice">Now there twice (%1$d)</string>
     <string name="result_without_default">Lost the mark for the default number or address (%1$d)</string>
     <string name="failure_incomplete">The new contact was not exactly like the old one. This was different: %1$s. The old one was kept.</string>
@@ -472,7 +507,7 @@
     <string name="move_lost_lock">The protection against changes of these entries: %1$s</string>
     <string name="move_photo_unreadable">Stays, because its photo cannot be read right now.</string>
     <string name="move_unreadable">Stays, because not everything about it can be read right now.</string>
-    <string name="move_maybe_twice">This contact may now exist twice: the app did not find the new one again, which can happen after a sync. Please look for it and delete one of the two. If they appear as one contact, or the one is linked with another contact, choose “%1$s” in the menu first, or more than that one will be deleted.</string>
+    <string name="move_maybe_twice">This contact may now exist twice: the app did not find the new one again, which can happen after a sync. Please look for it and delete one of the two. If they appear as one contact, or the one you want to delete is linked with another contact, choose “%1$s” in the menu first, or more than that one will be deleted.</string>
     <string name="result_maybe_twice">Possibly there twice (%1$d)</string>
     <string name="failure_photo_unreadable">Its photo cannot be read right now, so it was left as it is.</string>
     <string name="failure_unreadable">Not everything about it can be read right now, so it was left as it is.</string>

@@ -54,11 +54,20 @@
     <string name="delete">Löschen</string>
     <string name="delete_title">Kontakt löschen?</string>
     <string name="delete_from">%1$s wird gelöscht aus:\n%2$s</string>
+    <string name="delete_all_parts">Dieser Kontakt besteht aus %1$d verknüpften Teilen. Alle werden gelöscht:</string>
+    <plurals name="delete_parts">
+        <item quantity="one">%1$d verknüpfter Teil wird gelöscht:</item>
+        <item quantity="other">%1$d verknüpfte Teile werden gelöscht:</item>
+    </plurals>
+    <string name="delete_changed">Der Kontakt hat sich inzwischen geändert. Bitte prüfe noch einmal, was gelöscht wird.</string>
     <string name="delete_staying">Bleibt erhalten, weil das Konto keine Änderungen erlaubt:\n%1$s</string>
     <string name="delete_no_access">Ohne Zugriff auf deine Kontakte lässt sich nichts löschen.</string>
     <string name="deleting">Kontakt wird gelöscht</string>
     <string name="contact_kept">Der Kontakt bleibt erhalten</string>
     <string name="delete_failed">Löschen hat nicht geklappt. Der Kontakt ist noch da.</string>
+    <string name="star_add">Als Favorit markieren</string>
+    <string name="star_remove">Aus Favoriten entfernen</string>
+    <string name="star_failed">Der Favorit ließ sich nicht ändern. Bitte versuche es noch einmal.</string>
     <string name="ok">OK</string>
     <string name="discard_title">Änderungen verwerfen?</string>
     <string name="discard">Verwerfen</string>
@@ -71,14 +80,17 @@
     <string name="overlap_removed">entfernt</string>
     <string name="overlaps_hint">Beim Speichern ersetzen deine Eingaben diese Werte.</string>
     <string name="save_empty">Gib mindestens eine Angabe ein.</string>
+    <string name="save_emptied">Dann wäre der Kontakt leer. Gib mindestens eine Angabe ein oder lösche den Kontakt.</string>
     <string name="save_no_access">Ohne Zugriff auf deine Kontakte lässt sich nichts speichern.</string>
     <string name="save_rejected">Dieses Konto nimmt keine neuen Kontakte an. Bitte wähle ein anderes.</string>
     <string name="save_gone">Der Kontakt wurde inzwischen gelöscht. Es wurde nichts gespeichert.</string>
     <string name="save_unreadable">Der Kontakt lässt sich gerade nicht lesen. Es wurde nichts gespeichert, deine Eingaben sind noch da. Bitte noch einmal versuchen.</string>
     <string name="contact_unreadable">Der Kontakt lässt sich gerade nicht lesen. Bitte öffne ihn später noch einmal.</string>
+    <string name="contacts_unreadable">Deine Kontakte lassen sich gerade nicht lesen.</string>
+    <string name="try_again">Erneut versuchen</string>
     <string name="save_failed">Speichern hat nicht geklappt. Es wurde nichts geändert. Bitte noch einmal versuchen.</string>
     <string name="accounts">Konten</string>
-    <string name="accounts_hint">Kontakte aus ausgeschalteten Konten erscheinen nicht in Liste, Suche und Geburtstagen. Gelöscht wird dabei nichts.</string>
+    <string name="accounts_hint">Kontakte aus ausgeschalteten Konten erscheinen nicht in Liste, Suche, Geburtstagen und Duplikaten. Auch beim Export aller Kontakte und bei der Erinnerung fehlen sie. Gelöscht wird dabei nichts.</string>
     <string name="account_locked">Android speichert neue Kontakte zurzeit nur im Konto, das in den Einstellungen als Standard gewählt ist.</string>
     <string name="account_takes_no_new">Dieses Konto nimmt keine neuen Kontakte an.</string>
     <string name="account_read_only">Dieses Konto erlaubt keine Änderungen.</string>
@@ -109,6 +121,7 @@
     <string name="section_addresses">Adressen</string>
     <string name="section_websites">Websites</string>
     <string name="section_fields">Eigene Felder</string>
+    <string name="custom_field">Eigenes Feld</string>
     <string name="fields_hint">Zum Beispiel eine Kundennummer. Eigene Felder stehen in der Notiz.</string>
     <string name="add_number">Nummer hinzufügen</string>
     <string name="add_email">E-Mail-Adresse hinzufügen</string>
@@ -130,6 +143,7 @@
     <string name="photo_nothing_chosen">Es wurde kein Foto ausgewählt.</string>
     <string name="photo_unreadable">Dieses Bild lässt sich nicht öffnen. Bitte wähle ein anderes.</string>
     <string name="photo_camera_failed">Das Foto ist hier nicht angekommen. Bitte nimm es noch einmal auf.</string>
+    <string name="photo_no_file">Die Kamera lässt sich nicht öffnen, weil sich keine Datei für das Foto anlegen ließ. Bitte prüfe, ob genug Speicher frei ist.</string>
     <string name="photo_no_camera">Auf diesem Handy gibt es keine App, die Fotos aufnehmen kann.</string>
     <string name="photo_no_gallery">Auf diesem Handy gibt es keine App, mit der sich Fotos auswählen lassen.</string>
     <string name="photo_replaced">anderes Foto</string>
@@ -138,7 +152,8 @@
     <string name="crop_image">Ausschnitt des Fotos</string>
     <string name="crop_apply">Übernehmen</string>
     <string name="safety_copies">Sicherungen</string>
-    <string name="safety_hint">Vor dem Importieren, Zusammenführen, Verschieben und Wiederherstellen sichert clearcontacts automatisch alle Kontakte; beim Deinstallieren der App werden die Sicherungen gelöscht.</string>
+    <string name="safety_hint">Vor dem Importieren, Zusammenführen, Verschieben und Wiederherstellen sichert clearcontacts automatisch alle Kontakte. Die letzten drei Sicherungen bleiben erhalten. Beim Deinstallieren der App werden sie gelöscht.</string>
+    <string name="safety_leaves_out">Nicht in einer Sicherung sind: Gruppen, Klingeltöne, Einträge anderer Apps, die Einstellungen für Mailbox und SIM-Karte sowie ein paar seltene Angaben wie das Büro in einer Firma.</string>
     <string name="safety_empty">Es gibt noch keine Sicherungen.</string>
     <string name="safety_import">Vor dem Import</string>
     <string name="safety_merge">Vor dem Zusammenführen</string>
@@ -170,6 +185,10 @@
         <item quantity="one">%1$d Eintrag der Datei war unlesbar oder leer und wurde ausgelassen.</item>
         <item quantity="other">%1$d Einträge der Datei waren unlesbar oder leer und wurden ausgelassen.</item>
     </plurals>
+    <plurals name="import_incomplete">
+        <item quantity="one">Bei %1$d Kontakt lassen sich einzelne Angaben nicht importieren, zum Beispiel Gruppen.</item>
+        <item quantity="other">Bei %1$d Kontakten lassen sich einzelne Angaben nicht importieren, zum Beispiel Gruppen.</item>
+    </plurals>
     <string name="import_account">Wo sollen die Kontakte gespeichert werden?</string>
     <string name="import_hidden">Dieses Konto ist ausgeblendet, die Kontakte erscheinen also nicht in der Liste.</string>
     <string name="import_no_undo">Ein Import lässt sich nicht in einem Schritt rückgängig machen.</string>
@@ -181,9 +200,10 @@
     <string name="import_running">Es läuft noch ein Import. Bitte öffne die Datei danach noch einmal.</string>
     <string name="import_result_first">Bitte sieh dir zuerst das Ergebnis des letzten Imports an und öffne die Datei dann noch einmal.</string>
     <string name="import_other_running">Es läuft noch eine andere Änderung an vielen Kontakten. Es wurde nichts importiert.</string>
-    <string name="import_no_copy">Die Sicherung ließ sich nicht erstellen, deshalb wurde nichts importiert. Bitte prüfe, ob auf dem Handy genug Speicher frei ist.</string>
+    <string name="import_no_copy">Die Sicherung ließ sich nicht erstellen, deshalb wurde nichts importiert. Bitte versuche es gleich noch einmal. Klappt es wieder nicht, prüfe, ob auf dem Handy genug Speicher frei ist.</string>
     <string name="import_over">Der Import ist beendet. Das Ergebnis findest du im Menü unter „Importieren“.</string>
     <string name="import_cut_off">Der letzte Import wurde abgebrochen, als die App beendet wurde. Ein Teil der Kontakte ist vielleicht schon da; ein neuer Import der Datei würde sie doppelt anlegen.</string>
+    <string name="restore_cut_off">Das letzte Wiederherstellen wurde abgebrochen, als die App beendet wurde. Ein Teil der Kontakte ist vielleicht schon wiederhergestellt, der Rest nicht. Öffne die Sicherung noch einmal, um den Rest wiederherzustellen.</string>
     <plurals name="import_done">
         <item quantity="one">%1$d Kontakt importiert</item>
         <item quantity="other">%1$d Kontakte importiert</item>
@@ -220,7 +240,9 @@
         <item quantity="one">%1$d Kontakt wird in eine vCard-Datei geschrieben.</item>
         <item quantity="other">%1$d Kontakte werden in eine vCard-Datei geschrieben.</item>
     </plurals>
+    <string name="export_one">%1$s wird in eine vCard-Datei geschrieben.</string>
     <string name="export_leaves_out">Kontakte ausgeblendeter Konten fehlen darin.</string>
+    <string name="export_not_written">Nicht in der Datei sind: Favoriten, Gruppen, Klingeltöne, Einträge anderer Apps, die Einstellungen für Mailbox und SIM-Karte sowie ein paar seltene Angaben wie das Büro in einer Firma.</string>
     <string name="export_nothing">Deshalb gibt es nichts zu exportieren.</string>
     <string name="export_writing">Datei wird geschrieben</string>
     <plurals name="export_done">
@@ -284,7 +306,7 @@
         <item quantity="other">%1$d Kontakte der Sicherung lassen sich keinem auf dem Handy sicher zuordnen und werden deshalb ausgelassen. Du findest sie am Ende.</item>
     </plurals>
     <string name="restore_unclear_names">Nicht eindeutig zuzuordnen (%1$d)</string>
-    <string name="restore_select_all">Alle auswählen</string>
+    <string name="restore_select_all">Alle eindeutigen auswählen</string>
     <string name="restore_missing">Fehlen auf dem Handy (%1$d)</string>
     <string name="restore_changed">Sind anders (%1$d)</string>
     <string name="restore_account_gone">Dieses Konto gibt es auf dem Handy nicht mehr, der Kontakt lässt sich also nicht wiederherstellen.</string>
@@ -302,6 +324,7 @@
     <string name="restore_link_if_chosen">Wird wieder verknüpft, falls ebenfalls wiederhergestellt, mit: %1$s</string>
     <string name="restore_link_others">In der Sicherung nicht verknüpft, danach aber trotzdem: %1$s</string>
     <string name="restore_locked">Android nimmt auf dem Gerät gerade keine neuen Kontakte an. Die ausgewählten fehlenden Gerätekontakte brauchen ein anderes Konto.</string>
+    <string name="restore_account">Wohin mit den fehlenden Gerätekontakten?</string>
     <plurals name="restore_start">
         <item quantity="one">%1$d Kontakt wiederherstellen</item>
         <item quantity="other">%1$d Kontakte wiederherstellen</item>
@@ -311,8 +334,9 @@
     <string name="restore_goes_on">Du kannst diesen Bildschirm verlassen. Das Wiederherstellen läuft weiter, Android kann es aber anhalten, während du andere Apps benutzt.</string>
     <string name="restore_over">Das Wiederherstellen ist beendet. Das Ergebnis findest du im Menü unter „Sicherungen“.</string>
     <string name="restore_other_running">Es läuft noch eine andere Änderung an vielen Kontakten. Es wurde nichts wiederhergestellt.</string>
-    <string name="restore_no_copy">Eine neue Sicherung ließ sich nicht erstellen, deshalb wurde nichts wiederhergestellt. Bitte prüfe, ob auf dem Handy genug Speicher frei ist.</string>
+    <string name="restore_no_copy">Eine neue Sicherung ließ sich nicht erstellen, deshalb wurde nichts wiederhergestellt. Bitte versuche es gleich noch einmal. Klappt es wieder nicht, prüfe, ob auf dem Handy genug Speicher frei ist.</string>
     <string name="restore_not_compared">Die Sicherung ließ sich nicht noch einmal mit deinen Kontakten vergleichen, deshalb wurde nichts wiederhergestellt.</string>
+    <string name="restore_gone_meanwhile">Diese Sicherung gibt es nicht mehr, deshalb wurde nichts wiederhergestellt.</string>
     <string name="restore_end_unreadable">Die Sicherung ließ sich nicht bis zum Ende lesen.</string>
     <plurals name="restore_done">
         <item quantity="one">%1$d Kontakt wiederhergestellt</item>
@@ -380,7 +404,7 @@
     <string name="link_failed">Die Kontakte ließen sich nicht verknüpfen.</string>
     <string name="merge">Zusammenführen</string>
     <string name="merge_removed">„%1$s“ (%2$s) wird gelöscht</string>
-    <string name="merge_removed_hint">Der Kontakt, der bleibt, bekommt alles, was unten steht. Das lässt sich nicht mit einem Tippen zurücknehmen, vorher werden aber alle Kontakte gesichert.</string>
+    <string name="merge_removed_hint">Unten siehst du, was der Kontakt danach enthält und was nicht übernommen wird. Das lässt sich nicht mit einem Tippen zurücknehmen, vorher werden aber alle Kontakte gesichert.</string>
     <string name="merge_keep_value">vom Kontakt, der bleibt</string>
     <string name="merge_other_value">vom Kontakt, der gelöscht wird</string>
     <string name="merge_choose">Was soll bleiben? %1$s</string>
@@ -406,11 +430,11 @@
     <string name="merge_not_read_only">Hier geht nur Verknüpfen: Ihr Konto erlaubt keine Änderungen.</string>
     <string name="merge_not_unknown_data">Hier geht nur Verknüpfen: Eine andere App hat bei einem der beiden Daten abgelegt, die sich nicht übernehmen lassen.</string>
     <string name="merge_not_unreadable">Gerade geht nur Verknüpfen: Nicht alles von den beiden lässt sich lesen.</string>
-    <string name="merge_no_copy">Die Sicherung ließ sich nicht erstellen, deshalb wurde nichts zusammengeführt. Bitte prüfe, ob auf dem Handy genug Speicher frei ist.</string>
+    <string name="merge_no_copy">Die Sicherung ließ sich nicht erstellen, deshalb wurde nichts zusammengeführt. Bitte versuche es gleich noch einmal. Klappt es wieder nicht, prüfe, ob auf dem Handy genug Speicher frei ist.</string>
     <string name="merge_other_running">Es läuft noch eine andere Änderung an vielen Kontakten. Es wurde nichts zusammengeführt.</string>
     <string name="merge_too_large">Zusammen haben die beiden zu viele Daten. Es wurde nichts geändert, du kannst sie aber verknüpfen.</string>
     <string name="merge_failed">Zusammenführen hat nicht geklappt. Es wurde nichts geändert.</string>
-    <string name="pair_conflict">Es wurde nichts geändert: Einer der Kontakte wurde inzwischen woanders geändert.</string>
+    <string name="pair_conflict">Es wurde nichts geändert: Einer der Kontakte wurde inzwischen geändert.</string>
     <string name="pair_unreadable">Die Kontakte lassen sich gerade nicht lesen. Es wurde nichts geschrieben. Bitte versuche es später noch einmal.</string>
     <string name="delete_merging">Nicht gelöscht: Dieser Kontakt wird gerade zusammengeführt oder verschoben.</string>
     <string name="company_task">Stellenbeschreibung</string>
@@ -424,7 +448,6 @@
     <string name="merge_calls_not_in_copy">Diese Einstellungen stehen auch nicht in der Sicherung.</string>
     <string name="move">Verschieben</string>
     <string name="move_reading">Kontakt wird gelesen</string>
-    <string name="move_retry">Noch einmal versuchen</string>
     <string name="move_account">Wohin soll der Kontakt?</string>
     <string name="move_hint">Der Kontakt wird im anderen Konto angelegt und verglichen. Erst dann wird der alte gelöscht. Vorher werden alle Kontakte gesichert.</string>
     <string name="move_impossible">Dieser Kontakt lässt sich nicht verschieben. Der Grund steht weiter unten.</string>
@@ -453,16 +476,28 @@
     <string name="move_goes_on">Du kannst diesen Bildschirm verlassen. Das Verschieben läuft weiter, Android kann es aber anhalten, während du andere Apps benutzt.</string>
     <string name="move_over">Das Verschieben ist beendet. Das Ergebnis findest du im Menü jedes Kontakts unter „Verschieben“.</string>
     <string name="move_other_running">Es läuft noch eine andere Änderung an vielen Kontakten. Es wurde nichts verschoben.</string>
-    <string name="move_no_copy">Die Sicherung ließ sich nicht erstellen, deshalb wurde nichts verschoben. Bitte prüfe, ob auf dem Handy genug Speicher frei ist.</string>
+    <string name="move_no_copy">Die Sicherung ließ sich nicht erstellen, deshalb wurde nichts verschoben. Bitte versuche es gleich noch einmal. Klappt es wieder nicht, prüfe, ob auf dem Handy genug Speicher frei ist.</string>
     <plurals name="move_done">
         <item quantity="one">%1$d Kontakt verschoben</item>
         <item quantity="other">%1$d Kontakte verschoben</item>
+    </plurals>
+    <plurals name="move_done_parts">
+        <item quantity="one">%1$d Teil des Kontakts verschoben</item>
+        <item quantity="other">%1$d Teile des Kontakts verschoben</item>
+    </plurals>
+    <plurals name="move_failed_parts">
+        <item quantity="one">%1$d Teil hat nicht geklappt. Du findest ihn weiter unten.</item>
+        <item quantity="other">%1$d Teile haben nicht geklappt. Du findest sie weiter unten.</item>
     </plurals>
     <plurals name="move_left">
         <item quantity="one">%1$d weiterer Kontakt wurde nicht verschoben.</item>
         <item quantity="other">%1$d weitere Kontakte wurden nicht verschoben.</item>
     </plurals>
-    <string name="move_twice">Diesen Kontakt gibt es jetzt vielleicht doppelt, weil sich der neue nicht wieder entfernen ließ. Bitte vergleiche die beiden und lösche einen davon. Erscheinen sie als ein Kontakt oder ist der eine mit einem weiteren verknüpft, wähle im Menü zuerst „%1$s“, sonst wird mehr als dieser eine gelöscht.</string>
+    <plurals name="move_left_parts">
+        <item quantity="one">%1$d weiterer Teil wurde nicht verschoben.</item>
+        <item quantity="other">%1$d weitere Teile wurden nicht verschoben.</item>
+    </plurals>
+    <string name="move_twice">Diesen Kontakt gibt es jetzt vielleicht doppelt, weil sich der neue nicht wieder entfernen ließ. Bitte vergleiche die beiden und lösche einen davon. Erscheinen sie als ein Kontakt oder ist der, den du löschen willst, mit einem weiteren verknüpft, wähle im Menü zuerst „%1$s“, sonst wird mehr als dieser eine gelöscht.</string>
     <string name="result_twice">Jetzt doppelt vorhanden (%1$d)</string>
     <string name="result_without_default">Ohne die Markierung für Standardnummer oder Standardadresse (%1$d)</string>
     <string name="failure_incomplete">Der neue Kontakt war nicht genau wie der alte. Das war anders: %1$s. Der alte wurde behalten.</string>
@@ -471,7 +506,7 @@
     <string name="move_lost_lock">Der Schutz vor Änderungen bei diesen Angaben: %1$s</string>
     <string name="move_photo_unreadable">Bleibt, weil sich sein Foto gerade nicht lesen lässt.</string>
     <string name="move_unreadable">Bleibt, weil sich gerade nicht alles von ihm lesen lässt.</string>
-    <string name="move_maybe_twice">Diesen Kontakt gibt es jetzt vielleicht doppelt: Die App hat den neuen nicht wiedergefunden, was nach einer Synchronisierung vorkommen kann. Bitte suche nach ihm und lösche einen der beiden. Erscheinen sie als ein Kontakt oder ist der eine mit einem weiteren verknüpft, wähle im Menü zuerst „%1$s“, sonst wird mehr als dieser eine gelöscht.</string>
+    <string name="move_maybe_twice">Diesen Kontakt gibt es jetzt vielleicht doppelt: Die App hat den neuen nicht wiedergefunden, was nach einer Synchronisierung vorkommen kann. Bitte suche nach ihm und lösche einen der beiden. Erscheinen sie als ein Kontakt oder ist der, den du löschen willst, mit einem weiteren verknüpft, wähle im Menü zuerst „%1$s“, sonst wird mehr als dieser eine gelöscht.</string>
     <string name="result_maybe_twice">Vielleicht doppelt vorhanden (%1$d)</string>
     <string name="failure_photo_unreadable">Sein Foto lässt sich gerade nicht lesen, deshalb blieb er, wie er ist.</string>
     <string name="failure_unreadable">Gerade lässt sich nicht alles von ihm lesen, deshalb blieb er, wie er ist.</string>
