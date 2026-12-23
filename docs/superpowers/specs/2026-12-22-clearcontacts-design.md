@@ -93,7 +93,7 @@ Liste                          Kontakt
 
 - **Liste:** Favoriten, dann A–Z mit Buchstabenleiste. Umlaute sortieren nach Gerätesprache, Einträge ohne Buchstaben unter „#“. Kontakte ohne Namen zeigen Firma, Nummer oder E-Mail.
 - **Suche:** alle Felder, Groß- und Kleinschreibung sowie Akzente egal, Nummern auch ohne Leerzeichen und Vorwahl-Schreibweise. Mehrere Wörter müssen alle vorkommen. Trifft die Suche nicht den Namen, steht der Fundort darunter.
-- **Kontakt:** Unter dem Namen steht zentriert eine Zeile mit Position und Firma („Vertriebsleiterin, Muster GmbH“), soweit vorhanden und ohne das, was schon der Titel ist. Direktaktionen nur für vorhandene Daten; bei mehreren Nummern fragt die App nach. Bei verknüpften Kontakten steht das Konto an jedem Teil.
+- **Kontakt:** Unter dem Namen steht zentriert eine Zeile mit Position und Firma („Vertriebsleiterin, Muster GmbH“), soweit vorhanden und ohne das, was schon der Titel ist. Direktaktionen nur für vorhandene Daten; bei mehreren Nummern fragt die App nach. Bei verknüpften Kontakten steht das Konto an jedem Teil. Der Stern oben gilt für den ganzen Kontakt mit allen Teilen.
 - **Bearbeiten:** Name, Firma, Nummern, E-Mails, Adressen, Websites, Geburtstag, Notiz, eigene Felder, Foto. Beim Verlassen mit ungespeicherten Änderungen fragt die App nach.
 - **Menü:** Geburtstage, Duplikate, Importieren, Exportieren, Sicherungen, Konten, Einstellungen.
 - **Ohne Leserecht:** ein Bildschirm, der den Grund nennt und zur Freigabe führt. **Ohne Schreibrecht:** alles lesbar, die Freigabe wird erst beim Ändern verlangt.
@@ -112,10 +112,11 @@ Liste                          Kontakt
 - Geschrieben werden nur die geänderten Felder, unbekannte Daten bleiben unberührt.
 - Wurde der Kontakt währenddessen woanders geändert, überschreibt die App nichts, sondern fragt nach.
 - „Rückgängig“ schreibt die alten Werte zurück.
+- Ein vorhandener Kontakt lässt sich nicht ganz leeren: Die App sagt es und speichert nicht.
 
 ### Löschen
 
-Nachfrage, dann verschwindet der Kontakt aus der Liste und „Rückgängig“ erscheint für etwa 8 Sekunden. **Erst danach löscht die App wirklich**, ebenso sobald man sie verlässt. Rückgängig heißt dadurch: Es ist nichts passiert. Der Kontakt behält seine Identität bei Google, und die Sperre des Gerätespeichers spielt keine Rolle. Wird die App in dieser Zeit beendet, bleibt der Kontakt erhalten.
+Nachfrage, die bei einem verknüpften Kontakt jeden Teil nennt, der gelöscht wird; hat sich der Kontakt inzwischen geändert, fragt die App neu. Dann verschwindet der Kontakt aus der Liste und „Rückgängig“ erscheint für etwa 8 Sekunden. **Erst danach löscht die App wirklich**, ebenso sobald man sie verlässt. Rückgängig heißt dadurch: Es ist nichts passiert. Der Kontakt behält seine Identität bei Google, und die Sperre des Gerätespeichers spielt keine Rolle. Wird die App in dieser Zeit beendet, bleibt der Kontakt erhalten.
 
 ### Eigene Felder im Notizblock
 
@@ -135,7 +136,9 @@ Kennengelernt: Messe Bremen
 
 ### Sicherung und Wiederherstellen
 
-- Eine vCard-Datei je Sicherung im App-Speicher, mit Fotos, die letzten 3 mit Kontakten bleiben. [Timo] Zusätzliche `X-CLEARCONTACTS-`Zeilen halten Konto, Favorit und Verknüpfung fest.
+- Eine vCard-Datei je Sicherung im App-Speicher, mit Fotos, die letzten 3 mit Kontakten bleiben. [Timo] Zusätzliche `X-CLEARCONTACTS-`Zeilen halten Konto, Favorit und Verknüpfung fest, dazu die Version des Formats. Sicherungen der Version 1, auch die ersten ohne diese Zeile, müssen immer lesbar bleiben.
+- Hat die Aktion sicher gar nichts geändert, wird ihre neue Sicherung wieder gelöscht, damit sie keine ältere verdrängt. Ältere Sicherungen werden erst gelöscht, wenn das Ergebnis der Aktion feststeht.
+- Die App sagt auf dem Bildschirm der Sicherungen und vor dem Wiederherstellen, was nicht darin ist: Gruppen, Klingeltöne, Einträge anderer Apps, Einstellungen für Anrufe und ein paar seltene Angaben.
 - Die Datei wird fertig geschrieben und gegengelesen, bevor die Aktion startet. Klappt das nicht, etwa weil Speicher fehlt, startet die Aktion nicht.
 - **Eine Sicherung je Aufräumrunde:** Bei Duplikaten entsteht sie vor dem ersten Zusammenführen und gilt, bis man den Bildschirm verlässt. Sonst hätte man nach vier Paaren den Stand vom Anfang schon verloren. ADR 0002 ist entsprechend angepasst.
 - Wiederherstellen zeigt fehlende und geänderte Kontakte, man wählt aus. Neuere Kontakte werden nie gelöscht. [Timo] Vorher entsteht eine neue Sicherung; die gerade benutzte wird dabei nicht verdrängt.
@@ -154,7 +157,7 @@ Reihenfolge: Sicherung, neuen Kontakt anlegen, zurücklesen und vergleichen, ers
 
 ### vCard
 
-- Import: Versionen 2.1, 3.0 und 4.0, Vorschau mit Anzahl, Zielkonto und möglichen Duplikaten. Kaputte Einträge werden gezählt und genannt, der Rest geht weiter.
+- Import: Versionen 2.1, 3.0 und 4.0, Vorschau mit Anzahl, Zielkonto und möglichen Duplikaten. Kaputte Einträge werden gezählt und genannt, der Rest geht weiter. Kontakte mit Angaben, für die es keinen Platz gibt, werden ebenfalls gezählt.
 - Export: Version 3.0 wegen der Verträglichkeit, einzelner Kontakt oder alle sichtbaren, über den Speichern- oder Teilen-Dialog von Android.
 
 ### Geburtstage
