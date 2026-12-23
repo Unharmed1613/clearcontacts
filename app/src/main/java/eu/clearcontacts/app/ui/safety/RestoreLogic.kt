@@ -93,6 +93,9 @@ fun needsTarget(chosen: List<Difference>, accounts: List<AccountInfo>): Boolean 
 fun canBeRestored(difference: Difference, accounts: List<AccountInfo>): Boolean =
     difference !is Difference.Missing || placeFor(difference.account, accounts) != Place.Gone
 
+/** What is [chosen] after the user has ticked or unticked "select all", which stands for [allPlaces]. What was picked by hand besides them stays. */
+fun chooseAll(chosen: Set<Int>, allPlaces: Set<Int>, isTicked: Boolean): Set<Int> = if (isTicked) chosen + allPlaces else chosen - allPlaces
+
 /**
  * The places of those that "select all" stands for: not of those that could be somebody else, that another Account has, or
  * that cannot be restored.

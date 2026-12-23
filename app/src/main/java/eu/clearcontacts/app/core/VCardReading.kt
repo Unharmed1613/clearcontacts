@@ -316,6 +316,13 @@ private val RELATIONS = mapOf(
 /** The kinds of rows that Android's own contacts app writes as X-ANDROID-CUSTOM and that clearcontacts knows. */
 private val ANDROID_CUSTOM = setOf(MimeTypes.NICKNAME, MimeTypes.EVENT, MimeTypes.RELATION)
 
+/** What is read elsewhere than by its own name, or says nothing about the person. */
+private val NOT_SKIPPED = setOf(
+    "N", "FN", "X-PHONETIC-FIRST-NAME", "X-PHONETIC-MIDDLE-NAME", "X-PHONETIC-LAST-NAME", "TITLE", "ROLE", "X-PHONETIC-ORG", "LABEL", "X-ABLABEL",
+    "BEGIN", "END", "VERSION", "PRODID", "REV", "UID", "SOURCE", "NAME", "PROFILE", "MAILER", "CLASS", "KIND", "XML", "CLIENTPIDMAP", "SORT-STRING",
+    "X-ABUID", "X-ABADR", "X-ABSHOWAS", "X-IMAGETYPE", "X-IMAGEHASH", "X-SHARED-PHOTO-DISPLAY-PREF",
+)
+
 /** The rows of one card, built from its properties. */
 private class CardRows(private val version: VCardVersion, raws: List<RawProperty>) {
     private class Entry(val property: Property, val mimeType: String, val values: MutableMap<Int, String>, val blob: ByteArray? = null)
@@ -323,6 +330,7 @@ private class CardRows(private val version: VCardVersion, raws: List<RawProperty
     private val properties: List<Property>
     private val entries = mutableListOf<Entry>()
     private var photoDropped = false
+    private var hasSkipped = false
 
     init {
         val labels = raws.filter { it.propertyName.equals("X-ABLabel", ignoreCase = true) && it.group != null }
@@ -338,7 +346,7 @@ private class CardRows(private val version: VCardVersion, raws: List<RawProperty
         val rows = rows()
         val meta = meta()
         // A Raw contact with nothing but rows that are not written still has its place in a Safety copy.
-        return if (rows.isEmpty() && (meta?.account == null || meta.rawId == null)) null else Card(rows, meta, photoDropped)
+        return if (rows.isEmpty() && (meta?.account == null || meta.rawId == null)) null else Card(rows, meta, photoDropped, hasSkipped)
     }
 
     private fun rows(): List<DataRow> {
@@ -401,7 +409,7 @@ private class CardRows(private val version: VCardVersion, raws: List<RawProperty
             in ANNIVERSARIES -> entries += Entry(property, MimeTypes.EVENT, mutableMapOf(1 to date(property), 2 to "1"))
             "X-ABRELATEDNAMES" -> add(property, MimeTypes.RELATION, text)
             // Can also point to another card, which says nothing outside its file.
-            "RELATED" -> if (!text.startsWith("urn:", ignoreCase = true)) add(property, MimeTypes.RELATION, text)
+            "RELATED" -> if (text.startsWith("urn:", ignoreCase = true)) skip(property) else add(property, MimeTypes.RELATION, text)
             in RELATIONS -> entries += Entry(property, MimeTypes.RELATION, mutableMapOf(1 to text, 2 to RELATIONS.getValue(property.name)))
             "IMPP" -> readMessenger(property, text)
             "X-SIP" -> add(property, MimeTypes.SIP, text.removeScheme("sip"))
@@ -409,6 +417,11 @@ private class CardRows(private val version: VCardVersion, raws: List<RawProperty
             "X-ANDROID-CUSTOM" -> readAndroidCustom(property)
             else -> readMessengerLine(property, text)
         }
+    }
+
+    /** There is no place for [property]. */
+    private fun skip(property: Property) {
+        if (property.value.isNotBlank() && property.name !in NOT_SKIPPED && !property.name.startsWith(MetaLines.PREFIX)) hasSkipped = true
     }
 
     private fun add(property: Property, mimeType: String, text: String, more: Map<Int, String> = emptyMap()) {
@@ -433,7 +446,7 @@ private class CardRows(private val version: VCardVersion, raws: List<RawProperty
     private fun date(property: Property) = eventDate(property.text, property.parameter("X-APPLE-OMIT-YEAR"))
 
     private fun readPhoto(property: Property) {
-        val data = photoData(property) ?: return
+        val data = photoData(property) ?: return skip(property)
         if (imageType(data) == null) photoDropped = true else entries += Entry(property, MimeTypes.PHOTO, mutableMapOf(), data)
     }
 
@@ -479,14 +492,14 @@ private class CardRows(private val version: VCardVersion, raws: List<RawProperty
 
     /** A line of its own for one messenger, such as X-JABBER. Apple writes those in addition to IMPP. */
     private fun readMessengerLine(property: Property, text: String) {
-        val messenger = MESSENGERS.firstOrNull { property.name in it.lines } ?: return
+        val messenger = MESSENGERS.firstOrNull { property.name in it.lines } ?: return skip(property)
         val isKnown = properties.any { it.name == "IMPP" && uriText(it.text.substringAfter(':')) == text }
         if (!isKnown) add(property, MimeTypes.MESSENGER, text, mapOf(5 to messenger.number.toString()))
     }
 
     private fun readAndroidCustom(property: Property) {
         val columns = parts(property.value)
-        val mimeType = columns.firstOrNull()?.trim()?.takeIf { it in ANDROID_CUSTOM } ?: return
+        val mimeType = columns.firstOrNull()?.trim()?.takeIf { it in ANDROID_CUSTOM } ?: return skip(property)
         entries += Entry(property, mimeType, filled((1..14).zip(columns.drop(1)).toMap()))
     }
 

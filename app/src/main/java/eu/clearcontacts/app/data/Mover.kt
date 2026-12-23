@@ -45,7 +45,7 @@ internal class Mover(
             moving.begin(seen.id, target)
             WriteResult.Done(seen.id)
         }
-        if (preparing !is WriteResult.Done) return Written(preparing)
+        if (preparing !is WriteResult.Done) return Written(preparing, mayHaveWritten = false)
         val written = createAndReplace(original, target, linked, Marks(defaults, heads))
         steps.carefully("Noting the end of a move failed") { moving.end(original.id) }
         return written
@@ -70,7 +70,7 @@ internal class Mover(
             val namesakes = steps.Namesakes(before.heads)
             // Only by joining somebody Android clears default marks. Otherwise one that is gone was removed by somebody.
             val mayHaveCleared = joined == null || (joined - linked - original.id - new).isNotEmpty()
-            val written = replace(original, new, linked, namesakes, before, mayHaveCleared).copy(stillJoined = namesakes.stillJoined)
+            val written = replace(original, new, linked, namesakes, before, mayHaveCleared).copy(stillJoined = namesakes.stillJoined, mayHaveWritten = true)
             if (!mayHaveCleared) return@protect written
             // Those of the original are with the new one if it was moved.
             val known = joined.orEmpty() + linked + if (written.result is WriteResult.Done) emptySet() else setOf(original.id)

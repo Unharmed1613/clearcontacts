@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Share
@@ -50,6 +51,7 @@ import eu.clearcontacts.app.ui.ClearTopBar
 import eu.clearcontacts.app.ui.groupShape
 import eu.clearcontacts.app.ui.shareContacts
 import eu.clearcontacts.app.ui.theme.clearColors
+import eu.clearcontacts.app.ui.transfer.Hint
 import eu.clearcontacts.app.ui.transfer.SideButton
 
 /** The Safety copies there are, the newest first. [onRestore] opens the one to restore from. */
@@ -78,14 +80,7 @@ fun SafetyScreen(onBack: () -> Unit, onMessage: (Int) -> Unit, onRestore: (Safet
     ) { padding ->
         val copies = state.copies ?: return@Scaffold
         LazyColumn(Modifier.fillMaxSize(), contentPadding = padding) {
-            item {
-                Text(
-                    stringResource(R.string.safety_hint),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = c.body,
-                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 12.dp),
-                )
-            }
+            items(listOf(R.string.safety_hint, R.string.safety_leaves_out)) { Hint(stringResource(it)) }
             val current = when (val now = restore) {
                 is RestoreState.Running -> now.copy
                 is RestoreState.Finished -> now.copy

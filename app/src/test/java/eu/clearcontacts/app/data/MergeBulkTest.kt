@@ -143,21 +143,34 @@ class MergeBulkTest {
         return copies.list().first()
     }
 
-    private suspend fun MergePhone.import() = bulk.import(emptyFlow(), account) {}.getOrThrow()
-
     @Test
     fun `no copy of a visit goes while it lasts, also not for that of another bulk change`() = runTest {
         val phone = phone()
         val session = CleanupSession()
 
         val made = List(5) { phone.mergeNew(session) }
-        repeat(4) { phone.import() }
+        repeat(4) { phone.importOne() }
         assertTrue("$made", phone.copies.list().containsAll(made))
 
         session.close()
-        phone.import()
+        phone.importOne()
         assertEquals("the usual limit", 3, phone.copies.list().size)
         assertTrue(phone.copies.list().all { it.reason == Reason.IMPORT })
+    }
+
+    @Test
+    fun `an import of nothing costs no copy, and the one of a visit stays although nothing was merged`() = runTest {
+        val phone = phone()
+        phone.three()
+        repeat(3) { phone.importOne() }
+        val before = phone.copies.list()
+
+        phone.bulk.import(emptyFlow(), phone.account) {}.getOrThrow()
+        assertEquals(before, phone.copies.list())
+
+        phone.writeResult = WriteResult.Conflict
+        phone.mergeNew(CleanupSession())
+        assertEquals(listOf(Reason.MERGE) + before.take(2).map { it.reason }, phone.copies.list().map { it.reason })
     }
 
     @Test
@@ -168,7 +181,7 @@ class MergeBulkTest {
         phone.mergeNew(session)
         phone.afterCopy = {}
 
-        repeat(4) { phone.import() }
+        repeat(4) { phone.importOne() }
 
         assertEquals(3, phone.copies.list().size)
     }

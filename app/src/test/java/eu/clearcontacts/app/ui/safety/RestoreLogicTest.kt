@@ -103,6 +103,14 @@ class RestoreLogicTest {
     }
 
     @Test
+    fun `unticking all leaves what was picked by hand`() {
+        val all = setOf(0, 3)
+
+        assertEquals(setOf(0, 2, 3), chooseAll(setOf(2), all, isTicked = true))
+        assertEquals(setOf(2), chooseAll(setOf(0, 2, 3), all, isTicked = false))
+    }
+
+    @Test
     fun `a missing contact whose account is gone cannot be chosen`() {
         val gone = missing("C", AccountRef("old", "com.old"))
 

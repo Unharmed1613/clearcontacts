@@ -32,9 +32,11 @@ class RestoreBulkTest {
 
     private val phone = FakePhone()
     private var makeCopy: () -> Result<SafetyCopy> = { Result.success(phone.copy) }
+    /** Which copy was not needed after each restore; null for none. */
+    private val tidied = mutableListOf<SafetyCopy?>()
     private val bulk = BulkActions(
-        makeCopy = { reason, keep, _ ->
-            phone.log += "copy for $reason, keeping ${keep.single().file.name}"
+        makeCopy = { reason, _ ->
+            phone.log += "copy for $reason"
             makeCopy()
         },
         create = phone::create,
@@ -42,6 +44,10 @@ class RestoreBulkTest {
         phone = phone,
         merging = NoMerging, moving = phone,
         onProblem = { _, _ -> },
+        tidyUp = { unneeded, keep ->
+            phone.log += "keeping ${keep.single().file.name}"
+            tidied += unneeded
+        },
     )
 
     private suspend fun preview() = phone.compare(phone.copy, withPhotos = true)
@@ -96,7 +102,7 @@ class RestoreBulkTest {
 
         restore(preview().offered) { phone.log += "progress $it" }
 
-        assertEquals(listOf("copy for RESTORE, keeping copy", "progress 0", "update", "progress 1"), phone.log)
+        assertEquals(listOf("copy for RESTORE", "progress 0", "update", "progress 1", "keeping copy"), phone.log)
     }
 
     @Test
@@ -112,6 +118,33 @@ class RestoreBulkTest {
         assertTrue(restore(chosen).exceptionOrNull() is ComparisonFailedException)
 
         assertFalse("update" in phone.log)
+        assertEquals("the new copy is not needed", listOf(phone.copy), tidied)
+    }
+
+    @Test
+    fun `the new copy goes if nothing was restored, and stays otherwise`() = runTest {
+        val anna = phone.add(phone.name("Anna"), phone.phone("0421 1"))
+        phone.takeCopy()
+        phone.setNumber(anna, "0421 9")
+        val old = preview().offered
+        phone.setNumber(anna, "0421 7")
+
+        assertEquals(WriteResult.Conflict, restore(old).getOrThrow().failed.single().reason)
+        restore(preview().offered).getOrThrow()
+
+        assertEquals(listOf(phone.copy, null), tidied)
+    }
+
+    @Test
+    fun `without the copy in use no new one is made`() = runTest {
+        phone.setNumber(phone.add(phone.name("Anna"), phone.phone("0421 1")).also { phone.takeCopy() }, "0421 9")
+        val chosen = preview().offered
+        phone.copy.file.delete()
+
+        assertTrue(restore(chosen).exceptionOrNull() is SafetyCopyGoneException)
+
+        assertEquals(emptyList<String>(), phone.log)
+        assertEquals(emptyList<SafetyCopy?>(), tidied)
     }
 
     @Test
@@ -713,6 +746,6 @@ class RestoreBulkTest {
 
         bulk.restore(preview().offered, phone.copy, null, onComparing = { phone.log += "comparing" }) { phone.log += "progress $it" }
 
-        assertEquals(listOf("copy for RESTORE, keeping copy", "comparing", "progress 0", "update", "progress 1"), phone.log)
+        assertEquals(listOf("copy for RESTORE", "comparing", "progress 0", "update", "progress 1", "keeping copy"), phone.log)
     }
 }

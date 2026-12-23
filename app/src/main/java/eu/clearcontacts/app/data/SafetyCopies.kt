@@ -37,7 +37,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-/** The Bulk change that a Safety copy was made for. The names are part of the file names. */
+/** The Bulk change that a Safety copy was made for. The names are part of the file names, so none may be renamed or taken away. */
 enum class Reason { IMPORT, MERGE, MOVE, RESTORE }
 
 /** [contacts] counts Contacts as the user sees them, so a Link is one. */
@@ -77,17 +77,40 @@ class SafetyCopies(
 ) {
     constructor(dir: File, reader: ContactReader) : this(dir, reader::loadAll, reader::withThumbnails, reader::fullPhoto)
 
-    /** One copy at a time: they share the unfinished file, and each deletes older ones. */
+    /** One copy at a time: they share the unfinished file. */
     private val turn = Mutex()
 
+    /** [add]s a copy and deletes the oldest ones at once, but never [keep]; see [deleteOld]. */
+    suspend fun create(reason: Reason, keep: Collection<SafetyCopy> = emptyList(), onRead: (List<Contact>) -> Unit = {}): Result<SafetyCopy> =
+        add(reason, onRead).also { if (it.isSuccess) tidyUp(unneeded = null, keep) }
+
     /**
-     * Copies all Contacts and deletes the oldest copies, but never [keep]; see [deleteOld]. The copy has been read back and is
-     * complete when this returns; if it fails or is cancelled, the older ones are as they were.
+     * Copies all Contacts and deletes no older copy; that is up to [tidyUp]. The copy has been read back and is complete when
+     * this returns; if it fails or is cancelled, there is none.
      *
      * [onRead] gets the Contacts before any of them is written, and once more if they have to be read again: what it got
      * last is in the copy, as it was then or newer.
      */
-    suspend fun create(reason: Reason, keep: Collection<SafetyCopy> = emptyList(), onRead: (List<Contact>) -> Unit = {}): Result<SafetyCopy> = withContext(Dispatchers.IO) {
+    suspend fun add(reason: Reason, onRead: (List<Contact>) -> Unit = {}): Result<SafetyCopy> {
+        var added: SafetyCopy? = null
+        try {
+            return make(reason, onRead) { added = it }
+        } catch (e: CancellationException) {
+            // It came right at the end, and nobody will know of the copy.
+            added?.file?.delete()
+            throw e
+        }
+    }
+
+    /** Deletes [unneeded] and then the oldest copies, but never [keep]; see [deleteOld]. */
+    suspend fun tidyUp(unneeded: SafetyCopy?, keep: Collection<SafetyCopy> = emptyList()) = withContext(Dispatchers.IO) {
+        turn.withLock {
+            unneeded?.file?.delete()
+            deleteOld(keep)
+        }
+    }
+
+    private suspend fun make(reason: Reason, onRead: (List<Contact>) -> Unit, onAdded: (SafetyCopy) -> Unit): Result<SafetyCopy> = withContext(Dispatchers.IO) {
         turn.withLock {
             try {
                 deleteUnfinished()
@@ -102,8 +125,8 @@ class SafetyCopies(
                 currentCoroutineContext().ensureActive()
                 // Unlike File.renameTo, this tells if it fails.
                 Files.move(unfinished.toPath(), copy.file.toPath(), StandardCopyOption.ATOMIC_MOVE)
+                onAdded(copy)
                 syncFolder()
-                deleteOld(keep)
                 Result.success(copy)
             } catch (e: CancellationException) {
                 throw e

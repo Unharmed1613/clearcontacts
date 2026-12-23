@@ -41,7 +41,7 @@ Before every import, merge, move and restore, clearcontacts writes a copy of all
 
 The limits:
 
-- Only the last three copies with contacts in them are kept, a few more while you clean up duplicates.
+- Only the last three copies with contacts in them are kept, a few more while you clean up duplicates. A copy made for an action that changed nothing at all is deleted again.
 - They are in the app's own storage. **Uninstalling the app deletes them**, and Android's backup leaves them out. They do not replace a backup elsewhere.
 - There is no copy before you edit or delete a single contact. A deletion can be taken back for a moment, and usually an edit as well; the app says when it cannot.
 - Not in them: groups, data that other apps keep with a contact, ringtones, the setting for sending calls to voicemail, the SIM card chosen for a number, the protection of entries against changes, and a few rare details such as the office location of a company.

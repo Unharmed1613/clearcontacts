@@ -198,10 +198,10 @@ class ImportTest {
         val copying = CompletableDeferred<Unit>()
         val goOn = CompletableDeferred<Unit>()
         val slow = BulkActions(
-            makeCopy = { reason, keep, onRead ->
+            makeCopy = { reason, onRead ->
                 copying.complete(Unit)
                 goOn.await()
-                copies.create(reason, keep, onRead)
+                copies.add(reason, onRead)
             },
             create = app.writer::create,
             takesNew = { true },

@@ -1,5 +1,6 @@
 package eu.clearcontacts.app.data
 
+import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -14,21 +15,27 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 
 class RestoresTest {
+    @get:Rule
+    val temporary = TemporaryFolder()
+
     private val phone = FakePhone()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var beforeCopy: suspend () -> Unit = {}
     private var settle: suspend () -> Unit = {}
     private val bulk = BulkActions(
-        makeCopy = { _, _, _ ->
+        makeCopy = { _, _ ->
             beforeCopy()
             Result.success(phone.copy)
         },
         create = phone::create, takesNew = { true }, phone = phone, merging = NoMerging, moving = phone, onProblem = { _, _ -> },
     )
-    private val restores = Restores(scope, phone, bulk, settle = { settle() }, onProblem = { _, _ -> })
+    private val mark by lazy { File(temporary.root, "unfinished-restore") }
+    private val restores by lazy { Restores(scope, phone, bulk, mark = mark, settle = { settle() }, onProblem = { _, _ -> }) }
 
     @After
     fun tearDown() = scope.cancel()
@@ -63,6 +70,57 @@ class RestoresTest {
         restores.close(finished)
         assertTrue(restores.open(phone.copy))
         assertEquals(1, await<RestoreState.Preview>().comparison.offered.size)
+    }
+
+    @Test
+    fun `a restore is marked while it writes, without anything about a contact`() = runBlocking {
+        change()
+        val states = mutableListOf<Boolean>()
+        beforeCopy = { states += mark.exists() }
+        restores.open(phone.copy)
+        val preview = await<RestoreState.Preview>()
+        assertFalse("nobody has agreed yet", mark.exists())
+        phone.updateResult = { _, _ ->
+            states += mark.exists()
+            assertEquals(0, mark.length())
+            null
+        }
+
+        restores.start(preview, setOf(0), null)
+        await<RestoreState.Finished>()
+
+        assertEquals(listOf(false, true), states)
+        assertFalse(mark.exists())
+        assertFalse(restores.wasCutOff.value)
+    }
+
+    @Test
+    fun `a restore that was cut off is told once`() {
+        mark.createNewFile()
+
+        assertTrue(restores.wasCutOff.value)
+        restores.onCutOffTold()
+
+        assertFalse(restores.wasCutOff.value)
+        assertFalse("not at the next start either", mark.exists())
+    }
+
+    @Test
+    fun `the copy is open until the result is there`() = runBlocking {
+        change()
+        assertNull(restores.openCopy)
+        restores.open(phone.copy)
+        assertEquals(phone.copy, restores.openCopy)
+        val preview = await<RestoreState.Preview>()
+        assertEquals(phone.copy, restores.openCopy)
+        var whileCopying: SafetyCopy? = null
+        beforeCopy = { whileCopying = restores.openCopy }
+
+        restores.start(preview, setOf(0), null)
+        await<RestoreState.Finished>()
+
+        assertEquals(phone.copy, whileCopying)
+        assertNull(restores.openCopy)
     }
 
     @Test

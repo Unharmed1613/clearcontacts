@@ -55,6 +55,7 @@ private class CardBuilder(rows: List<DataRow>) {
     }
 
     fun addMeta(raw: RawContact, linkGroup: String?, isPhotoIncomplete: Boolean) {
+        add(MetaLines.VERSION, MetaLines.VERSION_NOW)
         add(MetaLines.ACCOUNT, escape(raw.account.key))
         add(MetaLines.STARRED, if (raw.starred) "1" else "0")
         if (linkGroup != null) add(MetaLines.LINK, escape(linkGroup))

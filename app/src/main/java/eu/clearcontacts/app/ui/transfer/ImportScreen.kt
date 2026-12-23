@@ -108,6 +108,7 @@ fun ImportScreen(onBack: () -> Unit, onMessage: (Int) -> Unit, onOpenFile: (Uri)
                         Notice(
                             pluralStringResource(R.plurals.import_found, now.count.contacts, now.count.contacts),
                             if (now.count.broken > 0) brokenText(now.count.broken) else null,
+                            now.count.incomplete.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.import_incomplete, it, it) },
                         )
                     }
                     // No obstacle: whoever wants can import them all the same.
@@ -132,6 +133,7 @@ fun ImportScreen(onBack: () -> Unit, onMessage: (Int) -> Unit, onOpenFile: (Uri)
                                     target.account, target.accounts, target.standsIn,
                                     hiddenNote = if (target.isHidden) stringResource(R.string.import_hidden) else null,
                                     onPick = { pickingAccount = true },
+                                    question = R.string.import_account,
                                 )
                             }
                             item { Hint(stringResource(R.string.import_no_undo)) }

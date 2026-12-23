@@ -67,13 +67,14 @@ class BigListTest {
     private val copies = SafetyCopies(File(dir, "safety"), app.reader)
     private val phone = Restoring(copies, app.reader, app.writer, app.accounts, PhotoOrigins(File(dir, "origins"))) { "49" }
     private val bulk = BulkActions(
-        makeCopy = copies::create,
+        makeCopy = copies::add,
         // Whoever is restored has a new id, which has to be known at once as well.
         create = { account, rows, starred -> app.writer.create(account, rows, starred).also { if (it is WriteResult.Done) kept.appendText("${it.rawId}\n") } },
         takesNew = { true },
         phone = phone,
         merging = app.merging,
         moving = app.moving,
+        tidyUp = copies::tidyUp,
     )
 
     @After

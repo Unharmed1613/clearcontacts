@@ -14,7 +14,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -229,11 +228,11 @@ class DuplicatesViewModelTest {
         merge()
         settle()
         val copy = phone.copies.list().single()
-        repeat(4) { phone.bulk.import(emptyFlow(), phone.account) {} }
+        repeat(4) { phone.importOne() }
         assertTrue(copy in phone.copies.list())
 
         visit.clear()
-        phone.bulk.import(emptyFlow(), phone.account) {}
+        phone.importOne()
         assertFalse(copy in phone.copies.list())
     }
 

@@ -1,6 +1,8 @@
 package eu.clearcontacts.app.data
 
 import eu.clearcontacts.app.core.AccountRef
+import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -36,19 +38,35 @@ sealed interface RestoreState {
 
 /**
  * The one restore there can be at a time, from the comparison to the result. It outlives the screens in [scope].
- * [settle] waits until the contacts are as the user sees them, without any that are still about to be deleted.
+ * [settle] waits until the contacts are as the user sees them, without any that are still about to be deleted. [mark] is an
+ * empty file that is there while Contacts are being written, so that the next start knows of a restore that was cut off.
  */
 class Restores(
     private val scope: CoroutineScope,
     private val phone: RestoreAccess,
     private val bulk: BulkActions,
+    private val mark: File,
     private val settle: suspend () -> Unit = {},
     private val onProblem: (String, Exception) -> Unit = ::logProblem,
 ) {
     private val mutableState = MutableStateFlow<RestoreState>(RestoreState.Idle)
     val state: StateFlow<RestoreState> = mutableState.asStateFlow()
 
+    /** The copy that the user is looking at or that is being restored. */
+    val openCopy: SafetyCopy?
+        get() = when (val now = state.value) {
+            is RestoreState.Comparing -> now.copy
+            is RestoreState.Preview -> now.copy
+            is RestoreState.Running -> now.copy
+            RestoreState.Idle, is RestoreState.Unusable, is RestoreState.Finished -> null
+        }
+
     private val stop = MutableStateFlow(false)
+
+    private val mutableWasCutOff = MutableStateFlow(mark.exists())
+
+    /** The process was killed in the middle of the last restore, until that [onCutOffTold]. */
+    val wasCutOff: StateFlow<Boolean> = mutableWasCutOff.asStateFlow()
 
     /** Compares [copy] with the contacts. False if a restore is running or its result has not been [close]d. */
     fun open(copy: SafetyCopy): Boolean {
@@ -83,14 +101,35 @@ class Restores(
         if (differences.isEmpty() || !mutableState.compareAndSet(preview, RestoreState.Running(preview.copy, differences.size))) return false
         stop.value = false
         scope.launch {
-            val result = bulk.restore(
-                differences, preview.copy, missingDeviceTarget, stop,
-                onComparing = { updateRunning { it.copy(isComparing = true) } },
-                onProgress = { tried -> updateRunning { it.copy(tried = tried) } },
-            )
+            val result = try {
+                bulk.restore(
+                    differences, preview.copy, missingDeviceTarget, stop,
+                    onComparing = { updateRunning { it.copy(isComparing = true) } },
+                    onProgress = { tried ->
+                        // The new Safety copy is there now, and the first Contact comes next.
+                        if (tried == 0) setMark()
+                        updateRunning { it.copy(tried = tried) }
+                    },
+                )
+            } finally {
+                mark.delete()
+            }
             mutableState.value = RestoreState.Finished(preview.copy, differences.size, result)
         }
         return true
+    }
+
+    /** A restore must not fail for the lack of it. */
+    private fun setMark() = try {
+        mark.createNewFile()
+    } catch (e: IOException) {
+        onProblem("Noting that a restore has begun failed", e)
+    }
+
+    /** The user knows of the restore that was cut off. */
+    fun onCutOffTold() {
+        // One that has begun meanwhile sets its own.
+        if (mutableWasCutOff.compareAndSet(expect = true, update = false) && mutableState.value !is RestoreState.Running) mark.delete()
     }
 
     /** Ends a running restore before the next Contact. */

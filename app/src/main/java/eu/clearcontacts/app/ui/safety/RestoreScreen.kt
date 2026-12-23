@@ -56,6 +56,7 @@ import eu.clearcontacts.app.data.BulkEnd
 import eu.clearcontacts.app.data.Comparison
 import eu.clearcontacts.app.data.ComparisonFailedException
 import eu.clearcontacts.app.data.RestoreState
+import eu.clearcontacts.app.data.SafetyCopyGoneException
 import eu.clearcontacts.app.data.account
 import eu.clearcontacts.app.ui.BackButton
 import eu.clearcontacts.app.ui.ClearTopBar
@@ -145,6 +146,7 @@ fun RestoreScreen(fileName: String, onBack: () -> Unit, viewModel: RestoreViewMo
                     }
                     if (comparison.offered.isNotEmpty()) {
                         if (canChoose) item { Hint(stringResource(R.string.restore_hint)) }
+                        item { Hint(stringResource(R.string.safety_leaves_out)) }
                         if (needsTarget) {
                             item { Hint(stringResource(R.string.restore_locked)) }
                             item {
@@ -152,12 +154,13 @@ fun RestoreScreen(fileName: String, onBack: () -> Unit, viewModel: RestoreViewMo
                                     choice.target, accounts, standsIn = false,
                                     hiddenNote = if (choice.target?.key in hiddenAccounts) stringResource(R.string.import_hidden) else null,
                                     onPick = { pickingAccount = true },
+                                    question = R.string.restore_account,
                                 )
                             }
                         }
                         if (allPlaces.isNotEmpty()) item {
                             CheckRow(choice.chosen.containsAll(allPlaces), groupShape(0, 1), onChange = { all ->
-                                viewModel.choose(now) { it.copy(chosen = if (all) it.chosen + allPlaces else emptySet()) }
+                                viewModel.choose(now) { it.copy(chosen = chooseAll(it.chosen, allPlaces, all)) }
                             }) { Text(stringResource(R.string.restore_select_all), style = MaterialTheme.typography.titleMedium, color = clearColors.heading) }
                         }
                         val onChoose = { difference: Difference, isChosen: Boolean ->
@@ -185,7 +188,7 @@ fun RestoreScreen(fileName: String, onBack: () -> Unit, viewModel: RestoreViewMo
 
     if (pickingAccount && preview != null) {
         AccountPicker(
-            stringResource(R.string.import_account), accounts,
+            stringResource(R.string.restore_account), accounts,
             onDismiss = { pickingAccount = false },
             onChoose = { account ->
                 pickingAccount = false
@@ -375,6 +378,7 @@ private fun Result(finished: RestoreState.Finished) = finished.result.fold(
         val text = when (it) {
             is BulkChangeRunningException -> R.string.restore_other_running
             is ComparisonFailedException -> R.string.restore_not_compared
+            is SafetyCopyGoneException -> R.string.restore_gone_meanwhile
             else -> R.string.restore_no_copy
         }
         Notice(stringResource(text), isProblem = true)

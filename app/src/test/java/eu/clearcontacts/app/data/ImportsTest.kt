@@ -45,7 +45,7 @@ class ImportsTest {
 
     private val bulk by lazy {
         BulkActions(
-            makeCopy = { reason, _, _ ->
+            makeCopy = { reason, _ ->
                 beforeCopy()
                 Result.success(SafetyCopy(File("copy"), Instant.EPOCH, reason, 1))
             },
@@ -99,6 +99,13 @@ class ImportsTest {
         assertEquals("the copy is gone", emptyList<String>(), files())
         imports.close(finished)
         assertEquals(ImportState.Idle, imports.state.value)
+    }
+
+    @Test
+    fun `contacts of which something is left out are counted`() = runBlocking {
+        open(card("Anna").replace("END:VCARD", "CATEGORIES:Verein\r\nEND:VCARD") + card("Ben"))
+
+        assertEquals(ImportCount(contacts = 2, broken = 0, incomplete = 1), await<ImportState.Preview>().count)
     }
 
     @Test

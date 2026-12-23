@@ -2,6 +2,7 @@ package eu.clearcontacts.app.data
 
 import eu.clearcontacts.app.core.AccountRef
 import eu.clearcontacts.app.core.CallOptions
+import eu.clearcontacts.app.core.Card
 import eu.clearcontacts.app.core.Contact
 import eu.clearcontacts.app.core.DataRow
 import eu.clearcontacts.app.core.MergePlan
@@ -12,6 +13,7 @@ import eu.clearcontacts.app.core.mergedCalls
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.flowOf
 
 /** A phone with contacts in memory that can be merged, and with real Safety copies in [dir]. */
 class MergePhone(dir: File, scope: CoroutineScope) : MergeAccess {
@@ -67,19 +69,25 @@ class MergePhone(dir: File, scope: CoroutineScope) : MergeAccess {
         onProblem = { _, _ -> },
     )
     val bulk = BulkActions(
-        makeCopy = { reason, keep, onRead ->
-            kept += keep.toList()
-            copies.create(reason, keep, onRead).also {
+        makeCopy = { reason, onRead ->
+            copies.add(reason, onRead).also {
                 log += if (it.isSuccess) "copy" else "no copy"
                 afterCopy()
             }
         },
-        create = { _, _, _ -> error("not used") },
+        create = { _, _, _ -> WriteResult.Done(0) },
         takesNew = { true },
         phone = FakePhone(),
         merging = this, moving = FakePhone(),
         onProblem = { _, _ -> },
+        tidyUp = { unneeded, keep ->
+            kept += keep.toList()
+            copies.tidyUp(unneeded, keep)
+        },
     )
+
+    /** Another Bulk change, of which nothing is seen but its Safety copy. */
+    suspend fun importOne() = bulk.import(flowOf(Card(listOf(name("Neu")), null)), account) {}.getOrThrow()
 
     fun row(mimeType: String, vararg values: Pair<Int, String>) = DataRow(nextId++, mimeType, mapOf(*values))
     fun name(name: String) = row(MimeTypes.NAME, 1 to name)

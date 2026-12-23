@@ -27,6 +27,9 @@ class BulkActionsTest {
     private val log = mutableListOf<String>()
     private val written = mutableListOf<Pair<AccountRef, List<DataRow>>>()
     private var takesNew = true
+
+    /** Which copy was not needed after each Bulk change; null for none. */
+    private val tidied = mutableListOf<SafetyCopy?>()
     private var accountsProblem: Exception? = null
 
     private fun name(name: String) = DataRow(0, MimeTypes.NAME, mapOf(1 to name))
@@ -36,9 +39,10 @@ class BulkActionsTest {
 
     private fun bulk(
         makeCopy: suspend (Reason) -> Result<SafetyCopy> = { Result.success(copy) },
+        openCopy: SafetyCopy? = null,
         create: (List<DataRow>) -> WriteResult = { WriteResult.Done(1) },
     ) = BulkActions(
-        makeCopy = { reason, _, _ -> makeCopy(reason).also { log += "copy for $reason" } },
+        makeCopy = { reason, _ -> makeCopy(reason).also { log += "copy for $reason" } },
         create = { account, rows, _ ->
             log += "write ${rows.first().values[1]}"
             create(rows).also { if (it is WriteResult.Done) written += account to rows }
@@ -47,6 +51,8 @@ class BulkActionsTest {
         phone = FakePhone(),
         merging = NoMerging, moving = FakePhone(),
         onProblem = { _, _ -> },
+        tidyUp = { unneeded, _ -> tidied += unneeded },
+        openCopy = { openCopy },
     )
 
     @Test
@@ -66,6 +72,35 @@ class BulkActionsTest {
 
         assertEquals(problem, result.exceptionOrNull())
         assertEquals(listOf("copy for IMPORT"), log)
+    }
+
+    @Test
+    fun `a copy is not kept for an import that surely changed nothing`() = runTest {
+        val refusals = listOf(WriteResult.Rejected, WriteResult.DeviceLocked, WriteResult.Failed(SecurityException()), WriteResult.Failed(TransactionTooLargeException()))
+        refusals.forEach { refusal -> bulk { refusal }.import(cards(2), target) {}.getOrThrow() }
+        assertEquals(refusals.map { copy }, tidied)
+
+        tidied.clear()
+        val stop = MutableStateFlow(false)
+        bulk().import(cards(2), target, stop) { stop.value = true }.getOrThrow()
+        bulk().import(flow { throw IOException("gone") }, target) {}.getOrThrow()
+        assertEquals("stopped before the first one, or nothing to read", listOf(copy, copy), tidied)
+        assertEquals(0, written.size)
+    }
+
+    @Test
+    fun `a copy is kept if anything was written, or if nobody knows`() = runTest {
+        bulk { if (it.first().values[1] == "1") WriteResult.Done(1) else WriteResult.Rejected }.import(cards(3), target) {}.getOrThrow()
+        bulk { WriteResult.Failed(IllegalStateException("provider died")) }.import(cards(1), target) {}.getOrThrow()
+
+        assertEquals(listOf(null, null), tidied)
+    }
+
+    @Test
+    fun `a copy that the user is looking at is kept, also if nothing was changed`() = runTest {
+        bulk(openCopy = copy) { WriteResult.Rejected }.import(cards(1), target) {}.getOrThrow()
+
+        assertEquals(listOf(null), tidied)
     }
 
     @Test

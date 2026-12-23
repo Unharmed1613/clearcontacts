@@ -88,7 +88,7 @@ class ClearContactsApp : Application() {
     /** Reads the contacts itself, because [contacts] leaves some out. The folder is not backed up; see res/xml/backup_rules.xml. */
     val safetyCopies by lazy { SafetyCopies(File(filesDir, "safety"), reader) }
     val restoring by lazy { Restoring(safetyCopies, reader, writer, accounts, PhotoOrigins(File(filesDir, "photo-origins"))) { deviceCountryCode(this) } }
-    val bulkActions by lazy { BulkActions(safetyCopies, writer, accounts, restoring, merging, moving) }
+    val bulkActions by lazy { BulkActions(safetyCopies, writer, accounts, restoring, merging, moving, openCopy = { restores.openCopy }) }
     val pairs by lazy {
         Pairs(reader::loadByRaw, reader::forMerging, accounts::all, { pendingDelete.hidden.value }, { deviceCountryCode(this) }, { settings.hiddenAccounts.first() })
     }
@@ -97,7 +97,7 @@ class ClearContactsApp : Application() {
     /** Holds only ids and is not backed up either. */
     private val unfinishedMoves by lazy { UnfinishedMoves(File(filesDir, "unfinished-moves")) }
     val moves by lazy { Moves(scope, moving, bulkActions) }
-    val restores by lazy { Restores(scope, restoring, bulkActions, settle = pendingDelete::settle) }
+    val restores: Restores by lazy { Restores(scope, restoring, bulkActions, mark = File(filesDir, "unfinished-restore"), settle = pendingDelete::settle) }
     val imports by lazy { Imports(scope, File(cacheDir, "import"), bulkActions, mark = File(filesDir, "unfinished-import")) }
     val exports by lazy {
         Exports(scope, shareFiles, reader::withThumbnails, { reader.find(it.id, it.lookupKey) }, reader::fullPhoto, { deviceCountryCode(this) })

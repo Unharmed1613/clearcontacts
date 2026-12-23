@@ -252,6 +252,46 @@ class VCardsTest {
         )
     }
 
+    /** The file is the promise that copies made by the first version can always be read. It must never be changed. */
+    @Test
+    fun `a safety copy of version 1 stays readable, also without the line that says so`() {
+        val anna = raw(
+            row(MimeTypes.NAME, 1 to "Anna Muster", 2 to "Anna", 3 to "Muster"),
+            row(MimeTypes.PHONE, 1 to "0171 3920012", 2 to "2", primary = true),
+            row(MimeTypes.NOTE, 1 to "Kundin\n\n[clearcontacts]\nKundennummer: 12345"),
+            DataRow(0, MimeTypes.PHOTO, emptyMap(), blob = byteArrayOf(-1, -40, -1, -32, 0)),
+            starred = true, account = AccountRef("me@example.org", "com.example"),
+        )
+        val nobody = raw(account = AccountRef(null, null)).copy(id = 8)
+        val stored = checkNotNull(javaClass.getResourceAsStream("/vcf/safety-copy-1.vcf")).use { it.readBytes() }.toString(Charsets.UTF_8)
+        val expected = listOf(Card(anna.rows, CardMeta(anna.account, true, "3", 7)), Card(emptyList(), CardMeta(nobody.account, false, null, 8, photoIncomplete = true)))
+
+        assertEquals(ParseResult(expected, 0), read(stored))
+        val before = stored.replace("X-CLEARCONTACTS-VERSION:1\r\n", "")
+        assertFalse("VERSION:1" in before)
+        assertEquals(ParseResult(expected, 0), read(before))
+
+        val out = ByteArrayOutputStream()
+        VCards.write(listOf(anna, nobody), out, withMeta = true, linkGroup = { if (it.id == 7L) "3" else null }, isPhotoIncomplete = { it.id == 8L })
+        assertEquals("written in the same way until there is a version 2", stored, out.toString("UTF-8"))
+    }
+
+    @Test
+    fun `what a card holds besides is noticed`() {
+        fun hasSkipped(line: String) = read("BEGIN:VCARD\nVERSION:3.0\nN:Muster;Anna;;;\nFN:Anna\n$line\nEND:VCARD").cards.single().hasSkipped
+
+        for (line in listOf(
+            "CATEGORIES:Verein", "GENDER:F", "GEO:53.1;8.8", "X-HOBBY:Rudern", "PHOTO:https://example.org/a.jpg", "RELATED:urn:uuid:1",
+            "X-ANDROID-CUSTOM:vnd.example/other;1;;;;;;;;;;;;;;", "item1.LOGO:https://example.org/b.png",
+        )) assertTrue(line, hasSkipped(line))
+        for (line in listOf(
+            "CATEGORIES:", "PRODID:-//x", "REV:2026-12-22", "UID:1", "TEL:1", "X-JABBER:a@example.org", "X-SPOUSE:Ben", "ANNIVERSARY:2010-06-12", "TITLE:Leitung",
+            "item1.TEL:1\nitem1.X-ABLabel:Hof", "ADR:;;Weg 1;;;;\nLABEL:Weg 1", "X-CLEARCONTACTS-NEW:1", "X-PHONETIC-FIRST-NAME:Anna",
+            "X-ANDROID-CUSTOM:vnd.android.cursor.item/nickname;Anni;1;;;;;;;;;;;;;",
+        )) assertFalse(line, hasSkipped(line))
+        assertFalse("nothing of our own", read(written(raw(name("Anna")), withMeta = true)).cards.single().hasSkipped)
+    }
+
     @Test
     fun `rows of other apps are left out`() {
         val anna = raw(name("Anna"), row(GROUP, 1 to "5"), DataRow(0, OTHER_APP, mapOf(1 to "x"), blob = byteArrayOf(1)))

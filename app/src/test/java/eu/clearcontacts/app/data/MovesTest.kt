@@ -19,7 +19,7 @@ class MovesTest {
     private val phone = FakePhone()
     private var copying: CompletableDeferred<Unit>? = null
     private val bulk = BulkActions(
-        makeCopy = { _, _, _ ->
+        makeCopy = { _, _ ->
             copying?.await()
             Result.success(phone.copy)
         },

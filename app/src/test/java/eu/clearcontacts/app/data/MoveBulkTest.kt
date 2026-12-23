@@ -23,8 +23,10 @@ import org.junit.Test
 class MoveBulkTest {
     private val phone = FakePhone()
     private var makeCopy: suspend () -> Result<SafetyCopy> = { Result.success(phone.copy) }
+    /** Which copy was not needed after each move; null for none. */
+    private val tidied = mutableListOf<SafetyCopy?>()
     private val bulk = BulkActions(
-        makeCopy = { reason, _, _ ->
+        makeCopy = { reason, _ ->
             phone.log += "copy for $reason"
             makeCopy()
         },
@@ -32,6 +34,7 @@ class MoveBulkTest {
         takesNew = { account -> phone.accounts.any { it.ref == account && it.acceptsNew } },
         phone = phone, merging = NoMerging, moving = phone,
         onProblem = { _, _ -> },
+        tidyUp = { unneeded, _ -> tidied += unneeded },
     )
 
     private suspend fun move(
@@ -199,6 +202,30 @@ class MoveBulkTest {
         assertTrue(move(id).exceptionOrNull() is IOException)
         assertEquals(listOf("copy for MOVE"), phone.log)
         assertEquals(setOf(id), phone.raws.keys)
+    }
+
+    @Test
+    fun `the copy goes if nothing was created, and stays if something was, also if that is gone again`() = runTest {
+        val id = anna()
+        phone.createResult = { WriteResult.Rejected }
+        move(id).getOrThrow()
+        val seen = phone.raws.getValue(id)
+        phone.edit(id) { it.copy(starred = true) }
+        bulk.move(listOf(seen), phone.cloud).getOrThrow()
+        assertEquals("refused, and changed meanwhile", listOf(phone.copy, phone.copy), tidied)
+
+        tidied.clear()
+        phone.createResult = { null }
+        phone.deleteResult = { WriteResult.Conflict }
+        assertEquals(0, move(id).getOrThrow().done)
+        assertTrue("remove" in phone.log)
+        phone.deleteResult = { null }
+        phone.createResult = { WriteResult.Failed(DeadObjectException()) }
+        move(id).getOrThrow()
+        phone.createResult = { null }
+        assertEquals(1, move(id).getOrThrow().done)
+
+        assertEquals(listOf(null, null, null), tidied)
     }
 
     @Test

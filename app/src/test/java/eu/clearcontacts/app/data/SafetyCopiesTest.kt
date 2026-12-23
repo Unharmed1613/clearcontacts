@@ -98,6 +98,21 @@ class SafetyCopiesTest {
     }
 
     @Test
+    fun `a copy that turns out not to be needed has pushed out none`() = runTest {
+        val copies = copies()
+        val old = List(3) { copies.create(Reason.MERGE).getOrThrow() }.reversed()
+
+        val new = copies.add(Reason.IMPORT).getOrThrow()
+        assertEquals("until it is known", listOf(new) + old, copies.list())
+        copies.tidyUp(unneeded = new)
+        assertEquals(old, copies.list())
+
+        val needed = copies.add(Reason.IMPORT).getOrThrow()
+        copies.tidyUp(unneeded = null)
+        assertEquals(listOf(needed) + old.take(2), copies.list())
+    }
+
+    @Test
     fun `a clock that was set back does not cost the new copy`() = runTest {
         val copies = copies()
         repeat(3) { copies.create(Reason.MERGE).getOrThrow() }
@@ -132,6 +147,21 @@ class SafetyCopiesTest {
 
         assertEquals(3, copies.list().size)
         assertTrue(files().containsAll(others))
+    }
+
+    @Test
+    fun `copies of the first version are found and can be read`() = runTest {
+        dir.mkdirs()
+        val names = listOf("4-1766397600000-RESTORE-2.vcf", "3-1766397600000-MOVE-2.vcf", "2-1766397600000-MERGE-2.vcf", "1-1766397600000-IMPORT-2.vcf")
+        val bytes = checkNotNull(javaClass.getResourceAsStream("/vcf/safety-copy-1.vcf")).use { it.readBytes() }
+        names.forEach { File(dir, it).writeBytes(bytes) }
+        val copies = copies()
+
+        assertEquals(names, copies.list().map { it.file.name })
+        assertEquals(listOf(Reason.RESTORE, Reason.MOVE, Reason.MERGE, Reason.IMPORT), copies.list().map { it.reason })
+        val content = copies.read(copies.list().first())
+        assertEquals(0, content.broken)
+        assertEquals(listOf(7L, 8L), content.cards.map { it.card.meta?.rawId })
     }
 
     @Test

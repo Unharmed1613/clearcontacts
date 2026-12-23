@@ -14,8 +14,9 @@ data class CardMeta(val account: AccountRef?, val starred: Boolean, val linkGrou
 /**
  * One vCard as data rows, all with the id 0. [meta] is what the file claims, whoever wrote it; see [CardMeta].
  * [photoDropped] tells that the card holds a photo that is no picture clearcontacts knows; a mere link to one does not count.
+ * [hasSkipped] tells that it holds something else that clearcontacts has no place for, such as groups or a link to a photo.
  */
-data class Card(val rows: List<DataRow>, val meta: CardMeta?, val photoDropped: Boolean = false)
+data class Card(val rows: List<DataRow>, val meta: CardMeta?, val photoDropped: Boolean = false, val hasSkipped: Boolean = false)
 
 /**
  * [broken] is the number of cards that were cut off, are far too large, could not be read or hold nothing that
@@ -27,7 +28,7 @@ data class ParseResult(val cards: List<Card>, val broken: Int)
 object VCards {
     /**
      * Reads versions 2.1, 3.0 and 4.0, also mixed. Bad content never throws, only [input] itself can.
-     * Unknown properties are skipped, and so are photos that are only linked to.
+     * Unknown properties are skipped, and so are photos that are only linked to; see [Card.hasSkipped].
      *
      * All cards are in memory at once, with their photos; the other [read] avoids that.
      */
@@ -62,6 +63,13 @@ object VCards {
 /** Names of the lines that only Safety copies have. */
 internal object MetaLines {
     const val PREFIX = "X-CLEARCONTACTS-"
+
+    /**
+     * In every card, for a later version of the app that writes copies in another way. Copies from before there was this
+     * line are of version 1 as well. Whatever changes, copies of version 1 have to stay readable: see safety-copy-1.vcf.
+     */
+    const val VERSION = "${PREFIX}VERSION"
+    const val VERSION_NOW = "1"
     const val ACCOUNT = "${PREFIX}ACCOUNT"
     const val STARRED = "${PREFIX}STARRED"
     const val LINK = "${PREFIX}LINK"

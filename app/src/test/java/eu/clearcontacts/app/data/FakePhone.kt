@@ -18,6 +18,7 @@ import eu.clearcontacts.app.core.shownPhoto
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
+import java.nio.file.Files
 import java.time.Instant
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.asFlow
@@ -27,7 +28,7 @@ class FakePhone : RestoreAccess, MoveAccess {
     val device = AccountRef(null, null)
     val cloud = AccountRef("me@example.org", "com.example")
     val readOnly = AccountRef("read", "com.readonly")
-    val copy = SafetyCopy(File("copy"), Instant.EPOCH, Reason.IMPORT, 1)
+    val copy = SafetyCopy(File(Files.createTempDirectory("phone").toFile().also { it.deleteOnExit() }, "copy").also { it.createNewFile(); it.deleteOnExit() }, Instant.EPOCH, Reason.IMPORT, 1)
 
     var isLocked = false
     var separateResult: WriteResult? = null

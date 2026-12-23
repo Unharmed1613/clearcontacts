@@ -86,6 +86,9 @@ class BulkChangeRunningException : IllegalStateException("Another bulk change is
 /** Nothing was restored, because the copy could not be compared with the contacts once more. */
 class ComparisonFailedException(cause: Exception) : IOException("The safety copy cannot be compared", cause)
 
+/** Nothing was restored, because the copy is not there any more. */
+class SafetyCopyGoneException : IOException("There is no such safety copy")
+
 /** Nothing was merged, because the Safety copy could not be made. */
 class NoSafetyCopyException(cause: Throwable) : IOException("The safety copy cannot be made", cause)
 
@@ -142,19 +145,28 @@ private const val MAX_TITLE = 200
 
 /**
  * The Bulk changes, each with a Safety copy first and only one at a time; so there may only be one object of this.
- * [makeCopy] keeps the copies that are given to it, [takesNew] tells whether an Account accepts new Contacts right now.
+ * [makeCopy] deletes no other copy. [tidyUp] does that as soon as the change is over, except for those it is given to keep, and
+ * deletes the new one, too, if nobody needs it. [takesNew] tells whether an Account accepts new Contacts right now, and
+ * [openCopy] is the copy that the user is looking at to restore from it.
  */
 class BulkActions(
-    private val makeCopy: suspend (Reason, keep: Collection<SafetyCopy>, onRead: (List<Contact>) -> Unit) -> Result<SafetyCopy>,
+    private val makeCopy: suspend (Reason, onRead: (List<Contact>) -> Unit) -> Result<SafetyCopy>,
     private val create: suspend (AccountRef, List<DataRow>, starred: Boolean) -> WriteResult,
     private val takesNew: suspend (AccountRef) -> Boolean,
     private val phone: RestoreAccess,
     private val merging: MergeAccess,
     moving: MoveAccess,
     private val onProblem: (String, Exception) -> Unit = ::logProblem,
+    private val tidyUp: suspend (unneeded: SafetyCopy?, keep: Collection<SafetyCopy>) -> Unit = { _, _ -> },
+    private val openCopy: () -> SafetyCopy? = { null },
 ) {
-    constructor(copies: SafetyCopies, writer: ContactWriter, accounts: Accounts, phone: RestoreAccess, merging: MergeAccess, moving: MoveAccess) : this(
-        makeCopy = copies::create,
+    constructor(
+        copies: SafetyCopies, writer: ContactWriter, accounts: Accounts, phone: RestoreAccess, merging: MergeAccess, moving: MoveAccess,
+        openCopy: () -> SafetyCopy? = { null },
+    ) : this(
+        makeCopy = copies::add,
+        tidyUp = copies::tidyUp,
+        openCopy = openCopy,
         create = writer::create,
         takesNew = { account -> accounts.all().any { it.ref == account && it.acceptsNew } },
         phone = phone,
@@ -169,10 +181,10 @@ class BulkActions(
     /** Those that have made Safety copies. Only to be used by whoever has the [turn]. */
     private val sessions = mutableSetOf<CleanupSession>()
 
-    /** Every Safety copy is made here, so that none pushes out one that is still needed: [using], or one of a [CleanupSession]. */
-    private suspend fun copy(reason: Reason, using: SafetyCopy? = null, onRead: (List<Contact>) -> Unit = {}): Result<SafetyCopy> {
+    /** What no new copy may push out: [using], the one that is open, and those of a [CleanupSession]. */
+    private fun needed(using: SafetyCopy? = null): List<SafetyCopy> {
         sessions.removeAll { it.keep.isEmpty() }
-        return makeCopy(reason, listOfNotNull(using) + sessions.flatMap { it.keep }, onRead)
+        return listOfNotNull(using, openCopy()) + sessions.flatMap { it.keep }
     }
 
     /**
@@ -201,7 +213,7 @@ class BulkActions(
             onProblem("Reading the file to import failed", it)
             round.end = BulkEnd.Unreadable
         }.transformWhile<Card, Unit> { round.add(it.rows) { createOne(it, target) } }.collect {}
-        Result.success(round.result())
+        round.outcome()
     }
 
     /**
@@ -211,7 +223,8 @@ class BulkActions(
      *
      * Everything is compared once more right before it is written: what is not as it was when the user chose it is left
      * as it is and fails with [WriteResult.Conflict]. That comparison takes a while, so [onComparing] tells when it
-     * begins; [onProgress] starts after it. For the rest see [import]; a failure can also be a [ComparisonFailedException].
+     * begins; [onProgress] starts after it. For the rest see [import]; a failure can also be a
+     * [ComparisonFailedException], or a [SafetyCopyGoneException] if [using] was deleted.
      */
     suspend fun restore(
         chosen: List<Difference>,
@@ -221,20 +234,19 @@ class BulkActions(
         onComparing: () -> Unit = {},
         onProgress: (Int) -> Unit = {},
     ): Result<BulkResult> = afterCopy(Reason.RESTORE, using, stop, onCopied = onComparing) {
-        try {
-            Result.success(phone.compare(using, withPhotos = false))
+        val now = try {
+            phone.compare(using, withPhotos = false)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             onProblem("Comparing a safety copy once more failed", e)
-            Result.failure(ComparisonFailedException(e))
-        }.map { now ->
-            onProgress(0)
-            // Each has its own Account and its own state, so a refusal says nothing about the others.
-            val round = Round(stop, onProgress, concernsAll = { false }, concernsOne = { result, _ -> result !is WriteResult.Failed || result.cause is AccountGoneException })
-            restoreAll(chosen.sortedBy { it.index }, using, now, missingDeviceTarget, round)
-            round.result()
+            return@afterCopy Outcome(Result.failure(ComparisonFailedException(e)), mayHaveChanged = false)
         }
+        onProgress(0)
+        // Each has its own Account and its own state, so a refusal says nothing about the others.
+        val round = Round(stop, onProgress, concernsAll = { false }, concernsOne = { result, _ -> result !is WriteResult.Failed || result.cause is AccountGoneException })
+        restoreAll(chosen.sortedBy { it.index }, using, now, missingDeviceTarget, round)
+        round.outcome()
     }
 
     /**
@@ -252,7 +264,9 @@ class BulkActions(
                 merging.check(plan)?.let { return@attempt it }
                 if (!session.covers(plan.keep, plan.remove)) {
                     var read = emptyList<Contact>()
-                    val copy = copy(Reason.MERGE) { read = it }.getOrElse { return@attempt WriteResult.Failed(NoSafetyCopyException(it)) }
+                    val copy = makeCopy(Reason.MERGE) { read = it }.getOrElse { return@attempt WriteResult.Failed(NoSafetyCopyException(it)) }
+                    // This one stays in any case: the visit goes on with it.
+                    tidyUp(null, needed())
                     session.onCopied(copy, read)
                     sessions += session
                 }
@@ -287,7 +301,7 @@ class BulkActions(
             concernsOne = { result, _ -> result == WriteResult.Conflict },
         )
         for (raw in raws) if (!round.add(raw.rows) { mover.move(raw, target) }) break
-        Result.success(round.result())
+        round.outcome()
     }
 
     private suspend fun restoreAll(chosen: List<Difference>, using: SafetyCopy, now: Comparison, missingDeviceTarget: AccountRef?, round: Round) = coroutineScope {
@@ -328,7 +342,7 @@ class BulkActions(
             var heads = emptyMap<Long, Head>()
             if (isNew) {
                 val reading = steps.attempt { WriteResult.Done(0).also { heads = phone.heads() } }
-                if (reading !is WriteResult.Done) return Written(reading)
+                if (reading !is WriteResult.Done) return Written(reading, mayHaveWritten = false)
             }
             val written = when (difference) {
                 is Difference.Missing -> create(difference, photo)
@@ -365,7 +379,7 @@ class BulkActions(
             }
             val rows = difference.card.rows
             val photoRow = photo?.let { DataRow(0, MimeTypes.PHOTO, emptyMap(), blob = it) }
-            if (rows.isEmpty() && photoRow == null) return Written(WriteResult.Failed(IOException("Only a photo, which cannot be used")))
+            if (rows.isEmpty() && photoRow == null) return Written(WriteResult.Failed(IOException("Only a photo, which cannot be used")), mayHaveWritten = false)
             val written = writeWithPhoto(photoRow != null, hasMore = rows.isNotEmpty()) {
                 create(account, if (it) rows + listOfNotNull(photoRow) else rows, difference.card.meta?.starred == true)
             }
@@ -388,7 +402,7 @@ class BulkActions(
                 }
                 WriteResult.Done(difference.current.id)
             }
-            if (reading !is WriteResult.Done) return Written(reading)
+            if (reading !is WriteResult.Done) return Written(reading, mayHaveWritten = false)
             val current = raw?.takeIf { it.account == difference.current.account } ?: return Written(WriteResult.Conflict)
             val change = left
             if (change != null && !difference.allows(change)) return Written(WriteResult.Conflict)
@@ -396,7 +410,7 @@ class BulkActions(
             // Without knowing what is there now, it is left alone.
             val isPhotoLost = difference.photo != null && isUnreadable || change?.photo?.then != null && photo == null
             val hasMore = change != null && (change.changes.isNotEmpty() || change.starred != null) || difference.link.with.isNotEmpty()
-            if (isPhotoLost && !hasMore) return Written(WriteResult.Failed(IOException("Only a photo, which cannot be used")))
+            if (isPhotoLost && !hasMore) return Written(WriteResult.Failed(IOException("Only a photo, which cannot be used")), mayHaveWritten = false)
             // Nothing is left to do, except for a Link perhaps.
             if (change == null) return Written(WriteResult.Done(current.id), hasLostPhoto = isPhotoLost)
 
@@ -479,20 +493,29 @@ class BulkActions(
             is Difference.Changed -> photo?.then
         }
 
-    /** Runs [change] after the Safety copy is made, unless another Bulk change is running or [stop] comes first. */
+    /** What came of a Bulk change, and whether the phone's contacts may be other ones than before, also if nobody knows. */
+    private class Outcome(val result: Result<BulkResult>, val mayHaveChanged: Boolean)
+
+    /**
+     * Runs [change] after the Safety copy is made, unless another Bulk change is running or [stop] comes first. If it has
+     * surely changed nothing, all copies are as before.
+     */
     private suspend fun afterCopy(
         reason: Reason,
         using: SafetyCopy?,
         stop: StateFlow<Boolean>,
         onCopied: () -> Unit,
-        change: suspend () -> Result<BulkResult>,
+        change: suspend () -> Outcome,
     ): Result<BulkResult> {
         if (!turn.tryLock()) return Result.failure(BulkChangeRunningException())
         try {
-            val copy = copyUnlessStopped(stop) { copy(reason, using) } ?: return Result.success(BulkResult(0, emptyList(), end = BulkEnd.Stopped))
-            copy.onFailure { return Result.failure(it) }
+            if (using?.file?.exists() == false) return Result.failure(SafetyCopyGoneException())
+            val made = copyUnlessStopped(stop) { makeCopy(reason) {} } ?: return Result.success(BulkResult(0, emptyList(), end = BulkEnd.Stopped))
+            val copy = made.getOrElse { return Result.failure(it) }
             onCopied()
-            return change()
+            val outcome = change()
+            tidyUp(copy.takeUnless { outcome.mayHaveChanged || it == openCopy() }, needed(using))
+            return outcome.result
         } finally {
             turn.unlock()
         }
@@ -545,6 +568,7 @@ class BulkActions(
         private var hasUncheckedDefaults = false
         private val withLighterPhoto = mutableListOf<String>()
         var end: BulkEnd = BulkEnd.Complete
+        private var mayHaveChanged = false
 
         /** How many failed one after the other for the reason of [last]. */
         private var inARow = 0
@@ -559,6 +583,7 @@ class BulkActions(
             val title = titleOf(rows).orEmpty().take(MAX_TITLE)
             val written = write()
             val result = written.result
+            mayHaveChanged = mayHaveChanged || written.mayHaveWritten
             // All this can happen before it fails.
             if (written.isTwice) twice += title
             if (written.isMaybeTwice) maybeTwice += title
@@ -592,7 +617,10 @@ class BulkActions(
             return end == BulkEnd.Complete
         }
 
-        fun result() = BulkResult(done, failed, withoutPhoto, end, withoutLink, linkedToo, maybeLinked, twice, withoutDefault, maybeTwice, hasUncheckedDefaults, withLighterPhoto)
+        fun outcome() = Outcome(
+            Result.success(BulkResult(done, failed, withoutPhoto, end, withoutLink, linkedToo, maybeLinked, twice, withoutDefault, maybeTwice, hasUncheckedDefaults, withLighterPhoto)),
+            mayHaveChanged,
+        )
     }
 
     /** Creates a Contact from [card], if necessary without its photo. */

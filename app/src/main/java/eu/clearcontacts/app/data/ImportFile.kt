@@ -14,8 +14,11 @@ import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
 
-/** What an [ImportFile] holds: [contacts] that can be imported, and [broken] cards that cannot. */
-data class ImportCount(val contacts: Int, val broken: Int)
+/**
+ * What an [ImportFile] holds: [contacts] that can be imported, and [broken] cards that cannot. [incomplete] of the contacts
+ * have something that is left out, see [Card.hasSkipped].
+ */
+data class ImportCount(val contacts: Int, val broken: Int, val incomplete: Int = 0)
 
 /** Copying ends while this much is still free, as Android and other apps need room too. */
 private const val RESERVE_BYTES = 200L * 1024 * 1024
@@ -49,13 +52,15 @@ class ImportFile(private val file: File, private val freeSpace: (File) -> Long =
     suspend fun count(): ImportCount = withContext(Dispatchers.IO) {
         var contacts = 0
         var empty = 0
+        var incomplete = 0
         val broken = file.inputStream().use { input ->
             VCards.read(input) {
                 ensureActive()
                 if (it.isUsable) contacts++ else empty++
+                if (it.isUsable && it.hasSkipped) incomplete++
             }
         }
-        ImportCount(contacts, broken + empty)
+        ImportCount(contacts, broken + empty, incomplete)
     }
 
     /** The cards that [count] counts as contacts, read one by one. Only one or two are in memory at a time. */

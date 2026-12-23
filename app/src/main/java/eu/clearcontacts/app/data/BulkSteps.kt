@@ -1,5 +1,7 @@
 package eu.clearcontacts.app.data
 
+import android.content.OperationApplicationException
+import android.os.TransactionTooLargeException
 import kotlinx.coroutines.CancellationException
 
 /** How writing one Contact ended, and what it had to do without. */
@@ -19,7 +21,19 @@ internal data class Written(
     val hasUncheckedDefaults: Boolean = false,
     /** See [BulkSteps.Namesakes.stillJoined]. */
     val stillJoined: List<String> = emptyList(),
+    /** Whether the phone's contacts may be other ones than before, also if nobody knows. */
+    val mayHaveWritten: Boolean = !result.hasSurelyWrittenNothing(),
 )
+
+/** Only true for what Android refuses as a whole. After any other problem, such as a dead provider, nobody knows. */
+internal fun WriteResult.hasSurelyWrittenNothing(): Boolean = when (this) {
+    is WriteResult.Done -> false
+    WriteResult.Conflict, WriteResult.DeviceLocked, WriteResult.Rejected -> true
+    is WriteResult.Failed -> when (cause) {
+        is SecurityException, is IllegalArgumentException, is OperationApplicationException, is TransactionTooLargeException, is AccountGoneException -> true
+        else -> false
+    }
+}
 
 /** What several kinds of Bulk changes have in common when they write one Contact. */
 internal class BulkSteps(private val phone: RestoreAccess, private val onProblem: (String, Exception) -> Unit) {
