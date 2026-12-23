@@ -35,4 +35,18 @@ class MessagesTest {
         assertSame(latest, messages.first)
         assertSame(runs[0], messages.without(latest).first)
     }
+
+    @Test
+    fun `a run is not told twice while its message waits, but anew if that was never shown`() {
+        val run = Any()
+        val first = Message(6, about = run)
+        val again = Message(6, about = run)
+        val messages = Messages(latest = latest).telling(first).telling(again).telling(Message(7, about = Any()))
+
+        assertEquals("rotated meanwhile", listOf(3, 6, 7), shown(messages))
+        assertSame(first, messages.without(latest).first)
+        assertSame("the activity was closed and opened again", again, Messages().telling(again).first)
+        assertSame("and once it is over", again, messages.without(first).telling(again).notices.last())
+        assertEquals("nothing says that these are the same", listOf(4, 4), shown(Messages().telling(Message(4)).telling(Message(4))))
+    }
 }

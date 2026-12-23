@@ -120,9 +120,12 @@ fun ClearContactsNavHost(
     LaunchedEffect(undoHost, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             // Whoever has left the screen meanwhile would not notice that something went wrong.
-            // This starts anew with every return and rotation, so each run is remembered, also one whose result is on screen.
-            fun tell(run: Any?, isShown: Boolean, @StringRes message: Int) {
-                if (run != null && app.toldRuns.isNew(run) && !isShown) undoHost.tellInTurn(message)
+            // This starts anew with every return and rotation, so each run is remembered once the user knows of it, also one
+            // whose result is on screen.
+            fun tell(run: Any?, isShown: Boolean, @StringRes message: Int) = when {
+                run == null || app.toldRuns.knows(run) -> Unit
+                isShown -> app.toldRuns.onTold(run)
+                else -> undoHost.tellInTurn(message, about = run) { app.toldRuns.onTold(run) }
             }
             launch { app.imports.state.collect { tell(it as? ImportState.Finished, navController.shows<Route.Import>(), R.string.import_over) } }
             launch { app.restores.state.collect { tell(it as? RestoreState.Finished, navController.shows<Route.Restore>(), R.string.restore_over) } }
@@ -130,8 +133,11 @@ fun ClearContactsNavHost(
             launch { app.exports.state.collect { tell(it.finishedRequest, navController.shows<Route.Export>(), R.string.export_over) } }
             launch {
                 app.imports.wasCutOff.first { it }
-                undoHost.tellInTurn(R.string.import_cut_off, isLong = true)
-                app.imports.onCutOffTold()
+                undoHost.tellInTurn(R.string.import_cut_off, about = app.imports, isLong = true) { app.imports.onCutOffTold() }
+            }
+            launch {
+                app.restores.wasCutOff.first { it }
+                undoHost.tellInTurn(R.string.restore_cut_off, about = app.restores, isLong = true) { app.restores.onCutOffTold() }
             }
         }
     }
@@ -205,8 +211,8 @@ fun ClearContactsNavHost(
                     // While it fades out a screen can still be tapped. A contact being deleted must not be edited
                     // any more, and one being edited not be deleted.
                     onEdit = { rawId -> if (navController.shows(entry)) navController.navigate(Route.Edit(rawId)) { launchSingleTop = true } },
-                    onExport = {
-                        if (navController.shows(entry)) navController.navigate(Route.Export(route.contactId, route.lookupKey)) { launchSingleTop = true }
+                    onExport = { id, lookupKey ->
+                        if (navController.shows(entry)) navController.navigate(Route.Export(id, lookupKey)) { launchSingleTop = true }
                     },
                     onMove = { rawId -> if (navController.shows(entry)) navController.navigate(Route.Move(rawId)) { launchSingleTop = true } },
                     onDelete = { rawIds ->

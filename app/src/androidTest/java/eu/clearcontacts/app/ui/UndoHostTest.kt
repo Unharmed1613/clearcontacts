@@ -225,12 +225,14 @@ class UndoHostTest {
     @Test
     fun whatHasEndedIsToldOneAfterTheOtherAndAfterADeletion() {
         val contact = create("ZZ Test Andere")
+        val told = mutableListOf<Int>()
         onMain {
-            host.tellInTurn(R.string.import_over)
-            host.tellInTurn(R.string.export_over)
+            host.tellInTurn(R.string.import_over, about = "import") { told += R.string.import_over }
+            host.tellInTurn(R.string.export_over, about = "export") { told += R.string.export_over }
         }
         waitForMessage(R.string.import_over)
         delete(contact)
+        assertEquals("pushed aside, so not told yet", emptyList<Int>(), told)
 
         onMain { host.snackbar.currentSnackbarData!!.performAction() }
         for (message in listOf(R.string.contact_kept, R.string.import_over, R.string.export_over)) {

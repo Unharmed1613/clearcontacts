@@ -40,6 +40,10 @@ fun undoText(unlinked: Unlinked): Int = if (unlinked.hasLostDefault) R.string.un
 internal class Message(
     @param:StringRes val text: Int,
     val duration: SnackbarDuration = SnackbarDuration.Short,
+    /** What it tells of, so that this is not told twice at the same time. */
+    val about: Any? = null,
+    /** Called once it was there for as long as it should be, or the user has wiped it away. */
+    val onTold: () -> Unit = {},
     val undo: (suspend () -> Unit)? = null,
 )
 
@@ -57,6 +61,9 @@ internal data class Messages(
 
     /** A deletion has just been asked for. An older message may be about the very contact that goes now, but no notice is. */
     fun deleting(offer: Message) = copy(deletion = offer, latest = null)
+
+    /** [notice] has its turn as well, unless one [Message.about] the same is still waiting. */
+    fun telling(notice: Message) = if (notices.any { it.about != null && it.about === notice.about }) this else copy(notices = notices + notice)
 
     fun without(message: Message) = Messages(
         deletion.takeIf { it !== message },
@@ -97,10 +104,14 @@ class UndoHost(application: Application) : AndroidViewModel(application) {
     /** [isLong] is for more than a few words. */
     fun tell(@StringRes message: Int, isLong: Boolean = false) = say(Message(message, if (isLong) SnackbarDuration.Long else SnackbarDuration.Short))
 
-    /** For what the user can learn nowhere else: unlike with [tell], nothing takes the place of [message]. */
-    fun tellInTurn(@StringRes message: Int, isLong: Boolean = false) {
-        val notice = Message(message, if (isLong) SnackbarDuration.Long else SnackbarDuration.Short)
-        messages.update { it.copy(notices = it.notices + notice) }
+    /**
+     * For what the user can learn nowhere else: unlike with [tell], nothing takes the place of [message]. If the app is left
+     * before it was shown to its end, [onTold] is not called, and it may be told anew. While it waits, telling [about] the
+     * same again changes nothing.
+     */
+    fun tellInTurn(@StringRes message: Int, about: Any, isLong: Boolean = false, onTold: () -> Unit) {
+        val notice = Message(message, if (isLong) SnackbarDuration.Long else SnackbarDuration.Short, about = about, onTold = onTold)
+        messages.update { it.telling(notice) }
     }
 
     private fun say(message: Message) = messages.update { it.copy(latest = message) }
@@ -129,6 +140,8 @@ class UndoHost(application: Application) : AndroidViewModel(application) {
         val result = snackbar.showSnackbar(text(message.text), message.undo?.let { text(R.string.undo) }, duration = message.duration)
         // Not in here: the next message would cancel it.
         if (result == SnackbarResult.ActionPerformed) message.undo?.let { viewModelScope.launch { it() } }
+        // First, or it could be told once more in between.
+        message.onTold()
         messages.update { it.without(message) }
     }
 

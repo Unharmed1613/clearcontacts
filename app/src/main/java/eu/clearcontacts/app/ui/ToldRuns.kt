@@ -11,6 +11,10 @@ class ToldRuns {
     // Weak, because a result names contacts and may go once the user is done with it.
     private val told = Collections.newSetFromMap(WeakHashMap<Any, Boolean>())
 
-    /** Whether [run] is over for the first time; from now on it is known. */
-    fun isNew(run: Any): Boolean = told.add(run)
+    fun knows(run: Any): Boolean = run in told
+
+    /** The user has seen the result of [run], or the message that it is over. */
+    fun onTold(run: Any) {
+        told += run
+    }
 }
