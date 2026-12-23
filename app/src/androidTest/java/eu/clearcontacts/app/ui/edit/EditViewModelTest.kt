@@ -275,11 +275,28 @@ class EditViewModelTest {
 
         assertEquals("Hier", form.state.form!!.company)
         assertEquals(listOf("Anderswo"), form.state.overlaps.map { it.theirs })
+        assertEquals("the screen shows it", 1, form.state.overlapCount)
         assertEquals("nothing is written before saving", "Anderswo", raw(rawId).only(MimeTypes.ORGANIZATION).values[1])
         assertTrue(form.saved() is SaveOutcome.Changed)
         val raw = raw(rawId)
         assertEquals("Hier", raw.only(MimeTypes.ORGANIZATION).values[1])
         assertEquals("0421 1", raw.only(MimeTypes.PHONE).values[1])
+    }
+
+    @Test
+    fun aSecondChangeElsewhereIsShownAsWell() {
+        val form = conflict()
+        main { form.keepEditing() }
+        waitFor { !form.state.saving }
+        changeElsewhere(rawId) { RowChange.Update(it.only(MimeTypes.ORGANIZATION).copy(values = mapOf(1 to "Noch woanders"))) }
+
+        main { form.save() }
+        waitFor { form.state.conflict }
+        main { form.keepEditing() }
+        waitFor { !form.state.saving }
+
+        assertEquals(listOf("Anderswo", "Noch woanders"), form.state.overlaps.map { it.theirs })
+        assertEquals(2, form.state.overlapCount)
     }
 
     private var rawId = 0L

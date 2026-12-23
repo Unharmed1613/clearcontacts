@@ -96,6 +96,8 @@ data class EditState(
     val conflict: Boolean = false,
     /** What was changed elsewhere and would be replaced by saving. */
     val overlaps: List<Overlap> = emptyList(),
+    /** Counts how often there was something new to say about [overlaps]. */
+    val overlapCount: Int = 0,
     /** The contact to edit no longer exists. */
     val missing: Boolean = false,
     /** The contact to edit could not be read, so there is no form. */
@@ -103,6 +105,10 @@ data class EditState(
     val outcome: SaveOutcome? = null,
 ) {
     val isTouched: Boolean get() = outcome == null && form != initialForm
+
+    /** With what another change elsewhere has brought: [found], in addition to what is not saved yet from before. */
+    fun withOverlaps(found: List<Overlap>): EditState =
+        if (found.isEmpty()) this else copy(overlaps = (overlaps + found).distinct(), overlapCount = overlapCount + 1)
 }
 
 /**
@@ -307,10 +313,10 @@ class EditViewModel(
      */
     fun keepEditing() = afterConflict { now ->
         val rebased = rebase(base, state.form ?: return@afterConflict, now)
-        val overlaps = state.overlaps + rebased.overlaps + listOfNotNull(photoOverlap(photo.input, base, now))
+        val overlaps = rebased.overlaps + listOfNotNull(photoOverlap(photo.input, base, now))
         base = now
         photo.show(now)
-        state = state.copy(form = rebased.form, initialForm = now.toForm(), overlaps = overlaps.distinct(), saving = false)
+        state = state.copy(form = rebased.form, initialForm = now.toForm(), saving = false).withOverlaps(overlaps)
     }
 
     private fun afterConflict(goOn: (RawContact) -> Unit) {

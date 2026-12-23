@@ -4,6 +4,7 @@ import android.app.Application
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
@@ -72,14 +73,8 @@ fun EditScreen(rawId: Long?, onBack: () -> Unit, onSaved: (SaveOutcome) -> Unit)
     }
 
     val scroll = rememberScrollState()
-    // Kept, so that turning the phone does not scroll away from where the user is by now.
-    var seenProblems by rememberSaveable { mutableIntStateOf(0) }
-    LaunchedEffect(state.problemCount) {
-        if (state.problemCount == seenProblems) return@LaunchedEffect
-        seenProblems = state.problemCount
-        // The problem stands at the top, but the user may have saved from the lower end.
-        if (state.problem != null) scroll.animateScrollTo(0)
-    }
+    ScrollUpForNews(state.problemCount, state.problem != null, scroll)
+    ScrollUpForNews(state.overlapCount, state.overlaps.isNotEmpty(), scroll)
 
     val photo = viewModel.photo
     val photoSources = rememberPhotoSources(photo)
@@ -123,7 +118,7 @@ fun EditScreen(rawId: Long?, onBack: () -> Unit, onSaved: (SaveOutcome) -> Unit)
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(scroll).padding(bottom = 24.dp)) {
             // Anew for each attempt, so that TalkBack reads the same problem again.
             key(state.problemCount) { state.problem?.let { Problem(it, onOpenSettings = activity::openAppSettings) } }
-            if (state.overlaps.isNotEmpty()) Overlaps(state.overlaps)
+            key(state.overlapCount) { if (state.overlaps.isNotEmpty()) Overlaps(state.overlaps) }
             AccountCard(
                 state.account, state.accounts, state.accountStandsIn,
                 hiddenNote = if (rawId == null && state.account?.key in state.hiddenAccounts) stringResource(R.string.account_hidden) else null,
@@ -168,6 +163,18 @@ fun EditScreen(rawId: Long?, onBack: () -> Unit, onSaved: (SaveOutcome) -> Unit)
             },
             dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text(stringResource(R.string.keep_editing)) } },
         )
+    }
+}
+
+/** Shows the top, where the news stand, each time that [count] has grown: the user may have saved from the lower end. */
+@Composable
+private fun ScrollUpForNews(count: Int, isThere: Boolean, scroll: ScrollState) {
+    // Kept, so that turning the phone does not scroll away from where the user is by now.
+    var seen by rememberSaveable { mutableIntStateOf(0) }
+    LaunchedEffect(count) {
+        if (count == seen) return@LaunchedEffect
+        seen = count
+        if (isThere) scroll.animateScrollTo(0)
     }
 }
 
