@@ -85,7 +85,8 @@ class ContactViewModelTest {
         app.reader.reload()
         screens.forEach { screen -> screen.await { (it as? ContactScreenState.Shown)?.contact?.raws?.size == 2 } }
 
-        // Now they are not among the contacts any more, and nobody can find out why.
+        // Now they are not among the contacts any more, and nobody can find out why: cut off alone, Android would still say that they are deleted.
+        contacts.failure = Failure.THROWS
         TestContacts.deleteAll()
         app.reader.reload()
         delay(1_000)
