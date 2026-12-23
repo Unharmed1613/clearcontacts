@@ -1,5 +1,6 @@
 package eu.clearcontacts.app.ui.contact
 
+import androidx.lifecycle.SavedStateHandle
 import eu.clearcontacts.app.R
 import eu.clearcontacts.app.core.AccountRef
 import eu.clearcontacts.app.core.Birthday
@@ -9,6 +10,8 @@ import eu.clearcontacts.app.core.MimeTypes
 import eu.clearcontacts.app.core.RawContact
 import eu.clearcontacts.app.data.AccountInfo
 import eu.clearcontacts.app.data.AccountKind
+import eu.clearcontacts.app.data.ContactRead
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -147,12 +150,43 @@ class ContactLogicTest {
     }
 
     @Test
-    fun `the screen stays with its part as long as that is there, then with one that was shown with it`() {
-        fun contact(vararg ids: Long) = Contact(7, "key", null, null, null, ids.map { RawContact(it, AccountRef(null, null), null, 1, false, emptyList()) })
+    fun `whoever is gone is not replaced by somebody who was linked with them`() = runTest {
+        val ben = RawContact(12, AccountRef(null, null), null, 1, false, emptyList())
+        // The id from when Anna and Ben were one Contact is Ben's now.
+        val contacts = listOf(Contact(7, "key", "Ben", null, null, listOf(ben)))
+        val asked = mutableListOf<Long>()
 
-        assertEquals(12L, contact(11, 12, 13).anchor(listOf(12, 11)))
-        assertEquals(11L, contact(11, 13).anchor(listOf(12, 11)))
-        assertEquals("nothing known of it yet", 13L, contact(11, 13).copy(nameRawId = 13).anchor(listOf(12)))
+        assertEquals(ContactRead.Gone, contacts.follow(11) { rawId -> ContactRead.Gone.also { asked += rawId } })
+        assertEquals("nobody asks for anybody else", listOf(11L), asked)
+        assertEquals("nobody knows", ContactRead.Failed, contacts.follow(11) { ContactRead.Failed })
+    }
+
+    @Test
+    fun `a contact that is newer than the list is read by itself`() = runTest {
+        val anna = Contact(8, "key", "Anna", null, null, listOf(RawContact(11, AccountRef(null, null), null, 1, false, emptyList())))
+
+        assertEquals(ContactRead.Found(anna), listOf(anna).follow(11) { throw AssertionError("is in the list") })
+        assertEquals(ContactRead.Found(anna), emptyList<Contact>().follow(11) { ContactRead.Found(anna) })
+    }
+
+    @Test
+    fun `a moved contact is found again after android has ended the app`() {
+        val saved = SavedStateHandle()
+        val newIds = mutableMapOf<Long, Long>()
+        fun opened() = OpenedRaw(saved, 11) { newIds[it] ?: it }
+        val before = opened()
+        before.save()
+        newIds[11] = 21
+        assertEquals("at once", 21L, before.id)
+        before.save()
+
+        // What was moved is only known as long as the app runs, and the way here still names the old one.
+        newIds.clear()
+
+        assertEquals(21L, opened().id)
+        newIds[21] = 31
+        assertEquals("and moved once more", 31L, opened().id)
+        assertEquals("a screen of its own", 11L, OpenedRaw(SavedStateHandle(), 11) { it }.id)
     }
 
     @Test

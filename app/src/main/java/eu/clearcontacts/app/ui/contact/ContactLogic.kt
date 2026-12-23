@@ -1,6 +1,7 @@
 package eu.clearcontacts.app.ui.contact
 
 import androidx.annotation.StringRes
+import androidx.lifecycle.SavedStateHandle
 import eu.clearcontacts.app.R
 import eu.clearcontacts.app.core.AccountRef
 import eu.clearcontacts.app.core.Birthday
@@ -12,16 +13,36 @@ import eu.clearcontacts.app.core.RawContact
 import eu.clearcontacts.app.core.parseBirthday
 import eu.clearcontacts.app.data.AccountInfo
 import eu.clearcontacts.app.data.AccountKind
+import eu.clearcontacts.app.data.ContactRead
 import eu.clearcontacts.app.ui.accounts.writableParts
 
 /** The Contact that the Raw contact [rawId] belongs to. */
 fun List<Contact>.withRaw(rawId: Long): Contact? = firstOrNull { contact -> contact.raws.any { it.id == rawId } }
 
 /**
- * The Raw contact that a screen of this Contact stays with if the parts are separated: the first of [known], those that it has
- * shown so far, that is still there. Otherwise the one that gives the name.
+ * The Contact that the Raw contact [rawId] belongs to by now, also if it is newer than these and only [load] finds it. Once that
+ * Raw contact is gone, so is the Contact: others that were linked with it may be somebody else.
  */
-fun Contact.anchor(known: List<Long>): Long = known.firstOrNull { id -> raws.any { it.id == id } } ?: namedAfter.id
+suspend fun List<Contact>.follow(rawId: Long, load: suspend (Long) -> ContactRead): ContactRead = withRaw(rawId)?.let(ContactRead::Found) ?: load(rawId)
+
+/**
+ * The Raw contact that a screen was opened for with [rawId]. [latestId] gives its id after moves in this run of the app; what is
+ * [save]d in [saved] is still known after Android has ended the app.
+ */
+class OpenedRaw(private val saved: SavedStateHandle, rawId: Long, private val latestId: (Long) -> Long) {
+    private val opened = saved.get<Long>(KEY) ?: rawId
+
+    /** The id that it has by now. */
+    val id: Long get() = latestId(opened)
+
+    fun save() {
+        saved[KEY] = id
+    }
+
+    private companion object {
+        const val KEY = "rawId"
+    }
+}
 
 /** The kinds of data on the contact screen, from top to bottom. */
 private val SHOWN = listOf(

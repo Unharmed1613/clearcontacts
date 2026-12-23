@@ -2,6 +2,7 @@ package eu.clearcontacts.app.ui.contact
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import eu.clearcontacts.app.ClearContactsApp
 import eu.clearcontacts.app.core.Contact
@@ -52,27 +53,30 @@ sealed interface ContactScreenState {
 }
 
 /**
- * Shows the whole Contact that the Raw contact [rawId] belongs to, also what is in hidden Accounts. If that one is not there
- * any more, [contactId] and [lookupKey] lead to it.
+ * Shows the whole Contact that the Raw contact [rawId] belongs to, also what is in hidden Accounts. It stays with that one if
+ * the parts are separated or if this app moves it, also after Android has ended the app, which [saved] is for.
  */
 class ContactViewModel(
     application: Application,
-    private val contactId: Long,
-    private val lookupKey: String,
     rawId: Long,
+    saved: SavedStateHandle,
     private val reader: ContactReader = (application as ClearContactsApp).reader,
 ) : AndroidViewModel(application) {
     private val app = application as ClearContactsApp
 
-    /** The Raw contact that this screen stays with. The id of the Contact may be somebody else's after linking and separating. */
-    @Volatile
-    private var anchor = rawId
+    /** The id of the Contact and its lookup key may be somebody else's after linking and separating. */
+    private val opened = OpenedRaw(saved, rawId, app.moving::latestId)
+
+    init {
+        // Also while another screen is on top, such as the one that moves the Contact.
+        viewModelScope.launch { app.moving.newIds.collect { opened.save() } }
+    }
 
     private val star = StarSwitch(
-        write = { app.writer.setStarred(app.moving.latestId(anchor), it) },
+        write = { app.writer.setStarred(opened.id, it) },
         read = {
             app.reader.reload()
-            (reader.loadByRaw(app.moving.latestId(anchor)) as? ContactRead.Found)?.contact?.isStarred
+            (reader.loadByRaw(opened.id) as? ContactRead.Found)?.contact?.isStarred
         },
         // Not for ever: the screen may have been left for good.
         awaitShown = { star -> withTimeoutOrNull(SHOW_TIMEOUT_MS) { state.first { (it as? ContactScreenState.Shown)?.contact?.isStarred == star } } },
@@ -112,25 +116,16 @@ class ContactViewModel(
     /** What was shown last; stays if the Contact cannot be read for a while. */
     private var shown: ContactScreenState.Shown? = null
 
-    /**
-     * Shows the Contact that the [anchor] belongs to by now, whatever id Android has given it. If that is gone, the one of
-     * another part that was shown with it. Never another Contact, such as one that was linked with this one.
-     */
+    /** Shows the Contact that [opened] belongs to by now, whatever id Android has given it, and never another one. */
     private suspend fun follow(contacts: List<Contact>, displayOrder: NameOrder): ContactScreenState {
-        val known = (listOf(anchor) + shown?.contact?.raws.orEmpty().map { it.id }).map(app.moving::latestId).distinct()
-        val contact = contacts.withRaw(known.first()) ?: run {
-            var read = reader.loadByFirst(known)
-            // A sync may have made it anew since it was asked for, but not under the user's eyes.
-            if (read == ContactRead.Gone && shown == null) read = reader.find(contactId, lookupKey)
-            val found = when (read) {
-                is ContactRead.Found -> read.contact
-                ContactRead.Gone -> return ContactScreenState.Gone
-                ContactRead.Failed -> shown?.contact ?: return ContactScreenState.Unreadable
-            }
-            // Android does not know yet what is about to be deleted.
-            listOf(found).withoutRawContacts(app.pendingDelete.hidden.value).firstOrNull() ?: return ContactScreenState.Deleting
+        val rawId = opened.id
+        val found = when (val read = contacts.follow(rawId, reader::loadByRaw)) {
+            is ContactRead.Found -> read.contact
+            ContactRead.Gone -> return ContactScreenState.Gone
+            ContactRead.Failed -> shown?.contact ?: return ContactScreenState.Unreadable
         }
-        anchor = contact.anchor(known)
-        return ContactScreenState.Shown(contact, anchor, displayOrder, quickTargets(contact, deviceCountryCode(app)), app.accounts.all()).also { shown = it }
+        // Android does not know yet what is about to be deleted.
+        val contact = listOf(found).withoutRawContacts(app.pendingDelete.hidden.value).firstOrNull() ?: return ContactScreenState.Deleting
+        return ContactScreenState.Shown(contact, rawId, displayOrder, quickTargets(contact, deviceCountryCode(app)), app.accounts.all()).also { shown = it }
     }
 }

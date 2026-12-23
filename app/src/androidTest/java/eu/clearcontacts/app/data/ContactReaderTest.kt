@@ -97,25 +97,17 @@ class ContactReaderTest {
     }
 
     @Test
-    fun find_follows_a_contact_whose_id_changed_by_linking() = runBlocking {
+    fun a_part_leads_to_the_linked_contact_and_to_nobody_once_it_is_gone() = runBlocking {
         val before = listOf("ZZ Test Link A", "ZZ Test Link B").map { reader.load(TestContacts.create(it)).contact!! }
+        val rawIds = before.map { it.raws.single().id }
         TestContacts.link(before[0].id, before[1].id)
-
-        val found = before.map { reader.find(it.id, it.lookupKey).contact!! }
 
         // One of the two ids is gone, yet both lead to the linked contact.
         assertEquals(1, before.count { reader.load(it.id) == ContactRead.Gone })
-        assertEquals(1, found.map { it.id }.distinct().size)
-        val rawIds = before.flatMap { it.raws }.map { it.id }.toSet()
-        found.forEach { contact -> assertEquals(rawIds, contact.raws.map { it.id }.toSet()) }
-    }
+        rawIds.forEach { id -> assertEquals(rawIds.toSet(), reader.loadByRaw(id).contact!!.raws.map { it.id }.toSet()) }
 
-    @Test
-    fun find_returns_null_for_a_contact_that_is_gone() = runBlocking {
-        val contact = reader.load(TestContacts.create("ZZ Test Gone")).contact!!
         TestContacts.deleteAll()
-
-        assertEquals(ContactRead.Gone, reader.find(contact.id, contact.lookupKey))
+        rawIds.forEach { assertEquals(ContactRead.Gone, reader.loadByRaw(it)) }
     }
 
     @Test
@@ -169,7 +161,6 @@ class ContactReaderTest {
             contacts.failure = failure
             assertEquals("load, $failure", ContactRead.Failed, runCatching { fragile.load(contact.id) }.getOrElse { it.javaClass })
             assertEquals("loadByRaw, $failure", ContactRead.Failed, runCatching { fragile.loadByRaw(contact.raws.single().id) }.getOrElse { it.javaClass })
-            assertEquals("find, $failure", ContactRead.Failed, runCatching { fragile.find(contact.id, contact.lookupKey) }.getOrElse { it.javaClass })
         }
 
         contacts.failure = Failure.NONE

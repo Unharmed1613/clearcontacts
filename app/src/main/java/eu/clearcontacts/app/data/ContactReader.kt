@@ -284,14 +284,6 @@ class ContactReader(context: Context, scope: CoroutineScope) {
         }
     }
 
-    /**
-     * The Contact that had [contactId] and [lookupKey] at some time, including its blobs. Its id may
-     * be another one by now, for example after linking.
-     */
-    suspend fun find(contactId: Long, lookupKey: String): ContactRead = readOne {
-        Contacts.lookupContact(resolver, Contacts.getLookupUri(contactId, lookupKey))?.let { read(ContentUris.parseId(it)).firstOrNull() }
-    }
-
     private fun keepWhatIsKnown(problem: Exception) {
         logProblem("Reading the contacts failed", problem)
         mutableState.update { it.afterFailure() }

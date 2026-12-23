@@ -7,7 +7,10 @@ import eu.clearcontacts.app.core.DataRow
 import eu.clearcontacts.app.core.PictureSize
 import eu.clearcontacts.app.core.RawContact
 import java.io.IOException
-import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 
 /** A Contact that is to be moved cannot be read right now. */
 open class UnreadableContactException(message: String = "The contact cannot be read") : IOException(message)
@@ -87,13 +90,13 @@ class Moving(
     private val pendingDelete: PendingDelete,
     private val unfinished: UnfinishedMoves,
 ) : MoveAccess {
-    private val mutableNewIds = ConcurrentHashMap<Long, Long>()
+    private val mutableNewIds = MutableStateFlow(emptyMap<Long, Long>())
 
     /** Which Raw contact stands for which one that was moved since the app was started. */
-    val newIds: Map<Long, Long> get() = mutableNewIds
+    val newIds: StateFlow<Map<Long, Long>> = mutableNewIds.asStateFlow()
 
     /** The id that the Raw contact [rawId] has by now, also after several moves. */
-    fun latestId(rawId: Long): Long = generateSequence(rawId) { newIds[it] }.last()
+    fun latestId(rawId: Long): Long = generateSequence(rawId) { newIds.value[it] }.last()
 
     override suspend fun parts(rawId: Long): Parts? = when (val read = reader.loadByRaw(rawId)) {
         is ContactRead.Found -> {
@@ -146,7 +149,7 @@ class Moving(
     override suspend fun link(rawId: Long, others: Set<Long>) = writer.link(listOf(rawId), others.toList())
 
     override suspend fun onMoved(from: Long, to: Long) {
-        mutableNewIds[from] = to
+        mutableNewIds.update { it + (from to to) }
         settings.replaceRawId(from, to)
     }
 

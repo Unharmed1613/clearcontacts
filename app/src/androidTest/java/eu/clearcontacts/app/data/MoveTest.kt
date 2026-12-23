@@ -117,12 +117,12 @@ class MoveTest {
 
         // There and back, so that both kinds of account are the source once.
         assertEquals(BulkResult(1, emptyList()), bulk().move(listOf(before), app.accounts.all().first().ref).getOrThrow())
-        val onDevice = app.moving.newIds.getValue(id)
+        val onDevice = app.moving.newIds.value.getValue(id)
         assertTrue(isGone(id))
         assertNotNull(before.copiedTo(read(onDevice), app.moving::sizeOf))
 
         assertEquals(BulkResult(1, emptyList()), bulk().move(listOf(read(onDevice)), target).getOrThrow())
-        val back = app.moving.newIds.getValue(onDevice)
+        val back = app.moving.newIds.value.getValue(onDevice)
         assertTrue(isGone(onDevice))
         assertEquals(listOf(back), TestAccounts.rawIds(target))
         assertTrue("the default number", before.copiedTo(read(back), app.moving::sizeOf)!!.hasDefaults)
@@ -177,7 +177,7 @@ class MoveTest {
 
         assertEquals(BulkResult(1, emptyList()), bulk().move(listOf(read(id)), target).getOrThrow())
 
-        val new = app.moving.newIds.getValue(id)
+        val new = app.moving.newIds.value.getValue(id)
         assertEquals(setOf(new, other), linkedWith(new))
     }
 
@@ -189,7 +189,7 @@ class MoveTest {
 
         assertEquals(BulkResult(1, emptyList()), bulk().move(listOf(read(id)), target).getOrThrow())
 
-        val new = app.moving.newIds.getValue(id)
+        val new = app.moving.newIds.value.getValue(id)
         assertEquals(setOf(new), linkedWith(new))
         assertEquals(setOf(namesake), linkedWith(namesake))
     }
@@ -211,7 +211,7 @@ class MoveTest {
 
         assertEquals(BulkResult(1, emptyList()), bulk().move(listOf(read(id)), target).getOrThrow())
 
-        assertEquals(sim, read(app.moving.newIds.getValue(id)).rows.single { it.mimeType == MimeTypes.PHONE }.preferredSim)
+        assertEquals(sim, read(app.moving.newIds.value.getValue(id)).rows.single { it.mimeType == MimeTypes.PHONE }.preferredSim)
     }
 
     /** Only a sync can lock a row, so this one is written as one, in the account of the tests. */
@@ -236,7 +236,7 @@ class MoveTest {
 
         assertEquals(BulkResult(1, emptyList()), bulk().move(listOf(before), app.accounts.all().first().ref).getOrThrow())
 
-        val moved = read(app.moving.newIds.getValue(id))
+        val moved = read(app.moving.newIds.value.getValue(id))
         assertNotNull(before.copiedTo(moved, app.moving::sizeOf))
         assertEquals(emptyList<DataRow>(), moved.lostLocks)
     }
@@ -274,7 +274,7 @@ class MoveTest {
         isRefused = false
         assertEquals(BulkResult(1, emptyList()), bulk(clearing).move(listOf(read(id)), target).getOrThrow())
         assertTrue(isGone(id))
-        val new = app.moving.newIds.getValue(id)
+        val new = app.moving.newIds.value.getValue(id)
         assertTrue(read(new).rows.single { it.mimeType == MimeTypes.PHONE }.isSuperPrimary)
         assertEquals("not linked with the namesake", setOf(new), linkedWith(new))
     }

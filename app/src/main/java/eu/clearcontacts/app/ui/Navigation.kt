@@ -22,7 +22,6 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import eu.clearcontacts.app.ClearContactsApp
 import eu.clearcontacts.app.R
-import eu.clearcontacts.app.core.Contact
 import eu.clearcontacts.app.data.ContactRead
 import eu.clearcontacts.app.data.ContactsState
 import eu.clearcontacts.app.data.ImportState
@@ -59,8 +58,8 @@ import kotlinx.serialization.Serializable
 sealed interface Route {
     @Serializable data object Home : Route
 
-    /** The Contact that the Raw contact [rawId] belongs to; [contactId] and [lookupKey] find it if a sync has made it anew. */
-    @Serializable data class Contact(val contactId: Long, val lookupKey: String, val rawId: Long) : Route
+    /** The Contact that the Raw contact [rawId] belongs to, even if it does not remain one with its other parts. */
+    @Serializable data class Contact(val rawId: Long) : Route
 
     /** The form for one Raw contact, or for a new one with [NEW]. */
     @Serializable data class Edit(val rawId: Long = NEW) : Route
@@ -100,9 +99,6 @@ sealed interface Route {
         const val ALL = 0L
     }
 }
-
-/** Leads to [contact], and stays with its part [rawId] if it does not remain one Contact. */
-internal fun contactRoute(contact: Contact, rawId: Long = contact.namedAfter.id) = Route.Contact(contact.id, contact.lookupKey, rawId)
 
 /**
  * [received] is a vCard file from another app that is to be opened, [reminded] the screen that a tapped reminder leads to;
@@ -172,7 +168,7 @@ fun ClearContactsNavHost(
                 app.hasSeen(found.move)
                 scope.launch {
                     val contact = (app.reader.loadByRaw(found.move.from) as? ContactRead.Found)?.contact
-                    if (contact == null) undoHost.tell(R.string.contact_gone) else navController.navigate(contactRoute(contact, found.move.from)) { launchSingleTop = true }
+                    if (contact == null) undoHost.tell(R.string.contact_gone) else navController.navigate(Route.Contact(found.move.from)) { launchSingleTop = true }
                 }
             },
         )
@@ -199,7 +195,7 @@ fun ClearContactsNavHost(
                         onAdd = { navController.navigate(Route.Edit()) { launchSingleTop = true } },
                         onOpenContact = {
                             // A second tap during the transition must not open a second screen.
-                            navController.navigate(contactRoute(it)) { launchSingleTop = true }
+                            navController.navigate(Route.Contact(it.namedAfter.id)) { launchSingleTop = true }
                         },
                     )
                 }
@@ -207,8 +203,6 @@ fun ClearContactsNavHost(
             composable<Route.Contact> { entry ->
                 val route = entry.toRoute<Route.Contact>()
                 ContactScreen(
-                    contactId = route.contactId,
-                    lookupKey = route.lookupKey,
                     rawId = route.rawId,
                     snackbar = undoHost.snackbar,
                     // By name, so that leaving twice does not close the list as well.
@@ -238,7 +232,7 @@ fun ClearContactsNavHost(
                             is SaveOutcome.Created -> {
                                 val contact = outcome.contact
                                 if (outcome.hasLighterPhoto) undoHost.tell(R.string.saved_lighter_photo, isLong = true) else if (contact == null) undoHost.tell(R.string.saved)
-                                if (contact != null) navController.navigate(contactRoute(contact, outcome.rawId))
+                                if (contact != null) navController.navigate(Route.Contact(outcome.rawId))
                             }
                             SaveOutcome.Unchanged -> Unit
                             is SaveOutcome.Changed -> {
@@ -324,7 +318,7 @@ fun ClearContactsNavHost(
             composable<Route.Birthdays> {
                 BirthdaysScreen(
                     onBack = { navController.popBackStack<Route.Birthdays>(inclusive = true) },
-                    onOpenContact = { navController.navigate(contactRoute(it)) { launchSingleTop = true } },
+                    onOpenContact = { navController.navigate(Route.Contact(it.namedAfter.id)) { launchSingleTop = true } },
                 )
             }
             composable<Route.Settings> {

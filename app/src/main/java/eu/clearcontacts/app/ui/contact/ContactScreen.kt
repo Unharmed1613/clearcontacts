@@ -79,6 +79,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import eu.clearcontacts.app.R
 import eu.clearcontacts.app.core.AccountRef
@@ -118,8 +119,6 @@ import kotlinx.coroutines.launch
  */
 @Composable
 fun ContactScreen(
-    contactId: Long,
-    lookupKey: String,
     rawId: Long,
     snackbar: SnackbarHostState,
     onBack: () -> Unit,
@@ -133,7 +132,7 @@ fun ContactScreen(
     val activity = checkNotNull(LocalActivity.current)
     val scope = rememberCoroutineScope()
     val app = context.applicationContext as Application
-    val viewModel: ContactViewModel = viewModel(key = "contact-$rawId") { ContactViewModel(app, contactId, lookupKey, rawId) }
+    val viewModel: ContactViewModel = viewModel(key = "contact-$rawId") { ContactViewModel(app, rawId, createSavedStateHandle()) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val shown = state as? ContactScreenState.Shown
     val editable = shown?.let { writableParts(it.contact.raws, it.accounts) }.orEmpty()

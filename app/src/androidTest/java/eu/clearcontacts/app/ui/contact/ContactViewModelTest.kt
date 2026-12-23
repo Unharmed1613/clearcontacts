@@ -1,16 +1,19 @@
 package eu.clearcontacts.app.ui.contact
 
 import android.Manifest
+import androidx.lifecycle.SavedStateHandle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
 import eu.clearcontacts.app.ClearContactsApp
 import eu.clearcontacts.app.FragileContacts
 import eu.clearcontacts.app.FragileContacts.Failure
+import eu.clearcontacts.app.MainActivity
 import eu.clearcontacts.app.TestContacts
 import eu.clearcontacts.app.contact
 import eu.clearcontacts.app.core.Contact
 import eu.clearcontacts.app.data.WriteResult
+import eu.clearcontacts.app.ui.Route
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -22,6 +25,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -48,8 +52,10 @@ class ContactViewModelTest {
     }
 
     /** A screen for [contact] that is being looked at. */
-    private fun open(contact: Contact) =
-        ContactViewModel(app, contact.id, contact.lookupKey, contact.namedAfter.id, contacts.reader(scope)).also { scope.launch { it.state.collect {} } }
+    private fun open(contact: Contact) = open(contact.namedAfter.id, SavedStateHandle())
+
+    private fun open(rawId: Long, saved: SavedStateHandle) =
+        ContactViewModel(app, rawId, saved, contacts.reader(scope)).also { scope.launch { it.state.collect {} } }
 
     private suspend fun ContactViewModel.await(matches: (ContactScreenState) -> Boolean) = withTimeout(5_000) { state.first(matches) }
     private fun ContactViewModel.shownRaws() = (state.value as? ContactScreenState.Shown)?.contact?.raws?.size
@@ -123,6 +129,69 @@ class ContactViewModelTest {
             assertEquals(List(2) { it <= index }, rawIds.map { app.reader.loadByRaw(it).contact!!.isStarred })
         }
     }
+
+    /** Links two, opens them as one Contact and separates them; gives the one that the screen shows then, and the other. */
+    private suspend fun separated(saved: SavedStateHandle): Triple<ContactViewModel, Long, Long> {
+        val both = listOf("ZZ Test Weg Anna", "ZZ Test Weg Ben").map { app.reader.load(TestContacts.create(it)).contact!! }
+        val rawIds = both.map { it.raws.single().id }
+        TestContacts.link(both[0].id, both[1].id)
+        app.reader.reload()
+        val shown = app.reader.loadByRaw(rawIds[0]).contact!!.namedAfter.id
+        val screen = open(shown, saved)
+        screen.await { (it as? ContactScreenState.Shown)?.contact?.raws?.size == 2 }
+        assertTrue(app.writer.setLinked(rawIds, linked = false) is WriteResult.Done)
+        app.reader.reload()
+        screen.await { (it as? ContactScreenState.Shown)?.contact?.raws?.map { raw -> raw.id } == listOf(shown) }
+        return Triple(screen, shown, rawIds.single { it != shown })
+    }
+
+    @Test
+    fun aContactThatIsGoneIsNotReplacedByOneItWasLinkedWith() = runBlocking {
+        val saved = SavedStateHandle()
+        val (screen, shown, other) = separated(saved)
+
+        assertTrue(app.writer.delete(listOf(shown)) is WriteResult.Done)
+        app.reader.reload()
+
+        screen.await { it == ContactScreenState.Gone }
+        // Android has ended the app meanwhile.
+        assertEquals(ContactScreenState.Gone, open(shown, saved.copied()).await { it != ContactScreenState.Loading })
+        assertNotNull("untouched", app.reader.loadByRaw(other).contact)
+    }
+
+    @Test
+    fun aMovedContactIsShownAgainAfterAndroidHasEndedTheApp() = runBlocking {
+        val saved = SavedStateHandle()
+        val (screen, shown, _) = separated(saved)
+        val moved = TestContacts.createRaw("ZZ Test Weg Verschoben")
+        // What a move does in the end.
+        app.moving.onMoved(shown, moved)
+        assertTrue(app.writer.delete(listOf(shown)) is WriteResult.Done)
+        app.reader.reload()
+        fun ContactScreenState.isMoved() = this is ContactScreenState.Shown && rawId == moved && contact.raws.map { it.id } == listOf(moved)
+        screen.await { it.isMoved() }
+
+        // Under an id that never was one, as nothing else knows of the move after a restart.
+        open(Long.MAX_VALUE, saved.copied()).await { it.isMoved() }
+        assertEquals(ContactScreenState.Gone, open(Long.MAX_VALUE, SavedStateHandle()).await { it != ContactScreenState.Loading })
+    }
+
+    @Test
+    fun aReminderOfAContactThatIsGoneOpensNobodyElse() = runBlocking {
+        val (_, shown, other) = separated(SavedStateHandle())
+        val contact = app.reader.loadByRaw(shown).contact!!
+        val route = MainActivity.remindedOf(MainActivity.birthdayIntent(app, contact))
+        assertEquals(Route.Contact(shown), route)
+
+        assertTrue(app.writer.delete(listOf(shown)) is WriteResult.Done)
+        app.reader.reload()
+
+        assertEquals(ContactScreenState.Gone, open((route as Route.Contact).rawId, SavedStateHandle()).await { it != ContactScreenState.Loading })
+        assertNotNull("untouched", app.reader.loadByRaw(other).contact)
+        assertEquals(Route.Birthdays, MainActivity.remindedOf(MainActivity.birthdayIntent(app, null)))
+    }
+
+    private fun SavedStateHandle.copied() = SavedStateHandle(keys().associateWith { get<Any?>(it) })
 
     @Test
     fun theStarIsForAllPartsAndCanBeTakenAway() = runBlocking {

@@ -20,7 +20,7 @@ import eu.clearcontacts.app.data.ExportRequest
 import eu.clearcontacts.app.data.ExportScope
 import eu.clearcontacts.app.data.ExportState
 import eu.clearcontacts.app.data.fileToOffer
-import eu.clearcontacts.app.ui.contact.withRaw
+import eu.clearcontacts.app.ui.contact.follow
 import java.io.File
 import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
@@ -94,8 +94,7 @@ class ExportViewModel(application: Application, private val rawId: Long?) : Andr
 
     /** The Contact, also if it is newer than [contacts]. */
     private suspend fun find(contacts: List<Contact>, rawId: Long): ContactRead {
-        contacts.withRaw(rawId)?.let { return ContactRead.Found(it) }
-        val read = app.reader.loadByRaw(rawId)
+        val read = contacts.follow(rawId, app.reader::loadByRaw)
         if (read !is ContactRead.Found) return read
         return listOf(read.contact).withoutRawContacts(app.pendingDelete.hidden.value).firstOrNull()?.let(ContactRead::Found) ?: ContactRead.Gone
     }
