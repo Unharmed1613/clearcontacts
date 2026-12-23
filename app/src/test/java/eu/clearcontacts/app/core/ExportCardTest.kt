@@ -17,7 +17,7 @@ class ExportCardTest {
         DataRow(nextId++, mimeType, mapOf(*values), isPrimary = primary, blob = blob, isSuperPrimary = default)
 
     private fun raw(account: AccountRef, vararg rows: DataRow) = RawContact(nextId++, account, "source", 3, starred = true, rows = rows.toList())
-    private fun contact(name: String?, vararg raws: RawContact, photoUri: String? = null) = Contact(1, "key", name, name, photoUri, raws.toList())
+    private fun contact(name: String?, vararg raws: RawContact, photoUri: String? = null) = Contact(1, name, name, photoUri, raws.toList())
     private fun Contact.rows(mimeType: String) = united(null, "49").rows.filter { it.mimeType == mimeType }
     private fun Contact.texts(mimeType: String) = rows(mimeType).map { it.values[1] }
 

@@ -88,7 +88,6 @@ data class CallOptions(val ringtone: String? = null, val toVoicemail: Boolean = 
 
 data class Contact(
     val id: Long,
-    val lookupKey: String,
     val displayName: String?,
     val displayNameAlt: String?,
     val photoUri: String?,

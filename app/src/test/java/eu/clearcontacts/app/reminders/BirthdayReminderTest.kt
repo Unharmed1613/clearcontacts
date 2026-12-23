@@ -127,7 +127,7 @@ class BirthdayReminderTest {
     private var nextId = 1L
 
     private fun contact(name: String, birthday: String, account: AccountRef = device) = Contact(
-        nextId++, "", name, name, null,
+        nextId++, name, name, null,
         listOf(
             RawContact(nextId++, account, null, 1, false, listOf(DataRow(nextId++, MimeTypes.EVENT, mapOf(1 to birthday, 2 to MimeTypes.EVENT_TYPE_BIRTHDAY)))),
         ),

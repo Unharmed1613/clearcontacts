@@ -55,7 +55,6 @@ private const val RELOAD_DELAY_MS = 300L
 
 private val CONTACT_COLUMNS = arrayOf(
     Contacts._ID,
-    Contacts.LOOKUP_KEY,
     Contacts.DISPLAY_NAME_PRIMARY,
     Contacts.DISPLAY_NAME_ALTERNATIVE,
     Contacts.PHOTO_URI,
@@ -153,7 +152,7 @@ class ContactReader(context: Context, scope: CoroutineScope) {
      */
     suspend fun loadAll(): List<Contact> = withContext(Dispatchers.IO) {
         readRaws(contactId = null) { if (it > 0) logNote("Raw contacts without a contact: $it") }.map { (id, raws) ->
-            Contact(id, lookupKey = "", displayName = null, displayNameAlt = null, photoUri = null, raws = raws)
+            Contact(id, displayName = null, displayNameAlt = null, photoUri = null, raws = raws)
         }
     }
 
@@ -310,13 +309,12 @@ class ContactReader(context: Context, scope: CoroutineScope) {
                     add(
                         Contact(
                             id = id,
-                            lookupKey = cursor.getString(1),
-                            displayName = cursor.getString(2),
-                            displayNameAlt = cursor.getString(3),
-                            photoUri = cursor.getString(4),
+                            displayName = cursor.getString(1),
+                            displayNameAlt = cursor.getString(2),
+                            photoUri = cursor.getString(3),
                             // A Contact that appeared between the two queries comes with the next read.
                             raws = raws[id] ?: continue,
-                            nameRawId = cursor.getLong(5),
+                            nameRawId = cursor.getLong(4),
                         ),
                     )
                 }

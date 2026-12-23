@@ -117,7 +117,7 @@ class FakePhone : RestoreAccess, MoveAccess {
     fun number(id: Long) = raws.getValue(id).rows.firstOrNull { it.mimeType == MimeTypes.PHONE }?.values?.get(1)
     fun names() = raws.values.map { raw -> raw.rows.first { it.mimeType == MimeTypes.NAME }.values.getValue(1) }
 
-    fun contacts() = raws.values.groupBy { contactOf.getValue(it.id) }.map { (id, raws) -> Contact(id, "", null, null, null, raws) }
+    fun contacts() = raws.values.groupBy { contactOf.getValue(it.id) }.map { (id, raws) -> Contact(id, null, null, null, raws) }
     private suspend fun photoOf(raw: RawContact) = if (raw.shownPhoto == null) emptyMap() else mapOf(raw.id to photo(raw))
 
     /**

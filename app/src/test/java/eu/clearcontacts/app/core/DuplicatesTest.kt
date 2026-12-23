@@ -14,7 +14,7 @@ class DuplicatesTest {
     private fun raw(name: String?, vararg rows: DataRow) =
         RawContact(nextId++, AccountRef(null, null), null, 1, false, listOf(row(MimeTypes.NAME, name)) + rows)
 
-    private fun contact(vararg raws: RawContact) = Contact(nextId++, "key", raws.first().rows.first().values[1], null, null, raws.toList())
+    private fun contact(vararg raws: RawContact) = Contact(nextId++, raws.first().rows.first().values[1], null, null, raws.toList())
     private fun contact(name: String?, vararg rows: DataRow) = contact(raw(name, *rows))
     private fun find(vararg contacts: Contact, dismissed: Set<String> = emptySet()) = findDuplicates(contacts.toList(), dismissed, "49")
 
@@ -48,7 +48,7 @@ class DuplicatesTest {
 
     @Test
     fun `a name that consists only of its parts`() {
-        val parts = Contact(900, "key", null, null, null, listOf(RawContact(901, AccountRef(null, null), null, 1, false, listOf(DataRow(902, MimeTypes.NAME, mapOf(2 to "Anna", 3 to "Muster"))))))
+        val parts = Contact(900, null, null, null, listOf(RawContact(901, AccountRef(null, null), null, 1, false, listOf(DataRow(902, MimeTypes.NAME, mapOf(2 to "Anna", 3 to "Muster"))))))
         assertPair(contact("Anna Muster"), parts, MatchReason.NAME)
     }
 

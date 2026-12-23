@@ -327,7 +327,7 @@ class MergeTest {
 
     // --- Whether it is possible ---
 
-    private fun contact(vararg raws: RawContact) = Contact(nextId++, "key", null, null, null, raws.toList())
+    private fun contact(vararg raws: RawContact) = Contact(nextId++, null, null, null, raws.toList())
     private fun obstacle(a: Contact, b: Contact, writable: Boolean = true) = mergeObstacle(a, b) { writable }
 
     @Test

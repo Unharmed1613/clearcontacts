@@ -138,7 +138,7 @@ class ContactLogicTest {
     @Test
     fun `after a link is undone, the screen stays with the part it was opened for, whoever keeps the id`() {
         fun raw(id: Long) = RawContact(id, AccountRef(null, null), null, 1, false, emptyList())
-        fun contact(id: Long, vararg raws: RawContact) = Contact(id, "key", null, null, null, raws.toList())
+        fun contact(id: Long, vararg raws: RawContact) = Contact(id, null, null, null, raws.toList())
         val (anna, ben) = listOf(raw(11), raw(12))
 
         assertEquals(7L, listOf(contact(7, anna, ben)).withRaw(ben.id)?.id)
@@ -153,7 +153,7 @@ class ContactLogicTest {
     fun `whoever is gone is not replaced by somebody who was linked with them`() = runTest {
         val ben = RawContact(12, AccountRef(null, null), null, 1, false, emptyList())
         // The id from when Anna and Ben were one Contact is Ben's now.
-        val contacts = listOf(Contact(7, "key", "Ben", null, null, listOf(ben)))
+        val contacts = listOf(Contact(7, "Ben", null, null, listOf(ben)))
         val asked = mutableListOf<Long>()
 
         assertEquals(ContactRead.Gone, contacts.follow(11) { rawId -> ContactRead.Gone.also { asked += rawId } })
@@ -163,7 +163,7 @@ class ContactLogicTest {
 
     @Test
     fun `a contact that is newer than the list is read by itself`() = runTest {
-        val anna = Contact(8, "key", "Anna", null, null, listOf(RawContact(11, AccountRef(null, null), null, 1, false, emptyList())))
+        val anna = Contact(8, "Anna", null, null, listOf(RawContact(11, AccountRef(null, null), null, 1, false, emptyList())))
 
         assertEquals(ContactRead.Found(anna), listOf(anna).follow(11) { throw AssertionError("is in the list") })
         assertEquals(ContactRead.Found(anna), emptyList<Contact>().follow(11) { ContactRead.Found(anna) })

@@ -11,7 +11,7 @@ import org.junit.Test
 
 class ListLogicTest {
     private fun contact(id: Long, name: String, starred: Boolean = false, nameAlt: String = name) = Contact(
-        id, "key$id", name, nameAlt, photoUri = null,
+        id, name, nameAlt, photoUri = null,
         raws = listOf(RawContact(id, AccountRef(null, null), sourceId = null, version = 1, starred = starred, rows = emptyList())),
     )
 

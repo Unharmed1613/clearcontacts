@@ -14,7 +14,7 @@ class HiddenAccountsTest {
         RawContact(id, account, sourceId = null, version = 1, starred = false, rows = rows.toList())
 
     private fun contact(name: String?, vararg raws: RawContact) =
-        Contact(1, "key", name, name, photoUri = "content://photo", raws = raws.toList())
+        Contact(1, name, name, photoUri = "content://photo", raws = raws.toList())
 
     @Test
     fun `different accounts have different keys`() {

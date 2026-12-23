@@ -16,7 +16,7 @@ class QuickActionsTest {
 
     /** A Contact with one Raw contact for each list of rows. */
     private fun contact(vararg raws: List<DataRow>) = Contact(
-        1, "key", "Anna", "Anna", photoUri = null,
+        1, "Anna", "Anna", photoUri = null,
         raws = raws.mapIndexed { index, rows ->
             RawContact(index.toLong(), AccountRef("account$index", "type"), sourceId = null, version = 1, starred = false, rows = rows)
         },

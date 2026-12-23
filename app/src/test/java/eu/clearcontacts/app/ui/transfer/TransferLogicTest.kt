@@ -45,7 +45,7 @@ class TransferLogicTest {
     @Test
     fun `exports what the list shows and tells if that is not all`() {
         fun raw(id: Long, account: AccountRef) = RawContact(id, account, null, 1, false, emptyList())
-        fun contact(id: Long, vararg raws: RawContact) = Contact(id, "$id", null, null, null, raws.toList())
+        fun contact(id: Long, vararg raws: RawContact) = Contact(id, null, null, null, raws.toList())
         val contacts = listOf(contact(1, raw(1, device), raw(2, cloud)), contact(2, raw(3, cloud)))
         val today = LocalDate.of(2026, 12, 22)
 
@@ -58,7 +58,7 @@ class TransferLogicTest {
 
     @Test
     fun `a single contact is named before it is exported`() {
-        val contact = Contact(1, "1", "Anna Muster", "Muster, Anna", null, emptyList())
+        val contact = Contact(1, "Anna Muster", "Muster, Anna", null, emptyList())
 
         assertEquals(ExportContent.Ready(listOf(contact), "Anna Muster.vcf", title = "Anna Muster"), singleContent(contact, NameOrder.FIRST_LAST))
         assertEquals("Muster, Anna", singleContent(contact, NameOrder.LAST_FIRST).title)

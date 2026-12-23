@@ -424,7 +424,7 @@ class MergeBulkTest {
         onProblem = { _, _ -> },
     )
 
-    private fun add(vararg raws: RawContact) { contacts += Contact(raws.first().id + 100, "key", null, null, null, raws.toList()) }
+    private fun add(vararg raws: RawContact) { contacts += Contact(raws.first().id + 100, null, null, null, raws.toList()) }
     private suspend fun obstacle() = (pairs.read(1, 2) as PairRead.Found).also { assertEquals(it.obstacle == null, it.plan != null) }.obstacle
 
     @Test

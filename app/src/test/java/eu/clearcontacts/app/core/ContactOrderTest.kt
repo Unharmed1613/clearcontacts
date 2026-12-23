@@ -13,7 +13,7 @@ class ContactOrderTest {
         starred: Boolean = false,
         rows: List<DataRow> = emptyList(),
     ) = Contact(
-        id, "key$id", name, nameAlt, photoUri = null,
+        id, name, nameAlt, photoUri = null,
         raws = listOf(RawContact(id, AccountRef(null, null), sourceId = null, version = 1, starred = starred, rows = rows)),
     )
 

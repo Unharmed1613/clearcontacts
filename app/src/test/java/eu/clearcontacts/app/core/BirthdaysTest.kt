@@ -78,7 +78,7 @@ class BirthdaysTest {
             val event = text?.let { DataRow(nextId++, MimeTypes.EVENT, mapOf(1 to it, 2 to MimeTypes.EVENT_TYPE_BIRTHDAY)) }
             RawContact(nextId++, account, null, 1, false, listOf(DataRow(nextId++, MimeTypes.NAME, mapOf(1 to name))) + listOfNotNull(event))
         }
-        return Contact(nextId++, "", name, name, null, raws)
+        return Contact(nextId++, name, name, null, raws)
     }
 
     private fun day(text: String) = LocalDate.parse(text)

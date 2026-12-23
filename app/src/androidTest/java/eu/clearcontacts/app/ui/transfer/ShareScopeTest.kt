@@ -78,7 +78,7 @@ class ShareScopeTest {
     @Test
     fun anotherScreenNamesTheExportAndWaitsForATap() {
         val name = DataRow(1, MimeTypes.NAME, mapOf(1 to "ZZ Test Teilen"))
-        val contact = Contact(1, "zz", "ZZ Test Teilen", null, null, listOf(RawContact(1, AccountRef(null, null), null, 1, false, listOf(name))))
+        val contact = Contact(1, "ZZ Test Teilen", null, null, listOf(RawContact(1, AccountRef(null, null), null, 1, false, listOf(name))))
         activity = instrumentation.startActivitySync(Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
         instrumentation.addMonitor(chooser)
         // As if the screen that asked for it had been left meanwhile.

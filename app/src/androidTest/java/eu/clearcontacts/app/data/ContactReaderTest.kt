@@ -85,7 +85,6 @@ class ContactReaderTest {
 
         val loaded = reader.load(id).contact!!
         assertArrayEquals(blob, loaded.raws.single().rows.single { it.mimeType == UNKNOWN }.blob)
-        assertEquals(contact.lookupKey, loaded.lookupKey)
     }
 
     @Test

@@ -15,7 +15,7 @@ class ModelTest {
         RawContact(id, AccountRef(null, null), sourceId = null, version = 1, starred = starred, rows = rows)
 
     private fun contact(vararg raws: RawContact) =
-        Contact(1, "key", "ZZ Test", "Test, ZZ", photoUri = null, raws = raws.toList())
+        Contact(1, "ZZ Test", "Test, ZZ", photoUri = null, raws = raws.toList())
 
     @Test
     fun `typed views read their mime type`() {

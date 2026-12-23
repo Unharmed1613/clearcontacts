@@ -53,7 +53,7 @@ class SafetyCopiesTest {
     private fun photo(blob: ByteArray?, file: String? = "7") = DataRow(90, MimeTypes.PHOTO, if (file == null) emptyMap() else mapOf(14 to file), blob = blob)
     private fun raw(id: Long, name: String, account: AccountRef = PHONE_ACCOUNT, vararg rows: DataRow) =
         RawContact(id, account, null, 1, false, listOf(DataRow(id * 10, MimeTypes.NAME, mapOf(1 to name, 2 to name))) + rows)
-    private fun contact(id: Long, vararg raws: RawContact) = Contact(id, "key$id", null, null, null, raws.toList())
+    private fun contact(id: Long, vararg raws: RawContact) = Contact(id, null, null, null, raws.toList())
 
     private fun copies(
         load: suspend () -> List<Contact> = { contacts },

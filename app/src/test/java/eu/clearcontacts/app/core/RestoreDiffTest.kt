@@ -26,7 +26,7 @@ class RestoreDiffTest {
     private fun raw(id: Long, vararg rows: DataRow, account: AccountRef = DEVICE, starred: Boolean = false) =
         RawContact(id, account, null, version = 1, starred = starred, rows = rows.toList())
 
-    private fun contact(vararg raws: RawContact) = Contact(raws.first().id + 1_000, "", null, null, null, raws.toList())
+    private fun contact(vararg raws: RawContact) = Contact(raws.first().id + 1_000, null, null, null, raws.toList())
 
     /** What a Safety copy made now would hold of [contacts]; [photos] are the hashes of the whole ones. */
     private fun copyOf(vararg contacts: Contact, photos: Map<Long, String> = emptyMap()): List<SafetyCard> = contacts.flatMap { contact ->

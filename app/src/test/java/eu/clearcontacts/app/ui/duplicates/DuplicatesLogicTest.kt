@@ -102,7 +102,7 @@ class DuplicatesLogicTest {
     @Test
     fun `what linking costs is only said if both have a default of the same kind`() {
         fun contact(vararg defaults: String) = raw(*defaults.map { row(it, 1 to "x").copy(isSuperPrimary = true) }.toTypedArray(), row(MimeTypes.PHONE, 1 to "0421 9"))
-            .let { Contact(it.id, "", null, null, null, listOf(raw(), it)) }
+            .let { Contact(it.id, null, null, null, listOf(raw(), it)) }
         fun hint(a: Contact, b: Contact) = linkHint(PairRead.Found(a, b, null, null, emptyList()))
 
         val usual = listOf(R.string.pair_link_hint)
@@ -118,7 +118,7 @@ class DuplicatesLogicTest {
 
     @Test
     fun `that all accounts are hidden is known`() {
-        val contacts = listOf(Contact(1, "", "Anna", null, null, listOf(keep)), Contact(2, "", "Anna", null, null, listOf(remove)))
+        val contacts = listOf(Contact(1, "Anna", null, null, listOf(keep)), Contact(2, "Anna", null, null, listOf(remove)))
         val device = setOf(keep.account.key)
 
         assertTrue(foundIn(contacts, device, "49").allHidden)

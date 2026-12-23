@@ -121,7 +121,7 @@ class MergePhone(dir: File, scope: CoroutineScope) : MergeAccess {
         contactOf[a] = contactOf.getValue(b)
     }
 
-    private fun contacts() = raws.values.groupBy { contactOf.getValue(it.id) }.map { (id, raws) -> Contact(id, "", null, null, null, raws) }
+    private fun contacts() = raws.values.groupBy { contactOf.getValue(it.id) }.map { (id, raws) -> Contact(id, null, null, null, raws) }
 
     suspend fun plan(a: Long, b: Long): MergePlan = (pairs.read(a, b) as PairRead.Found).plan!!
     suspend fun mergeTwo(a: Long, b: Long, session: CleanupSession) = bulk.merge(plan(a, b), emptyMap(), session)

@@ -78,7 +78,7 @@ class ExportsTest {
         rows = listOfNotNull(DataRow(id * 10, MimeTypes.NAME, mapOf(1 to name)), if (photo) DataRow(id * 10 + 1, MimeTypes.PHOTO, mapOf(14 to "$id")) else null),
     )
 
-    private fun contact(id: Long, vararg raws: RawContact) = Contact(id, "key$id", raws.first().rows.first().values[1], null, null, raws.toList())
+    private fun contact(id: Long, vararg raws: RawContact) = Contact(id, raws.first().rows.first().values[1], null, null, raws.toList())
     private fun names(target: Target) = target.cards().map { it.rows.first().values[1] }
 
     private val all = ExportRequest(ExportScope.All)
@@ -199,7 +199,7 @@ class ExportsTest {
     @Test
     fun `a contact without anything a card can hold is not counted as written but named`() = runBlocking {
         val target = Target()
-        val nameless = Contact(2, "key2", "Nur Fremdes", null, null, listOf(empty(2)))
+        val nameless = Contact(2, "Nur Fremdes", null, null, listOf(empty(2)))
 
         save(listOf(contact(1, raw(1, "Anna")), nameless), target)
 
@@ -210,7 +210,7 @@ class ExportsTest {
     @Test
     fun `if nothing can be written there is no file`() = runBlocking {
         val target = Target()
-        val nameless = Contact(2, "key2", null, null, null, listOf(empty(2)))
+        val nameless = Contact(2, null, null, null, listOf(empty(2)))
         val expected = ExportState.Failed(all, ExportProblem.NOTHING_WRITTEN, leftOut = listOf(""))
 
         save(listOf(nameless), target)
@@ -227,7 +227,7 @@ class ExportsTest {
 
     @Test
     fun `an existing file is left alone until there is something to write`() = runBlocking {
-        val nothing = Contact(2, "key2", null, null, null, listOf(empty(2)))
+        val nothing = Contact(2, null, null, null, listOf(empty(2)))
         val only: suspend () -> List<Contact> = { listOf(nothing) }
         val gone: suspend () -> List<Contact> = { throw ExportProblemException(ExportProblem.CONTACT_GONE) }
         listOf(only to ExportProblem.NOTHING_WRITTEN, gone to ExportProblem.CONTACT_GONE).forEach { (contacts, problem) ->

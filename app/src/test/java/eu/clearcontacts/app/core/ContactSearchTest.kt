@@ -9,7 +9,7 @@ class ContactSearchTest {
     private fun row(mimeType: String, value: String, column: Int = 1) = DataRow(0, mimeType, mapOf(column to value))
 
     private fun contact(id: Long, name: String?, vararg rows: DataRow) = Contact(
-        id, "key$id", name, name, photoUri = null,
+        id, name, name, photoUri = null,
         raws = listOf(RawContact(id, AccountRef(null, null), sourceId = null, version = 1, starred = false, rows = rows.toList())),
     )
 
