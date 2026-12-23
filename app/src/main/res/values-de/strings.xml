@@ -109,7 +109,7 @@
     <string name="field_number">Nummer</string>
     <string name="field_email">E-Mail-Adresse</string>
     <string name="field_address">Adresse</string>
-    <string name="field_street">Straße und Hausnummer</string>
+    <string name="field_street">Straße, Nr.</string>
     <string name="field_postcode">Postleitzahl</string>
     <string name="field_city">Ort</string>
     <string name="field_region">Region</string>

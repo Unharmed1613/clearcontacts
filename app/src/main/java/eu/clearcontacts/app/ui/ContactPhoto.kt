@@ -23,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -46,21 +47,21 @@ private val photos = object : LruCache<String, Bitmap>(8 * 1024 * 1024) {
     override fun sizeOf(key: String, value: Bitmap): Int = value.allocationByteCount
 }
 
-/** The photo of [contact], else the first letter of [title], else a figure. Decoration only: the name stands beside it. */
+/** The photo of [contact], else the first letter of [title], else a figure. Decoration only: the name stands beside it. For [circle] see below. */
 @Composable
-fun ContactPhoto(contact: Contact, title: String?, modifier: Modifier = Modifier, size: Dp = 40.dp) =
-    ContactPhoto(rememberPhoto(contact, size), title, modifier, size)
+fun ContactPhoto(contact: Contact, title: String?, modifier: Modifier = Modifier, size: Dp = 40.dp, circle: Color = clearColors.tint) =
+    ContactPhoto(rememberPhoto(contact, size), title, modifier, size, circle = circle)
 
-/** [photo] in a circle, else the first letter of [title], else a figure; decoration only without a [description]. */
+/** [photo] in a circle, which needs another color than what is behind it, else the first letter of [title], else a figure; decoration only without a [description]. */
 @Composable
-fun ContactPhoto(photo: Bitmap?, title: String?, modifier: Modifier = Modifier, size: Dp = 40.dp, description: String? = null) {
+fun ContactPhoto(photo: Bitmap?, title: String?, modifier: Modifier = Modifier, size: Dp = 40.dp, description: String? = null, circle: Color = clearColors.tint) {
     val c = clearColors
     // The circle does not grow with the font size, so neither does the letter.
     val letterSize = with(LocalDensity.current) { (size * 0.45f).toSp() }
     val letter = title?.trim()?.takeIf { it.isNotEmpty() }?.let { String(Character.toChars(it.codePointAt(0))) }
         ?.takeIf { Character.isLetter(it.codePointAt(0)) }
     Box(
-        modifier.size(size).clip(CircleShape).background(c.tint).clearAndSetSemantics {
+        modifier.size(size).clip(CircleShape).background(circle).clearAndSetSemantics {
             if (description != null) {
                 contentDescription = description
                 role = Role.Image

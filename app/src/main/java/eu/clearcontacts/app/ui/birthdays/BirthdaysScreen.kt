@@ -115,7 +115,7 @@ private fun Person(contact: Contact, displayOrder: NameOrder, details: String, i
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ContactPhoto(contact, title)
+        ContactPhoto(contact, title, circle = if (color == c.tint) c.raised else c.tint)
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
             Text(title ?: stringResource(R.string.no_name), style = MaterialTheme.typography.titleMedium, color = c.heading, maxLines = 2, overflow = TextOverflow.Ellipsis)
