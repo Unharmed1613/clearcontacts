@@ -69,7 +69,7 @@ class ContactViewModel(
 
     init {
         // Also while another screen is on top, such as the one that moves the Contact.
-        viewModelScope.launch { app.moving.newIds.collect { opened.save() } }
+        viewModelScope.launch { combine(app.moving.newIds, opened.anchor) { _, _ -> }.collect { opened.save() } }
     }
 
     private val star = StarSwitch(
@@ -116,16 +116,21 @@ class ContactViewModel(
     /** What was shown last; stays if the Contact cannot be read for a while. */
     private var shown: ContactScreenState.Shown? = null
 
-    /** Shows the Contact that [opened] belongs to by now, whatever id Android has given it, and never another one. */
+    /**
+     * Shows the Contact that [opened] belongs to by now, whatever id Android has given it. If that part is gone, the one of
+     * another part that was shown with it. Never another Contact, such as one that was linked with this one.
+     */
     private suspend fun follow(contacts: List<Contact>, displayOrder: NameOrder): ContactScreenState {
-        val rawId = opened.id
-        val found = when (val read = contacts.follow(rawId, reader::loadByRaw)) {
+        val known = opened.known(shown?.contact)
+        val found = when (val read = contacts.follow(known, reader::loadByFirst)) {
             is ContactRead.Found -> read.contact
             ContactRead.Gone -> return ContactScreenState.Gone
             ContactRead.Failed -> shown?.contact ?: return ContactScreenState.Unreadable
         }
         // Android does not know yet what is about to be deleted.
         val contact = listOf(found).withoutRawContacts(app.pendingDelete.hidden.value).firstOrNull() ?: return ContactScreenState.Deleting
+        val rawId = contact.anchor(known)
+        opened.stayWith(rawId)
         return ContactScreenState.Shown(contact, rawId, displayOrder, quickTargets(contact, deviceCountryCode(app)), app.accounts.all()).also { shown = it }
     }
 }

@@ -156,17 +156,37 @@ class ContactLogicTest {
         val contacts = listOf(Contact(7, "Ben", null, null, listOf(ben)))
         val asked = mutableListOf<Long>()
 
-        assertEquals(ContactRead.Gone, contacts.follow(11) { rawId -> ContactRead.Gone.also { asked += rawId } })
+        // Opened anew: by a reminder, or after Android has ended the app.
+        val known = OpenedRaw(SavedStateHandle(), 11) { it }.known(null)
+        assertEquals(ContactRead.Gone, contacts.follow(known) { rawIds -> ContactRead.Gone.also { asked += rawIds } })
         assertEquals("nobody asks for anybody else", listOf(11L), asked)
-        assertEquals("nobody knows", ContactRead.Failed, contacts.follow(11) { ContactRead.Failed })
+        assertEquals("nobody knows", ContactRead.Failed, contacts.follow(known) { ContactRead.Failed })
+    }
+
+    @Test
+    fun `the screen stays with its part as long as that is there, then with one that was shown with it`() {
+        fun contact(vararg ids: Long) = Contact(7, null, null, null, ids.map { RawContact(it, AccountRef(null, null), null, 1, false, emptyList()) })
+
+        assertEquals(12L, contact(11, 12, 13).anchor(listOf(12, 11)))
+        assertEquals(11L, contact(11, 13).anchor(listOf(12, 11)))
+        assertEquals("nothing known of it yet", 13L, contact(11, 13).copy(nameRawId = 13).anchor(listOf(12)))
+
+        val saved = SavedStateHandle()
+        val opened = OpenedRaw(saved, 12) { it }
+        assertEquals("linked", listOf(12L, 11L, 13L), opened.known(contact(11, 12, 13)))
+        assertEquals("separated", listOf(12L), opened.known(contact(12)))
+        // Its part has gone, but the others are still the same Contact.
+        opened.stayWith(11)
+        opened.save()
+        assertEquals(listOf(11L), OpenedRaw(saved, 12) { it }.known(null))
     }
 
     @Test
     fun `a contact that is newer than the list is read by itself`() = runTest {
         val anna = Contact(8, "Anna", null, null, listOf(RawContact(11, AccountRef(null, null), null, 1, false, emptyList())))
 
-        assertEquals(ContactRead.Found(anna), listOf(anna).follow(11) { throw AssertionError("is in the list") })
-        assertEquals(ContactRead.Found(anna), emptyList<Contact>().follow(11) { ContactRead.Found(anna) })
+        assertEquals(ContactRead.Found(anna), listOf(anna).follow(listOf(11)) { throw AssertionError("is in the list") })
+        assertEquals(ContactRead.Found(anna), emptyList<Contact>().follow(listOf(11)) { ContactRead.Found(anna) })
     }
 
     @Test

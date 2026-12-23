@@ -15,26 +15,47 @@ import eu.clearcontacts.app.data.AccountInfo
 import eu.clearcontacts.app.data.AccountKind
 import eu.clearcontacts.app.data.ContactRead
 import eu.clearcontacts.app.ui.accounts.writableParts
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /** The Contact that the Raw contact [rawId] belongs to. */
 fun List<Contact>.withRaw(rawId: Long): Contact? = firstOrNull { contact -> contact.raws.any { it.id == rawId } }
 
 /**
- * The Contact that the Raw contact [rawId] belongs to by now, also if it is newer than these and only [load] finds it. Once that
- * Raw contact is gone, so is the Contact: others that were linked with it may be somebody else.
+ * The Raw contact that a screen of this Contact stays with if the parts are separated: the first of [known], those that it has
+ * shown so far, that is still there. Otherwise the one that gives the name.
  */
-suspend fun List<Contact>.follow(rawId: Long, load: suspend (Long) -> ContactRead): ContactRead = withRaw(rawId)?.let(ContactRead::Found) ?: load(rawId)
+fun Contact.anchor(known: List<Long>): Long = known.firstOrNull { id -> raws.any { it.id == id } } ?: namedAfter.id
 
 /**
- * The Raw contact that a screen was opened for with [rawId]. [latestId] gives its id after moves in this run of the app; what is
+ * The Contact that the first of the Raw contacts [known] belongs to by now, or if it is not among these, what [load] finds for
+ * them. Once they are all gone, so is the Contact: whoever else was linked with it before may be somebody else.
+ */
+suspend fun List<Contact>.follow(known: List<Long>, load: suspend (List<Long>) -> ContactRead): ContactRead =
+    withRaw(known.first())?.let(ContactRead::Found) ?: load(known)
+
+/**
+ * The Raw contact that a screen stays with, at first [rawId]. [latestId] gives its id after moves in this run of the app; what is
  * [save]d in [saved] is still known after Android has ended the app.
  */
 class OpenedRaw(private val saved: SavedStateHandle, rawId: Long, private val latestId: (Long) -> Long) {
-    private val opened = saved.get<Long>(KEY) ?: rawId
+    private val mutableAnchor = MutableStateFlow(saved.get<Long>(KEY) ?: rawId)
+
+    /** Changes if the screen has to stay with another part; a move does not change it. */
+    val anchor: StateFlow<Long> = mutableAnchor.asStateFlow()
 
     /** The id that it has by now. */
-    val id: Long get() = latestId(opened)
+    val id: Long get() = latestId(mutableAnchor.value)
 
+    /** By now, this one and then the other parts of [shown], the Contact as it was shown last. */
+    fun known(shown: Contact?): List<Long> = (listOf(mutableAnchor.value) + shown?.raws.orEmpty().map { it.id }).map(latestId).distinct()
+
+    fun stayWith(rawId: Long) {
+        mutableAnchor.value = rawId
+    }
+
+    /** Only from the main thread, as [saved] asks for that. */
     fun save() {
         saved[KEY] = id
     }

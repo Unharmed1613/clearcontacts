@@ -160,6 +160,25 @@ class ContactViewModelTest {
     }
 
     @Test
+    fun aLinkedContactStaysWhenOnlyThePartItWasOpenedForGoes() = runBlocking {
+        val both = listOf("ZZ Test Teil A", "ZZ Test Teil B").map { app.reader.load(TestContacts.create(it)).contact!! }
+        val rawIds = both.map { it.raws.single().id }
+        TestContacts.link(both[0].id, both[1].id)
+        app.reader.reload()
+        val saved = SavedStateHandle()
+        val screen = open(rawIds[0], saved)
+        screen.await { (it as? ContactScreenState.Shown)?.contact?.raws?.size == 2 }
+
+        assertTrue(app.writer.delete(listOf(rawIds[0])) is WriteResult.Done)
+        app.reader.reload()
+
+        fun ContactScreenState.isOther() = this is ContactScreenState.Shown && rawId == rawIds[1] && contact.raws.map { it.id } == listOf(rawIds[1])
+        screen.await { it.isOther() }
+        withTimeout(5_000) { while (saved.get<Long>("rawId") != rawIds[1]) delay(50) }
+        open(rawIds[0], saved.copied()).await { it.isOther() }
+    }
+
+    @Test
     fun aMovedContactIsShownAgainAfterAndroidHasEndedTheApp() = runBlocking {
         val saved = SavedStateHandle()
         val (screen, shown, _) = separated(saved)
