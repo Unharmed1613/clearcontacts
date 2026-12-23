@@ -63,8 +63,9 @@ import eu.clearcontacts.app.ui.ClearTopBar
 import eu.clearcontacts.app.ui.accounts.AccountCard
 import eu.clearcontacts.app.ui.accounts.AccountPicker
 import eu.clearcontacts.app.ui.contact.accountLabel
+import eu.clearcontacts.app.ui.contact.rememberDateText
 import eu.clearcontacts.app.ui.contact.rowLabel
-import eu.clearcontacts.app.ui.contact.rowText
+import eu.clearcontacts.app.ui.contact.shownText
 import eu.clearcontacts.app.ui.endText
 import eu.clearcontacts.app.ui.groupShape
 import eu.clearcontacts.app.ui.namedContacts
@@ -289,7 +290,8 @@ private fun DifferenceText(difference: Difference, accounts: List<AccountInfo>) 
                 Detail(stringResource(R.string.restore_exists_in, difference.existsIn.joinToString { accountLabel(it, accounts, device) }), isEmphasized = true)
             }
             // Tells apart those with the same name.
-            difference.card.rows.map(::rowText).filter { it.isNotBlank() && it != difference.title }.take(2).forEach { Detail(excerpt(it, null)) }
+            val date = rememberDateText()
+            difference.card.rows.map { shownText(it, date) }.filter { it.isNotBlank() && it != difference.title }.take(2).forEach { Detail(excerpt(it, null)) }
         }
         is Difference.Changed -> {
             if (difference.isRenamed) {
@@ -310,7 +312,8 @@ private fun ChangeText(changed: Difference.Changed) {
     val resources = LocalResources.current
     val default = stringResource(R.string.restore_default)
     // Their identity changes with the language, on which the names of the kinds depend.
-    val lines = remember(changed, resources) { changeLines(changed, { rowLabel(resources, it) }, default) }
+    val date = rememberDateText()
+    val lines = remember(changed, resources, date) { changeLines(changed, date, { rowLabel(resources, it) }, default) }
     lines.forEach { line ->
         val now = line.now
         val then = line.then

@@ -31,7 +31,7 @@ class RestoreLogicTest {
         Difference.Missing(0, Card(listOf(named(name)), CardMeta(account, false, null, 1), false), null, LinkChange())
 
     private fun lines(rows: List<DataRow>, vararg changes: RowChange) =
-        changeLines(changed(rows, *changes), { if (it.mimeType == MimeTypes.PHONE) "phone_v2" + it.values[2] else it.mimeType.substringAfterLast('/') }, "Standard")
+        changeLines(changed(rows, *changes), { "${it.day}. ${it.month}. ${it.year ?: ""}".trim() }, { if (it.mimeType == MimeTypes.PHONE) "phone_v2" + it.values[2] else it.mimeType.substringAfterLast('/') }, "Standard")
 
     @Test
     fun `shows old against new, and what goes and comes`() {
@@ -64,6 +64,27 @@ class RestoreLogicTest {
                 RowChange.Update(name.copy(values = mapOf(1 to "Anna Maria", 2 to "Anna Maria"))),
             ).map { it.now to it.then },
         )
+    }
+
+    @Test
+    fun `birthdays are written as elsewhere, and a change that this hides is still seen`() {
+        fun birthday(text: String) = row(4, MimeTypes.EVENT, 1 to text, 2 to "3")
+        fun line(now: String, then: String) = lines(listOf(birthday(now)), RowChange.Update(birthday(then))).single().let { it.now to it.then }
+
+        assertEquals("3. 5. 1985" to "4. 5.", line("1985-05-03", "--05-04"))
+        assertEquals("im Mai" to "3. 5. 1985", line("im Mai", "1985-05-03"))
+        assertEquals("19850503" to "1985-05-03", line("19850503", "1985-05-03"))
+    }
+
+    @Test
+    fun `a position that gets its company changes no label`() {
+        val job = row(5, MimeTypes.ORGANIZATION, 4 to "Leitung")
+        val lines = changeLines(
+            changed(listOf(job), RowChange.Update(job.copy(values = mapOf(1 to "Messe", 4 to "Leitung")))),
+            { "" }, { if (it.values[1] == null) "Position" else "Firma" }, "Standard",
+        )
+
+        assertEquals(listOf(ChangeLine("Firma", "Leitung", "Messe\nLeitung")), lines)
     }
 
     @Test

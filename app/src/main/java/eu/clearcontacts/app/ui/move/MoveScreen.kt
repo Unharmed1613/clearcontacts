@@ -48,6 +48,7 @@ import eu.clearcontacts.app.ui.accounts.AccountCard
 import eu.clearcontacts.app.ui.accounts.AccountPicker
 import eu.clearcontacts.app.ui.contact.accountLabel
 import eu.clearcontacts.app.ui.contact.partSummary
+import eu.clearcontacts.app.ui.contact.rememberDateText
 import eu.clearcontacts.app.ui.contact.rowLabel
 import eu.clearcontacts.app.ui.edit.FormCard
 import eu.clearcontacts.app.ui.endText
@@ -176,7 +177,7 @@ private fun Part(raw: RawContact, accounts: List<AccountInfo>, target: AccountRe
     val device = stringResource(R.string.account_device)
     FormCard(Modifier.semantics(mergeDescendants = true) {}) {
         Text(stringResource(R.string.move_from, accountLabel(raw.account, accounts, device)), style = MaterialTheme.typography.titleMedium, color = c.heading)
-        val summary = partSummary(raw)
+        val summary = partSummary(raw, rememberDateText())
         if (isOneOfSeveral && summary.isNotEmpty()) Line(summary)
         when (staying) {
             Staying.THERE_ALREADY -> Line(stringResource(R.string.move_there_already))

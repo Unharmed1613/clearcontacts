@@ -1,6 +1,8 @@
 package eu.clearcontacts.app.ui.contact
 
+import eu.clearcontacts.app.R
 import eu.clearcontacts.app.core.AccountRef
+import eu.clearcontacts.app.core.Birthday
 import eu.clearcontacts.app.core.Contact
 import eu.clearcontacts.app.core.DataRow
 import eu.clearcontacts.app.core.MimeTypes
@@ -48,6 +50,34 @@ class ContactLogicTest {
 
         assertEquals("Messe Bremen\nLeitung", rowText(row))
         assertEquals(listOf(2L), shown(DataRow(2, MimeTypes.ORGANIZATION, mapOf(4 to "Leitung"))))
+    }
+
+    @Test
+    fun `a position without a company is called that`() {
+        fun label(vararg values: Pair<Int, String>) = organizationLabel(DataRow(1, MimeTypes.ORGANIZATION, mapOf(*values)))
+
+        assertEquals(R.string.field_job_title, label(1 to " ", 4 to "Leitung", 5 to "Einkauf"))
+        assertEquals(R.string.field_organization, label(1 to "Messe Bremen", 4 to "Leitung"))
+        assertEquals(R.string.field_organization, label(5 to "Einkauf"))
+    }
+
+    private val date = { date: Birthday -> "${date.day}. ${date.month}. ${date.year ?: ""}".trim() }
+
+    @Test
+    fun `a date is written as the user reads it, unless nobody can read it`() {
+        fun shown(text: String, kind: String = MimeTypes.EVENT) = shownText(DataRow(1, kind, mapOf(1 to text, 2 to "3")), date)
+
+        assertEquals("3. 5. 1985", shown("1985-05-03"))
+        assertEquals("3. 5.", shown("--05-03"))
+        assertEquals("im Mai", shown("im Mai"))
+        assertEquals("no date", "1985-05-03", shown("1985-05-03", MimeTypes.PHONE))
+    }
+
+    @Test
+    fun `a part with nothing but a birthday is told apart by that`() {
+        val rows = listOf(DataRow(1, MimeTypes.NAME, mapOf(1 to "Anna")), DataRow(2, MimeTypes.EVENT, mapOf(1 to "1985-05-03", 2 to "3")))
+
+        assertEquals("Anna · 3. 5. 1985", partSummary(RawContact(1, AccountRef(null, null), null, 1, false, rows), date))
     }
 
     private fun entriesOf(note: String) = entries(DataRow(1, MimeTypes.NOTE, mapOf(1 to note)))

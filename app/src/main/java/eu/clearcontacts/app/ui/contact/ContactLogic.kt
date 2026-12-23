@@ -1,11 +1,15 @@
 package eu.clearcontacts.app.ui.contact
 
+import androidx.annotation.StringRes
+import eu.clearcontacts.app.R
 import eu.clearcontacts.app.core.AccountRef
+import eu.clearcontacts.app.core.Birthday
 import eu.clearcontacts.app.core.Contact
 import eu.clearcontacts.app.core.DataRow
 import eu.clearcontacts.app.core.MimeTypes
 import eu.clearcontacts.app.core.NoteBlock
 import eu.clearcontacts.app.core.RawContact
+import eu.clearcontacts.app.core.parseBirthday
 import eu.clearcontacts.app.data.AccountInfo
 import eu.clearcontacts.app.data.AccountKind
 import eu.clearcontacts.app.ui.accounts.writableParts
@@ -45,9 +49,20 @@ fun rowText(row: DataRow): String {
     return columns.mapNotNull { row.values[it] }.filter { it.isNotBlank() }.joinToString("\n")
 }
 
-/** What tells [raw] apart from other parts of the same Contact: its name and the first of its other data. */
-fun partSummary(raw: RawContact): String =
-    listOfNotNull(raw.rows.firstOrNull { it.mimeType == MimeTypes.NAME }?.values?.get(1), shownRows(raw).firstOrNull()?.let(::rowText))
+/** Like [rowText], but a date is written by [date] if it can be read. */
+fun shownText(row: DataRow, date: (Birthday) -> String): String {
+    val text = rowText(row)
+    return if (row.mimeType == MimeTypes.EVENT) parseBirthday(text)?.let(date) ?: text else text
+}
+
+/** What a [row] with a company is called: a position on its own is none. */
+@StringRes
+fun organizationLabel(row: DataRow): Int =
+    if (row.values[1].isNullOrBlank() && !row.values[4].isNullOrBlank()) R.string.field_job_title else R.string.field_organization
+
+/** What tells [raw] apart from other parts of the same Contact: its name and the first of its other data; for [date] see [shownText]. */
+fun partSummary(raw: RawContact, date: (Birthday) -> String): String =
+    listOfNotNull(raw.rows.firstOrNull { it.mimeType == MimeTypes.NAME }?.values?.get(1), shownRows(raw).firstOrNull()?.let { shownText(it, date) })
         .filter { it.isNotBlank() }.joinToString(" · ") { it.lineSequence().first { line -> line.isNotBlank() } }
 
 /** What the user knows [account] by, as [accounts] tell; [device] is the word for the Device account. */

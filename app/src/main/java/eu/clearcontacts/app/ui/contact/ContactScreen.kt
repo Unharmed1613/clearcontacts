@@ -279,6 +279,7 @@ private fun DeleteDialog(
     val device = stringResource(R.string.account_device)
     val names = { refs: List<AccountRef> -> refs.map { accountLabel(it, accounts, device) }.distinct().joinToString("\n") }
     val count = deletion.parts.size
+    val date = rememberDateText()
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.delete_title)) },
@@ -293,7 +294,7 @@ private fun DeleteDialog(
                 if (isLinked) {
                     deletion.parts.forEach { raw ->
                         Column(Modifier.semantics(mergeDescendants = true) {}) {
-                            Text(partSummary(raw).ifEmpty { stringResource(R.string.no_name) }, color = clearColors.heading)
+                            Text(partSummary(raw, date).ifEmpty { stringResource(R.string.no_name) }, color = clearColors.heading)
                             Text(accountLabel(raw.account, accounts, device), style = MaterialTheme.typography.bodyMedium)
                         }
                     }
@@ -340,7 +341,8 @@ private fun ContactContent(shown: ContactScreenState.Shown, padding: PaddingValu
         ContactPhoto(contact, contact.title(shown.displayOrder), size = 112.dp)
         val nameLabel = stringResource(R.string.field_name)
         val position = contact.positionAndCompany(title)
-        val companyLabel = stringResource(R.string.field_organization)
+        val hasOnlyPosition = contact.organizations.any { it.values[4]?.trim() == position }
+        val companyLabel = stringResource(if (hasOnlyPosition) R.string.field_job_title else R.string.field_organization)
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
                 title,
@@ -461,11 +463,12 @@ private fun PartDialog(
 ) {
     val device = stringResource(R.string.account_device)
     val readOnly = stringResource(R.string.account_read_only)
+    val date = rememberDateText()
     ChoiceDialog(stringResource(R.string.choose_part), onDismiss) {
         raws.forEach { raw ->
             val enabled = raw in editable
             // Several parts can be in the same Account.
-            val details = partSummary(raw)
+            val details = partSummary(raw, date)
             ChoiceRow(
                 accountLabel(raw.account, accounts, device),
                 if (enabled) details else listOf(details, readOnly).filter { it.isNotEmpty() }.joinToString("\n"),
@@ -568,7 +571,7 @@ fun rowLabel(resources: Resources, row: DataRow): String {
             Im.getProtocolLabel(resources, row.values[5]?.toIntOrNull() ?: Im.PROTOCOL_CUSTOM, row.values[6]).toString()
         MimeTypes.NAME -> resources.getString(R.string.field_name)
         MimeTypes.NICKNAME -> resources.getString(R.string.field_nickname)
-        MimeTypes.ORGANIZATION -> resources.getString(R.string.field_organization)
+        MimeTypes.ORGANIZATION -> resources.getString(organizationLabel(row))
         MimeTypes.SIP -> resources.getString(R.string.field_sip)
         MimeTypes.WEBSITE -> resources.getString(R.string.field_website)
         else -> resources.getString(R.string.field_note)
@@ -579,6 +582,13 @@ fun rowLabel(resources: Resources, row: DataRow): String {
 fun dateText(date: Birthday, locale: Locale): String {
     val pattern = DateFormat.getBestDateTimePattern(locale, if (date.year != null) "dMMMMy" else "dMMMM")
     return LocalDate.of(date.year ?: 2000, date.month, date.day).format(DateTimeFormatter.ofPattern(pattern, locale))
+}
+
+/** [dateText] in the language of the app. */
+@Composable
+fun rememberDateText(): (Birthday) -> String {
+    val locale = LocalResources.current.configuration.locales[0]
+    return remember(locale) { { dateText(it, locale) } }
 }
 
 /** False if Android refuses [value], as it does with very long texts. */

@@ -1,5 +1,6 @@
 package eu.clearcontacts.app.ui.safety
 
+import eu.clearcontacts.app.core.Birthday
 import eu.clearcontacts.app.core.DataRow
 import eu.clearcontacts.app.core.Difference
 import eu.clearcontacts.app.core.MimeTypes
@@ -10,7 +11,7 @@ import eu.clearcontacts.app.data.Place
 import eu.clearcontacts.app.data.account
 import eu.clearcontacts.app.data.placeFor
 import eu.clearcontacts.app.ui.contact.entries
-import eu.clearcontacts.app.ui.contact.rowText
+import eu.clearcontacts.app.ui.contact.shownText
 import java.text.Collator
 
 /** One value in the preview: what is there [now] and what will be [then]. Null for nothing, so without [then] it is removed. */
@@ -34,21 +35,22 @@ val Difference.title: String
         },
     ).orEmpty()
 
-/** The changes of values in words. [label] names the kind of a row, [default] is the word for the one that is used by default. */
-fun changeLines(changed: Difference.Changed, label: (DataRow) -> String, default: String): List<ChangeLine> {
+/** The changes of values in words. [date] writes a date, [label] names the kind of a row, [default] is the word for the one that is used by default. */
+fun changeLines(changed: Difference.Changed, date: (Birthday) -> String, label: (DataRow) -> String, default: String): List<ChangeLine> {
     fun row(id: Long) = changed.current.rows.first { it.id == id }
     return changed.changes.map { change ->
         when (change) {
-            is RowChange.Delete -> row(change.rowId).let { ChangeLine(label(it), it.text, null) }
-            is RowChange.Insert -> change.row.let { ChangeLine(label(it), null, it.text + if (it.isSuperPrimary) " ($default)" else "") }
+            is RowChange.Delete -> row(change.rowId).let { ChangeLine(label(it), it.text(date), null) }
+            is RowChange.Insert -> change.row.let { ChangeLine(label(it), null, it.text(date) + if (it.isSuperPrimary) " ($default)" else "") }
             is RowChange.Update -> {
                 val old = row(change.row.id)
-                val hasOtherText = old.text != change.row.text
-                val hasOtherLabel = label(old) != label(change.row)
+                val hasOtherText = old.text(date) != change.row.text(date)
+                // Whether there is a company, which the label tells there, is seen in the text.
+                val hasOtherLabel = old.mimeType != MimeTypes.ORGANIZATION && label(old) != label(change.row)
                 val hasOtherDefault = old.isSuperPrimary != change.row.isSuperPrimary
                 fun words(row: DataRow): String {
                     // Something must be seen to change, if only a part that is not shown elsewhere.
-                    val text = if (hasOtherText || hasOtherLabel || hasOtherDefault) row.text else row.details
+                    val text = if (hasOtherText || hasOtherLabel || hasOtherDefault) row.text(date) else row.details
                     val marks = listOfNotNull(label(row).takeIf { hasOtherLabel }, default.takeIf { hasOtherDefault && row.isSuperPrimary })
                     return if (marks.isEmpty()) text else "$text (${marks.joinToString()})"
                 }
@@ -59,8 +61,8 @@ fun changeLines(changed: Difference.Changed, label: (DataRow) -> String, default
 }
 
 /** As the contact screen shows it, so without the marks of Custom fields. */
-private val DataRow.text: String
-    get() = (if (mimeType == MimeTypes.NOTE) entries(this).joinToString("\n") { listOfNotNull(it.label, it.value).joinToString(": ") } else rowText(this))
+private fun DataRow.text(date: (Birthday) -> String): String =
+    (if (mimeType == MimeTypes.NOTE) entries(this).joinToString("\n") { listOfNotNull(it.label, it.value).joinToString(": ") } else shownText(this, date))
         .ifBlank { details }
 
 /** Every value of the row but its type, which the label tells. */
