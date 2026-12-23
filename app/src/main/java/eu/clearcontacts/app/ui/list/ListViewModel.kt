@@ -1,11 +1,10 @@
 package eu.clearcontacts.app.ui.list
 
 import android.app.Application
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import eu.clearcontacts.app.ClearContactsApp
 import eu.clearcontacts.app.core.Contact
@@ -23,6 +22,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 
 /** What was found for [query]. */
@@ -36,6 +36,8 @@ data class ListState(
     val search: SearchResult? = null,
     /** There are contacts, but only in hidden Accounts. */
     val allHidden: Boolean = false,
+    /** The contacts cannot be read, and there are none from before. */
+    val isUnreadable: Boolean = false,
 )
 
 /** The visible Contacts and their index, which is only built anew when they change. */
@@ -43,11 +45,20 @@ private class Visible(val contacts: List<Contact>, countryCode: String, val allH
     val index = SearchIndex(contacts, countryCode)
 }
 
-class ListViewModel(application: Application) : AndroidViewModel(application) {
+private const val QUERY = "query"
+
+class ListViewModel(application: Application, private val saved: SavedStateHandle) : AndroidViewModel(application) {
     private val app = application as ClearContactsApp
 
-    /** Text of the search field. */
-    var query by mutableStateOf("")
+    private val typed = mutableStateOf(saved.get<String>(QUERY).orEmpty())
+
+    /** Text of the search field. It is still there if Android has ended the app in the background. */
+    var query: String
+        get() = typed.value
+        set(text) {
+            typed.value = text
+            saved[QUERY] = text
+        }
 
     // The settings emit all values whenever one of them changes.
     private val visible = combine(
@@ -62,7 +73,7 @@ class ListViewModel(application: Application) : AndroidViewModel(application) {
         visible to listContent(visible.contacts, sort, Locale.getDefault())
     }
 
-    val state: StateFlow<ListState> = combine(
+    private val shown = combine(
         sorted,
         app.settings.displayOrder.distinctUntilChanged(),
         snapshotFlow { query.trim() },
@@ -73,6 +84,13 @@ class ListViewModel(application: Application) : AndroidViewModel(application) {
             search = if (query.isEmpty()) null else SearchResult(query, content.sorted(visible.index.find(query))),
             allHidden = visible.allHidden,
         )
+    }
+
+    val state: StateFlow<ListState> = combine(shown.onStart { emit(ListState()) }, app.contacts) { shown, contacts ->
+        if (contacts == ContactsState.Unreadable) ListState(isUnreadable = true) else shown
         // Lazily: collected for as long as the screen exists, so that coming back does not start anew.
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Lazily, ListState())
+
+    /** Reads the contacts again. */
+    fun retry() = app.reader.retry()
 }

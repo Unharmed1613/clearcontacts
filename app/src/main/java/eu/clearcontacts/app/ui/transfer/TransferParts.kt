@@ -1,5 +1,6 @@
 package eu.clearcontacts.app.ui.transfer
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -58,6 +59,15 @@ fun Notice(title: String, vararg details: String?, isProblem: Boolean = false) {
     FormCard(Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
         Text(title, style = MaterialTheme.typography.titleMedium, color = if (isProblem) c.error else c.heading)
         details.filterNotNull().forEach { Text(it, style = MaterialTheme.typography.bodyLarge, color = c.body) }
+    }
+}
+
+/** Says that the phone's contacts cannot be read, and lets the user try again. */
+@Composable
+fun ContactsUnreadable(onRetry: () -> Unit) {
+    Column {
+        Notice(stringResource(R.string.contacts_unreadable), isProblem = true)
+        SideButton(stringResource(R.string.try_again), onClick = onRetry)
     }
 }
 

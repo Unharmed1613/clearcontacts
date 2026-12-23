@@ -35,11 +35,20 @@ import kotlinx.coroutines.withContext
 
 /** What is known about the phone's contacts right now. */
 sealed interface ContactsState {
-    /** Not read yet, or never successfully. */
+    /** Not read yet, or being read again after a failure. */
     data object Loading : ContactsState
+
+    /** Reading failed, and nothing has been read before. */
+    data object Unreadable : ContactsState
     data object NoPermission : ContactsState
     data class Ready(val contacts: List<Contact>) : ContactsState
 }
+
+/** What is known if reading fails now: contacts that were read stay; otherwise nothing, not even that access is missing. */
+internal fun ContactsState.afterFailure(): ContactsState = if (this is ContactsState.Ready) this else ContactsState.Unreadable
+
+/** What is known once the user wants to try again. */
+internal fun ContactsState.beforeRetry(): ContactsState = if (this == ContactsState.Unreadable) ContactsState.Loading else this
 
 /** Outside changes arrive in bursts, for example during a sync. */
 private const val RELOAD_DELAY_MS = 300L
@@ -122,6 +131,12 @@ class ContactReader(context: Context, scope: CoroutineScope) {
     /** Reads all contacts again. */
     fun refresh() {
         requests.trySend(Unit)
+    }
+
+    /** Reads all contacts again because the user has asked for it. */
+    fun retry() {
+        mutableState.update { it.beforeRetry() }
+        refresh()
     }
 
     /**
@@ -270,10 +285,9 @@ class ContactReader(context: Context, scope: CoroutineScope) {
         Contacts.lookupContact(resolver, Contacts.getLookupUri(contactId, lookupKey))?.let { read(ContentUris.parseId(it)).firstOrNull() }
     }
 
-    /** Contacts that were read stay; otherwise nothing is known, not even that access is missing. */
     private fun keepWhatIsKnown(problem: Exception) {
         logProblem("Reading the contacts failed", problem)
-        mutableState.update { if (it is ContactsState.Ready) it else ContactsState.Loading }
+        mutableState.update { it.afterFailure() }
     }
 
     private fun readState(): ContactsState = try {

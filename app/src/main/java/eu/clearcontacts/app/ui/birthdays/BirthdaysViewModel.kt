@@ -28,6 +28,9 @@ sealed interface BirthdaysState {
     data object Loading : BirthdaysState
     data object NoPermission : BirthdaysState
 
+    /** The contacts cannot be read, and there are none from before. */
+    data object Unreadable : BirthdaysState
+
     /** Those of [today] and all that come [later]; [unreadable] are the Contacts whose birthday is no date. */
     data class Ready(val today: List<Upcoming>, val later: List<Upcoming>, val unreadable: List<Contact>, val displayOrder: NameOrder) : BirthdaysState
 }
@@ -45,6 +48,7 @@ class BirthdaysViewModel(application: Application) : AndroidViewModel(applicatio
         when (state) {
             ContactsState.Loading -> BirthdaysState.Loading
             ContactsState.NoPermission -> BirthdaysState.NoPermission
+            ContactsState.Unreadable -> BirthdaysState.Unreadable
             is ContactsState.Ready -> {
                 val contacts = state.contacts.withoutAccounts(hidden).sortedByTitle(sort, Locale.getDefault())
                 val (now, later) = upcoming(contacts, today).partition { it.date == today }
@@ -53,4 +57,7 @@ class BirthdaysViewModel(application: Application) : AndroidViewModel(applicatio
         }
         // Ends as soon as nobody looks, so that whoever comes back finds the right day.
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(), BirthdaysState.Loading)
+
+    /** Reads the contacts again. */
+    fun retry() = app.reader.retry()
 }

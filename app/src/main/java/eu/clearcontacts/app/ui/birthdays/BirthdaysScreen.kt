@@ -45,6 +45,7 @@ import eu.clearcontacts.app.ui.ContactPhoto
 import eu.clearcontacts.app.ui.contact.dateText
 import eu.clearcontacts.app.ui.groupShape
 import eu.clearcontacts.app.ui.theme.clearColors
+import eu.clearcontacts.app.ui.transfer.ContactsUnreadable
 import eu.clearcontacts.app.ui.transfer.Hint
 import eu.clearcontacts.app.ui.transfer.Notice
 import eu.clearcontacts.app.ui.transfer.Progress
@@ -63,6 +64,7 @@ fun BirthdaysScreen(onBack: () -> Unit, onOpenContact: (Contact) -> Unit, viewMo
             when (val now = state) {
                 BirthdaysState.Loading -> item { Progress(stringResource(R.string.birthdays_reading), done = null, total = 0) }
                 BirthdaysState.NoPermission -> item { Notice(stringResource(R.string.failure_no_access), isProblem = true) }
+                BirthdaysState.Unreadable -> item { ContactsUnreadable(viewModel::retry) }
                 is BirthdaysState.Ready -> {
                     if (now.today.isEmpty() && now.later.isEmpty() && now.unreadable.isEmpty()) item(key = "none") { Notice(stringResource(R.string.birthdays_none)) }
                     group("today", R.string.birthdays_on_day, now.today, now.displayOrder, c.tint, onOpenContact)

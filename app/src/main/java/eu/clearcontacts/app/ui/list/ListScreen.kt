@@ -68,6 +68,7 @@ import eu.clearcontacts.app.ui.MenuEntry
 import eu.clearcontacts.app.ui.OverflowMenu
 import eu.clearcontacts.app.ui.groupShape
 import eu.clearcontacts.app.ui.theme.clearColors
+import eu.clearcontacts.app.ui.transfer.ContactsUnreadable
 import kotlinx.coroutines.launch
 
 /**
@@ -102,6 +103,7 @@ fun ListScreen(
         val search = state.search
         Box(Modifier.fillMaxSize().padding(padding)) {
             when {
+                state.isUnreadable -> ContactsUnreadable(viewModel::retry)
                 content == null -> Unit
                 state.allHidden -> Message(stringResource(R.string.empty_hidden))
                 content.jumps.isEmpty() -> Message(stringResource(R.string.empty_contacts))

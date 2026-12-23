@@ -138,7 +138,7 @@ class ContactReaderTest {
 
         val firstRead = launch { reader.reload() }
         delay(500)
-        assertEquals("not known is not the same as none", true, reader.state.value == ContactsState.Loading)
+        assertEquals("not known is not the same as none", true, reader.state.value == ContactsState.Unreadable)
         assertEquals(true, firstRead.isActive)
 
         contacts.failure = Failure.NONE

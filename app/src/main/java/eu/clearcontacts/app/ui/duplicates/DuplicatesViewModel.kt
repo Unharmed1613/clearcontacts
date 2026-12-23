@@ -39,6 +39,9 @@ sealed interface DuplicatesState {
     data object Searching : DuplicatesState
     data object NoPermission : DuplicatesState
 
+    /** The contacts cannot be read, and there are none from before. */
+    data object Unreadable : DuplicatesState
+
     /**
      * [common] are values that too many share, [dismissed] the keys of pairs that the user does not want to see. If
      * [allHidden], there are Contacts, but only in hidden Accounts.
@@ -61,6 +64,8 @@ class DuplicatesViewModel(
     private val doLink: suspend (PairRead.Found) -> WriteResult,
     private val doMerge: suspend (MergePlan, chosen: Map<String, DataRow>, CleanupSession) -> WriteResult,
     private val restorePairs: suspend (Set<String>) -> Unit,
+    /** Reads the contacts again. */
+    val retry: () -> Unit = {},
 ) : ViewModel() {
     constructor(app: ClearContactsApp) : this(
         found = duplicates(app),
@@ -68,6 +73,7 @@ class DuplicatesViewModel(
         doLink = { pair -> app.writer.link(pair.a.raws.map { it.id }, pair.b.raws.map { it.id }) },
         doMerge = app.bulkActions::merge,
         restorePairs = app.settings::restorePairs,
+        retry = { app.reader.retry() },
     )
 
     private val session = CleanupSession()
@@ -140,6 +146,7 @@ private fun duplicates(app: ClearContactsApp): Flow<DuplicatesState> {
         when (state) {
             ContactsState.Loading -> DuplicatesState.Searching
             ContactsState.NoPermission -> DuplicatesState.NoPermission
+            ContactsState.Unreadable -> DuplicatesState.Unreadable
             is ContactsState.Ready -> foundIn(state.contacts, hidden, deviceCountryCode(app))
         }
     }

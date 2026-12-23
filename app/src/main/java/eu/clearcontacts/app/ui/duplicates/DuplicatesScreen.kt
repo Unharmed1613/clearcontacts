@@ -37,6 +37,7 @@ import eu.clearcontacts.app.ui.ClearTopBar
 import eu.clearcontacts.app.ui.groupShape
 import eu.clearcontacts.app.ui.safety.excerpt
 import eu.clearcontacts.app.ui.theme.clearColors
+import eu.clearcontacts.app.ui.transfer.ContactsUnreadable
 import eu.clearcontacts.app.ui.transfer.Hint
 import eu.clearcontacts.app.ui.transfer.Notice
 import eu.clearcontacts.app.ui.transfer.Progress
@@ -54,6 +55,7 @@ fun DuplicatesScreen(onBack: () -> Unit, onOpenPair: (DuplicatePair) -> Unit, vi
             when (val now = state) {
                 DuplicatesState.Searching -> item { Progress(stringResource(R.string.duplicates_searching), done = null, total = 0) }
                 DuplicatesState.NoPermission -> item { Notice(stringResource(R.string.failure_no_access), isProblem = true) }
+                DuplicatesState.Unreadable -> item { ContactsUnreadable(viewModel.retry) }
                 is DuplicatesState.Found -> {
                     val pairs = now.pairs
                     if (pairs.isEmpty()) {
