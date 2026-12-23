@@ -3,6 +3,7 @@ package eu.clearcontacts.app.data
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -22,7 +23,12 @@ import java.io.File
 import java.time.LocalDate
 import java.time.LocalTime
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 
 /** A damaged settings file is replaced by the defaults instead of breaking every read. */
@@ -31,7 +37,10 @@ private val Context.settingsStore: DataStore<Preferences> by preferencesDataStor
     corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
 )
 
-/** What only makes sense on this phone, because it names Raw contacts by their ids. It is not backed up, unlike the settings. */
+/**
+ * What only makes sense on this phone, such as the ids of Raw contacts, or is nobody else's business, such as the names of
+ * Accounts, which are mail addresses. It is not backed up, unlike the settings.
+ */
 private object PhoneStore {
     private var store: DataStore<Preferences>? = null
 
@@ -41,7 +50,7 @@ private object PhoneStore {
     }.also { store = it }
 }
 
-/** App settings in DataStore; [phone] is for those that must not come along to another phone. */
+/** App settings in DataStore; [store] comes along to another phone with Android's backup, [phone] does not. */
 class Settings(internal val store: DataStore<Preferences>, internal val phone: DataStore<Preferences>) {
     constructor(context: Context) : this(context.applicationContext.settingsStore, PhoneStore.of(context))
 
@@ -52,10 +61,10 @@ class Settings(internal val store: DataStore<Preferences>, internal val phone: D
     val displayOrder: Flow<NameOrder> = store.data.map { it.nameOrder(DISPLAY_ORDER) }
 
     /** Accounts whose Contacts are not shown, by [AccountRef.key]. */
-    val hiddenAccounts: Flow<Set<String>> = store.data.map { it[HIDDEN_ACCOUNTS] ?: emptySet() }
+    val hiddenAccounts: Flow<Set<String>> = ofAccounts { it[HIDDEN_ACCOUNTS] ?: emptySet() }
 
     /** Account for new Contacts; null until one is chosen. */
-    val newContactAccount: Flow<AccountRef?> = store.data.map { prefs ->
+    val newContactAccount: Flow<AccountRef?> = ofAccounts { prefs ->
         prefs[NEW_CONTACT_ACCOUNT]?.let { json ->
             val (name, type, dataSet) = Json.decodeFromString<List<String?>>(json)
             AccountRef(name, type, dataSet)
@@ -63,7 +72,7 @@ class Settings(internal val store: DataStore<Preferences>, internal val phone: D
     }
 
     /** True once the user refused to share the contacts, until access is granted. */
-    val contactsDenied: Flow<Boolean> = store.data.map { it[CONTACTS_DENIED] ?: false }
+    val contactsDenied: Flow<Boolean> = phone.data.map { it[CONTACTS_DENIED] ?: false }
 
     /** Whether the user wants to be reminded of birthdays; null without a choice. See [eu.clearcontacts.app.core.ownReminderActive]. */
     val birthdayReminder: Flow<Boolean?> = store.data.map { it[BIRTHDAY_REMINDER] }
@@ -99,18 +108,18 @@ class Settings(internal val store: DataStore<Preferences>, internal val phone: D
 
     suspend fun setDisplayOrder(order: NameOrder) { store.edit { it[DISPLAY_ORDER] = order.name } }
 
-    suspend fun setHiddenAccounts(accounts: Set<String>) { store.edit { it[HIDDEN_ACCOUNTS] = accounts } }
+    suspend fun setHiddenAccounts(accounts: Set<String>) { editAccounts { it[HIDDEN_ACCOUNTS] = accounts } }
 
     /** Hides or shows one Account, by [AccountRef.key]. */
     suspend fun setAccountHidden(account: String, hidden: Boolean) {
-        store.edit { prefs ->
+        editAccounts { prefs ->
             val before = prefs[HIDDEN_ACCOUNTS].orEmpty()
             prefs[HIDDEN_ACCOUNTS] = if (hidden) before + account else before - account
         }
     }
 
     suspend fun setNewContactAccount(account: AccountRef?) {
-        store.edit { prefs ->
+        editAccounts { prefs ->
             if (account == null) {
                 prefs.remove(NEW_CONTACT_ACCOUNT)
             } else {
@@ -120,7 +129,7 @@ class Settings(internal val store: DataStore<Preferences>, internal val phone: D
         }
     }
 
-    suspend fun setContactsDenied(denied: Boolean) { store.edit { it[CONTACTS_DENIED] = denied } }
+    suspend fun setContactsDenied(denied: Boolean) { phone.edit { it[CONTACTS_DENIED] = denied } }
 
     suspend fun setBirthdayReminder(isWanted: Boolean) { store.edit { it[BIRTHDAY_REMINDER] = isWanted } }
 
@@ -135,6 +144,40 @@ class Settings(internal val store: DataStore<Preferences>, internal val phone: D
             it[REMINDER_RETRIES_ON] = day.toEpochDay()
             it[REMINDER_RETRIES] = count
         }
+    }
+
+    private val moving = Mutex()
+
+    /**
+     * Takes what names Accounts out of [store], where the first versions kept it, so that Android no longer backs it up. In
+     * this order, nothing is lost if it is cut off; what is set in [phone] already is newer.
+     */
+    private suspend fun moveAccounts() {
+        moving.withLock {
+            val old = store.data.first()
+            if (HIDDEN_ACCOUNTS !in old && NEW_CONTACT_ACCOUNT !in old && CONTACTS_DENIED !in old) return
+            phone.edit { prefs ->
+                if (HIDDEN_ACCOUNTS !in prefs) old[HIDDEN_ACCOUNTS]?.let { prefs[HIDDEN_ACCOUNTS] = it }
+                if (NEW_CONTACT_ACCOUNT !in prefs) old[NEW_CONTACT_ACCOUNT]?.let { prefs[NEW_CONTACT_ACCOUNT] = it }
+            }
+            store.edit { prefs ->
+                prefs.remove(HIDDEN_ACCOUNTS)
+                prefs.remove(NEW_CONTACT_ACCOUNT)
+                // Whether the contacts were refused is only known anew: on another phone it would be wrong.
+                prefs.remove(CONTACTS_DENIED)
+            }
+        }
+    }
+
+    /** What [read] finds about Accounts, all of which is in [phone] from the first look on. */
+    private fun <T> ofAccounts(read: (Preferences) -> T): Flow<T> = flow {
+        moveAccounts()
+        emitAll(phone.data.map(read))
+    }
+
+    private suspend fun editAccounts(change: (MutablePreferences) -> Unit) {
+        moveAccounts()
+        phone.edit { change(it) }
     }
 
     private fun Preferences.nameOrder(key: Preferences.Key<String>): NameOrder =

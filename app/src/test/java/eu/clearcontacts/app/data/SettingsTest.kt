@@ -1,6 +1,10 @@
 package eu.clearcontacts.app.data
 
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import eu.clearcontacts.app.core.AccountRef
 import eu.clearcontacts.app.core.NameOrder
 import java.time.LocalDate
@@ -47,6 +51,63 @@ class SettingsTest {
 
         settings.setDisplayOrder(NameOrder.LAST_FIRST)
         assertEquals(NameOrder.LAST_FIRST, settings.displayOrder.first())
+    }
+
+    /** As the first versions left it. */
+    private suspend fun oldStore() = MemoryStore().also { store ->
+        store.edit {
+            it[stringPreferencesKey("sort_order")] = "LAST_FIRST"
+            it[stringSetPreferencesKey("hidden_accounts")] = setOf("a", "b")
+            it[stringPreferencesKey("new_contact_account")] = AccountRef(null, null).key
+            it[booleanPreferencesKey("contacts_denied")] = true
+        }
+    }
+
+    @Test
+    fun `nothing that names an account is backed up`() = runTest {
+        val backedUp = MemoryStore()
+        val phone = MemoryStore()
+        Settings(backedUp, phone).run {
+            setHiddenAccounts(setOf("a"))
+            setAccountHidden("b", true)
+            setNewContactAccount(AccountRef("me@example.org", "com.example"))
+            setContactsDenied(true)
+        }
+
+        assertEquals(emptyPreferences(), backedUp.data.value)
+        assertEquals("after a restart", setOf("a", "b"), Settings(backedUp, phone).hiddenAccounts.first())
+        assertTrue(Settings(backedUp, phone).contactsDenied.first())
+    }
+
+    @Test
+    fun `accounts of an older version stay chosen and leave the backup`() = runTest {
+        val backedUp = oldStore()
+        val settings = Settings(backedUp, MemoryStore())
+
+        assertEquals(setOf("a", "b"), settings.hiddenAccounts.first())
+        assertEquals(AccountRef(null, null), settings.newContactAccount.first())
+        assertFalse("may be asked once more", settings.contactsDenied.first())
+        assertEquals("only the order is left", setOf("sort_order"), backedUp.data.value.asMap().keys.map { it.name }.toSet())
+        assertEquals(NameOrder.LAST_FIRST, settings.sortOrder.first())
+    }
+
+    @Test
+    fun `a change right after the update goes by what was chosen before`() = runTest {
+        val settings = Settings(oldStore(), MemoryStore())
+        settings.setAccountHidden("a", false)
+        settings.setNewContactAccount(null)
+
+        assertEquals(setOf("b"), settings.hiddenAccounts.first())
+        assertNull(settings.newContactAccount.first())
+    }
+
+    @Test
+    fun `what was set since does not give way to an older backup`() = runTest {
+        val phone = MemoryStore()
+        Settings(MemoryStore(), phone).setHiddenAccounts(emptySet())
+        val settings = Settings(oldStore(), phone)
+
+        assertEquals("nothing hidden is a choice as well", emptySet<String>(), settings.hiddenAccounts.first())
     }
 
     @Test
