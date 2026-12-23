@@ -2,7 +2,7 @@
 
 A plain address book for Android. It works directly on the contacts that are already on the phone and keeps no address book of its own. No ads, no account, no tracking, no internet permission.
 
-**Status:** version 1 is built. It has not been released. It has been checked twice in an emulator with Android 16, with made-up contacts. In the second round 175 device tests ran: none failed, and 11 were skipped, 9 of them because they need a Google account. What the second round found by hand has been changed since, and that has not been checked on a device yet. Not tested at all: accounts that really sync, such as Google or DAVx⁵, a real phone, other Android versions, TalkBack and restarting the phone. So do not trust it with your only copy of your contacts yet.
+**Status:** version 1 is built. It has not been released. It has been checked twice in an emulator with Android 16, with made-up contacts. In the second round 175 device tests ran: none failed, and 11 were skipped, 9 of them because they need a Google account. What the second round found by hand has been changed since, and that has not been checked on a device yet. Not tested at all: accounts that really sync, such as Google or DAVx⁵, a real phone or SIM card, other Android versions, TalkBack and restarting the phone. So do not trust it with your only copy of your contacts yet.
 
 ## What version 1 can do
 
