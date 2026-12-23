@@ -215,9 +215,11 @@ class BirthdayReminderTest {
     }
 
     @Test
-    fun `a leapling is named on the 28th`() = test {
+    fun `a leapling is named on 1 March in a year without 29 February`() = test {
         phone.contacts = listOf(contact("Anna", "2000-02-29"))
         alarmAt("2027-02-28T09:00")
+        assertEquals(0, phone.shown.size)
+        alarmAt("2027-03-01T09:00")
         assertEquals(listOf(listOf("Anna" to 27)), shown)
     }
 

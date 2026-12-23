@@ -3,23 +3,23 @@ package eu.clearcontacts.app.core
 import java.time.DateTimeException
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.Year
 import java.util.Locale
 
 /** A birthday; [year] is null if it is not known. */
 data class Birthday(val month: Int, val day: Int, val year: Int?) {
-    /** Years completed on [date], where 29 February counts on the 28th in other years; null if unknown. */
+    /** Years completed on [date]; null if unknown. */
     fun ageOn(date: LocalDate): Int? {
         if (year == null) return null
-        val thisYear = LocalDate.of(year, month, day).withYear(date.year)
-        return (date.year - year - if (date < thisYear) 1 else 0).takeIf { it >= 0 }
+        return (date.year - year - if (date < inYear(date.year)) 1 else 0).takeIf { it >= 0 }
     }
 
-    /** The next time it comes round, [today] included; 29 February falls on the 28th in years without one. */
-    internal fun nextFrom(today: LocalDate): LocalDate {
-        // A leap year, or 29 February would not be possible.
-        val inLeapYear = LocalDate.of(2000, month, day)
-        return inLeapYear.withYear(today.year).takeIf { it >= today } ?: inLeapYear.withYear(today.year + 1)
-    }
+    /** The next time it comes round, [today] included. */
+    internal fun nextFrom(today: LocalDate): LocalDate = inYear(today.year).takeIf { it >= today } ?: inYear(today.year + 1)
+
+    /** The day it falls on in [year]; 29 February falls on 1 March in years without one, as in cleardays and clearcal. */
+    private fun inYear(year: Int): LocalDate =
+        if (month == 2 && day == 29 && !Year.isLeap(year.toLong())) LocalDate.of(year, 3, 1) else LocalDate.of(year, month, day)
 
     /** As Android stores it: 1985-05-03 or --05-03. */
     fun stored(): String {

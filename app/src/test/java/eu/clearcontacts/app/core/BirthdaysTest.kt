@@ -34,9 +34,13 @@ class BirthdaysTest {
     }
 
     @Test
-    fun `29 February counts on the 28th in other years`() {
-        assertEquals(26, Birthday(2, 29, 2000).ageOn(LocalDate.of(2026, 2, 28)))
-        assertEquals(27, Birthday(2, 29, 2000).ageOn(LocalDate.of(2028, 2, 28)))
+    fun `29 February counts on 1 March in years without one`() {
+        val leapling = Birthday(2, 29, 2000)
+
+        assertEquals("a common year", listOf(26, 27), listOf("2027-02-28", "2027-03-01").map { leapling.ageOn(day(it)) })
+        assertEquals("a leap year", listOf(27, 28, 28), listOf("2028-02-28", "2028-02-29", "2028-03-01").map { leapling.ageOn(day(it)) })
+        assertEquals("2100 is none", listOf(99, 100), listOf("2100-02-28", "2100-03-01").map { leapling.ageOn(day(it)) })
+        assertNull(leapling.copy(year = null).ageOn(day("2027-03-01")))
     }
 
     @Test
@@ -102,12 +106,23 @@ class BirthdaysTest {
     }
 
     @Test
-    fun `29 February falls on the 28th in years without one`() {
-        val leapling = contact("Anna", "2000-02-29")
-        assertEquals(listOf(Triple("Anna", "2027-02-28", 27)), next("2027-02-28", leapling))
-        assertEquals(listOf(Triple("Anna", "2028-02-29", 28)), next("2027-03-01", leapling))
-        assertEquals(listOf(Triple("Anna", "2028-02-29", 28)), next("2028-02-28", leapling))
-        assertEquals(listOf(Triple("Anna", "2027-02-28", null)), next("2026-12-01", contact("Anna", "--02-29")))
+    fun `29 February falls on 1 March in years without one`() {
+        val expected = mapOf(
+            "2026-12-01" to ("2027-03-01" to 27),
+            "2027-02-28" to ("2027-03-01" to 27),
+            "2027-03-01" to ("2027-03-01" to 27),
+            "2027-03-02" to ("2028-02-29" to 28),
+            "2028-02-28" to ("2028-02-29" to 28),
+            "2028-02-29" to ("2028-02-29" to 28),
+            "2028-03-01" to ("2029-03-01" to 29),
+            "2100-02-28" to ("2100-03-01" to 100),
+            "2100-03-01" to ("2100-03-01" to 100),
+        )
+        for ((today, next) in expected) {
+            val (date, age) = next
+            assertEquals(today, listOf(Triple("Anna", date, age)), next(today, contact("Anna", "2000-02-29")))
+            assertEquals("$today without a year", listOf(Triple("Anna", date, null)), next(today, contact("Anna", "--02-29")))
+        }
     }
 
     @Test
