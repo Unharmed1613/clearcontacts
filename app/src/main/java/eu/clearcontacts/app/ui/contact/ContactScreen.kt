@@ -456,7 +456,7 @@ private fun TargetDialog(
 
 /** Asks which part of a linked Contact is to be edited; those not in [editable] are only listed. */
 @Composable
-private fun PartDialog(
+internal fun PartDialog(
     raws: List<RawContact>,
     editable: List<RawContact>,
     accounts: List<AccountInfo>,

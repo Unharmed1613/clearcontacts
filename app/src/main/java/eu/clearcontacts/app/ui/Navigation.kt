@@ -401,4 +401,4 @@ fun ClearContactsNavHost(
 private inline fun <reified T : Route> NavHostController.shows(): Boolean = currentDestination?.hasRoute<T>() == true
 
 /** Whether [entry] is the current screen and not one on its way out. */
-private fun NavHostController.shows(entry: NavBackStackEntry): Boolean = currentBackStackEntry?.id == entry.id
+internal fun NavHostController.shows(entry: NavBackStackEntry): Boolean = currentBackStackEntry?.id == entry.id

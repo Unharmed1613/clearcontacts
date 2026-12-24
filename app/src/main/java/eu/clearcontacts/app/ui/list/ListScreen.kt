@@ -77,7 +77,8 @@ import kotlinx.coroutines.launch
 /**
  * All visible Contacts with a search field. What leads to another screen only appears once it is
  * given: the ⋮ menu with [menu] entries, (+) with [onAdd], tappable rows with [onOpenContact]. Where the list is there to
- * choose from, [title] says for what and [onBack] leaves it; [emptyText] is for when there is nobody to list.
+ * choose from, [title] says for what and [onBack] leaves it; [emptyText] is for when there is nobody to list, and
+ * [topRow] stays above the list except while searching.
  */
 @Composable
 fun ListScreen(
@@ -87,6 +88,7 @@ fun ListScreen(
     title: String? = null,
     onBack: (() -> Unit)? = null,
     @StringRes emptyText: Int = R.string.empty_contacts,
+    topRow: (@Composable () -> Unit)? = null,
     viewModel: ListViewModel = viewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -101,6 +103,7 @@ fun ListScreen(
             Column {
                 if (title != null) ClearTopBar(title, navigationIcon = { onBack?.let { BackButton(it) } })
                 SearchBar(viewModel.query, onQueryChange = { viewModel.query = it }, menu, isOnTop = title == null)
+                if (viewModel.query.isEmpty()) topRow?.invoke()
             }
         },
         floatingActionButton = {
