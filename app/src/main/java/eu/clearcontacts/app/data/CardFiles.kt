@@ -59,6 +59,24 @@ class CardFiles(
         }
     }
 
+    /** Writes only the cards of [from] at the places [indexes] to the new file [to], with all that they hold, and checks it like [write]. */
+    suspend fun copy(from: File, indexes: Set<Int>, to: File) {
+        val cards = mutableListOf<Card>()
+        var index = 0
+        val broken = readCards(from) { if (index++ in indexes) cards += it }
+        if (broken > 0 || cards.size != indexes.size) throw IOException("${cards.size} of ${indexes.size} cards, $broken broken")
+        writeChecked(to) { add ->
+            for (card in cards) {
+                val meta = card.meta
+                val account = meta?.account
+                val rawId = meta?.rawId
+                if (account == null || rawId == null) throw IOException("A card does not say whose it is")
+                val raw = RawContact(rawId, account, sourceId = null, version = 0, meta.starred, card.rows)
+                add(listOf(raw), meta.linkGroup, if (meta.photoIncomplete) setOf(rawId) else emptySet())
+            }
+        }
+    }
+
     private suspend fun writeChecked(file: File, addAll: suspend (add: (List<RawContact>, link: String?, incomplete: Set<Long>) -> Unit) -> Unit) = withContext(Dispatchers.IO) {
         val written = mutableListOf<WrittenCard>()
         val digest = sha256()
