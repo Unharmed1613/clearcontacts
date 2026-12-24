@@ -41,6 +41,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import eu.clearcontacts.app.R
 import eu.clearcontacts.app.core.FormField
 import eu.clearcontacts.app.core.Overlap
+import eu.clearcontacts.app.core.Prefill
+import eu.clearcontacts.app.core.PrefillNote
 import eu.clearcontacts.app.ui.BackButton
 import eu.clearcontacts.app.ui.ClearTopBar
 import eu.clearcontacts.app.ui.Unreadable
@@ -53,13 +55,13 @@ import eu.clearcontacts.app.ui.photo.PhotoInput
 import eu.clearcontacts.app.ui.photo.rememberPhotoSources
 import eu.clearcontacts.app.ui.theme.clearColors
 
-/** The form for the Raw contact [rawId], or for a new contact if that is null. */
+/** The form for the Raw contact [rawId], or for a new contact if that is null, filled in with what is in [prefill]. */
 @Composable
-fun EditScreen(rawId: Long?, onBack: () -> Unit, onSaved: (SaveOutcome) -> Unit) {
+fun EditScreen(rawId: Long?, onBack: () -> Unit, prefill: Prefill? = null, onSaved: (SaveOutcome) -> Unit) {
     val context = LocalContext.current
     val activity = checkNotNull(LocalActivity.current)
     val app = context.applicationContext as Application
-    val viewModel: EditViewModel = viewModel { EditViewModel(app, rawId) }
+    val viewModel: EditViewModel = viewModel { EditViewModel(app, rawId, prefill = prefill) }
     val state = viewModel.state
     val c = clearColors
 
@@ -119,6 +121,7 @@ fun EditScreen(rawId: Long?, onBack: () -> Unit, onSaved: (SaveOutcome) -> Unit)
             // Anew for each attempt, so that TalkBack reads the same problem again.
             key(state.problemCount) { state.problem?.let { Problem(it, onOpenSettings = activity::openAppSettings) } }
             key(state.overlapCount) { if (state.overlaps.isNotEmpty()) Overlaps(state.overlaps) }
+            state.prefillNote?.let { FilledIn(it) }
             AccountCard(
                 state.account, state.accounts, state.accountStandsIn,
                 hiddenNote = if (rawId == null && state.account?.key in state.hiddenAccounts) stringResource(R.string.account_hidden) else null,
@@ -204,6 +207,18 @@ private fun Problem(problem: SaveProblem, onOpenSettings: () -> Unit) {
         if (problem == SaveProblem.NO_ACCESS) {
             TextButton(onClick = onOpenSettings) { Text(stringResource(R.string.permission_open_settings), color = c.mark) }
         }
+    }
+}
+
+/** Says what became of that which another app has sent. */
+@Composable
+private fun FilledIn(note: PrefillNote) {
+    val text = when (note) {
+        PrefillNote.PARTIAL -> R.string.prefill_partial
+        PrefillNote.KNOWN -> R.string.prefill_known
+    }
+    FormCard {
+        Text(stringResource(text), color = clearColors.body, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
     }
 }
 

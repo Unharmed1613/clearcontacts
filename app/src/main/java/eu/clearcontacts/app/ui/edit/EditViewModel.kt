@@ -16,6 +16,9 @@ import eu.clearcontacts.app.core.FormField
 import eu.clearcontacts.app.core.FormRow
 import eu.clearcontacts.app.core.MimeTypes
 import eu.clearcontacts.app.core.Overlap
+import eu.clearcontacts.app.core.Prefill
+import eu.clearcontacts.app.core.PrefillNote
+import eu.clearcontacts.app.core.Prefilled
 import eu.clearcontacts.app.core.RawContact
 import eu.clearcontacts.app.core.RowChange
 import eu.clearcontacts.app.core.changes
@@ -28,6 +31,7 @@ import eu.clearcontacts.app.core.photos
 import eu.clearcontacts.app.core.rebase
 import eu.clearcontacts.app.core.shownPhoto
 import eu.clearcontacts.app.core.toForm
+import eu.clearcontacts.app.core.with
 import eu.clearcontacts.app.core.withFullPhoto
 import eu.clearcontacts.app.data.AccountInfo
 import eu.clearcontacts.app.data.Cause
@@ -35,6 +39,7 @@ import eu.clearcontacts.app.data.ContactRead
 import eu.clearcontacts.app.data.ContactReader
 import eu.clearcontacts.app.data.ContactWriter
 import eu.clearcontacts.app.data.WriteResult
+import eu.clearcontacts.app.data.deviceCountryCode
 import eu.clearcontacts.app.ui.accounts.accountForNew
 import eu.clearcontacts.app.ui.accounts.standsIn
 import eu.clearcontacts.app.ui.photo.PhotoForm
@@ -106,6 +111,8 @@ data class EditState(
     val missing: Boolean = false,
     /** The contact to edit could not be read, so there is no form. */
     val unreadable: Boolean = false,
+    /** What there is to say about the form being filled in with what another app has sent. */
+    val prefillNote: PrefillNote? = null,
     val outcome: SaveOutcome? = null,
 ) {
     val isTouched: Boolean get() = outcome == null && form != initialForm
@@ -117,12 +124,13 @@ data class EditState(
 
 /**
  * The form for the Raw contact [rawId], or for a new one if that is null. The input is only kept here:
- * a long note would not fit into the saved instance state.
+ * a long note would not fit into the saved instance state. The form already has what is in [prefill], from another app.
  */
 class EditViewModel(
     application: Application,
     private val rawId: Long?,
     private val reader: ContactReader = (application as ClearContactsApp).reader,
+    private val prefill: Prefill? = null,
 ) : AndroidViewModel(application) {
     private val app = application as ClearContactsApp
 
@@ -142,17 +150,21 @@ class EditViewModel(
         val accounts = app.accounts.all()
         val chosen = app.settings.newContactAccount.first()
         val account = accountForNew(chosen, app.accounts.defaultForNew(), accounts)
-        val form = EditForm(phones = listOf(FormRow(-1, "", 2, "")), emails = listOf(FormRow(-1, "", 1, "")))
+        val filled = filled(EditForm(phones = listOf(FormRow(-1, "", 2, "")), emails = listOf(FormRow(-1, "", 1, ""))))
         state = EditState(
-            form = form,
-            initialForm = form,
+            form = filled.form,
+            initialForm = filled.form,
             accounts = accounts,
             account = account?.ref,
             accountStandsIn = standsIn(account?.ref, chosen),
             hiddenAccounts = app.settings.hiddenAccounts.first(),
             pickingAccount = account == null,
+            prefillNote = filled.note,
         )
     }
+
+    /** Counts as untouched, because the other app still has what it has sent. */
+    private fun filled(form: EditForm): Prefilled = prefill?.let { form.with(it, deviceCountryCode(app)) } ?: Prefilled(form, note = null)
 
     private suspend fun startEdit(rawId: Long) {
         when (val read = read(rawId)) {
@@ -165,8 +177,8 @@ class EditViewModel(
     private fun show(raw: RawContact, accounts: List<AccountInfo>) {
         base = raw
         photo.show(raw)
-        val form = raw.toForm()
-        state = EditState(form = form, initialForm = form, accounts = accounts, account = raw.account)
+        val filled = filled(raw.toForm())
+        state = EditState(form = filled.form, initialForm = filled.form, accounts = accounts, account = raw.account, prefillNote = filled.note)
     }
 
     /** [ContactRead] for one part of the Contact. */

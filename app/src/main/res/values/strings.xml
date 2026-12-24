@@ -615,4 +615,8 @@
     <string name="pick_empty_phone">No contact has a phone number.</string>
     <string name="pick_empty_email">No contact has an email address.</string>
     <string name="pick_empty_address">No contact has an address.</string>
+    <string name="prefill_partial">Not everything from the other app was taken over.</string>
+    <string name="prefill_known">This contact already has what the other app sent.</string>
+    <string name="add_to_contact">Add to contact</string>
+    <string name="add_to_read_only">This contact cannot be changed.</string>
 </resources>
