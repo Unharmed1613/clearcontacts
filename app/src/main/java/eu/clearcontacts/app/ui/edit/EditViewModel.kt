@@ -30,6 +30,7 @@ import eu.clearcontacts.app.core.shownPhoto
 import eu.clearcontacts.app.core.toForm
 import eu.clearcontacts.app.core.withFullPhoto
 import eu.clearcontacts.app.data.AccountInfo
+import eu.clearcontacts.app.data.Cause
 import eu.clearcontacts.app.data.ContactRead
 import eu.clearcontacts.app.data.ContactReader
 import eu.clearcontacts.app.data.ContactWriter
@@ -56,9 +57,9 @@ sealed interface SaveOutcome {
 
     /**
      * [undo] is null if the old photo or the saved contact could not be read, or if somebody else wrote at the same time, whose
-     * changes it would take back as well.
+     * changes it would take back as well. If it [isKept], the history has the contact as it was before.
      */
-    data class Changed(val undo: EditUndo?, val hasLighterPhoto: Boolean = false) : SaveOutcome
+    data class Changed(val undo: EditUndo?, val hasLighterPhoto: Boolean = false, val isKept: Boolean = true) : SaveOutcome
 }
 
 /** What happens when the user wants to leave the form. */
@@ -265,10 +266,11 @@ class EditViewModel(
         if (isEmptiedBy(before, changes)) return fail(if (isLinked(rawId)) SaveProblem.EMPTIED_PART else SaveProblem.EMPTIED)
         // Read now, because afterwards the whole photo is gone. Without it there is no undo.
         val undoable = if (input == PhotoInput.Unchanged) before else before.withFullPhoto(reader.fullPhoto(before))
-        when (val result = app.writer.update(before, changes)) {
+        var isKept = true
+        when (val result = app.history.keeping(Cause.EDIT, before, onNotKept = { isKept = false }) { app.writer.update(before, changes) }) {
             is WriteResult.Done -> {
                 val after = (read(rawId) as? RawRead.Found)?.raw?.takeIf { isResultOf(before, changes, it) }
-                finish(SaveOutcome.Changed(if (undoable != null && after != null) EditUndo(undoable, after) else null, result.hasLighterPhoto))
+                finish(SaveOutcome.Changed(if (undoable != null && after != null) EditUndo(undoable, after) else null, result.hasLighterPhoto, isKept))
             }
             WriteResult.Conflict -> {
                 val read = read(rawId)

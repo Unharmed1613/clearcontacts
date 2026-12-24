@@ -238,9 +238,11 @@ fun ClearContactsNavHost(
                             is SaveOutcome.Changed -> {
                                 val undo = outcome.undo
                                 when {
+                                    !outcome.isKept && undo != null -> undoHost.offer(R.string.saved_not_kept) { undo.run(app.writer) }
+                                    !outcome.isKept -> undoHost.tell(R.string.saved_not_kept, isLong = true)
                                     undo != null -> undoHost.offer(if (outcome.hasLighterPhoto) R.string.saved_lighter_photo else R.string.saved) { undo.run(app.writer) }
-                                    outcome.hasLighterPhoto -> undoHost.tell(R.string.saved_for_good_lighter_photo, isLong = true)
-                                    else -> undoHost.tell(R.string.saved_for_good)
+                                    outcome.hasLighterPhoto -> undoHost.tell(R.string.saved_in_history_lighter_photo, isLong = true)
+                                    else -> undoHost.tell(R.string.saved_in_history, isLong = true)
                                 }
                             }
                         }

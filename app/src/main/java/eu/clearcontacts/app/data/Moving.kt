@@ -89,6 +89,7 @@ class Moving(
     private val settings: Settings,
     private val pendingDelete: PendingDelete,
     private val unfinished: UnfinishedMoves,
+    private val history: History,
 ) : MoveAccess {
     private val mutableNewIds = MutableStateFlow(emptyMap<Long, Long>())
 
@@ -151,6 +152,7 @@ class Moving(
     override suspend fun onMoved(from: Long, to: Long) {
         mutableNewIds.update { it + (from to to) }
         settings.replaceRawId(from, to)
+        history.follow(from, to)
     }
 
     override suspend fun <T> protect(rawIds: Set<Long>, block: suspend () -> T): T = pendingDelete.protect(rawIds, block)

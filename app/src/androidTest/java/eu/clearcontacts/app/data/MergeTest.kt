@@ -53,7 +53,12 @@ class MergeTest {
     private val copies = SafetyCopies(dir, app.reader)
     private val phone = Restoring(copies, app.reader, app.writer, app.accounts, PhotoOrigins(File(dir, "origins"))) { "49" }
     private val pairs = Pairs(app.reader::loadByRaw, app.reader::forMerging, app.accounts::all, { app.pendingDelete.hidden.value }, { "49" })
-    private val merging = Merging(pairs, app.writer, app.pendingDelete)
+    private val merging = Merging(
+        pairs, app.pendingDelete,
+        Trash(CardStore(File(dir, "trash"), CardFiles(app.reader)), app.reader::loadByRaw, app.reader::exists, { app.writer.deleteIfUnchanged(it) }),
+        History(CardStore(File(dir, "history"), CardFiles(app.reader))),
+        app.writer::merge,
+    )
     private val bulk = BulkActions(copies, app.writer, app.accounts, phone, merging, app.moving)
 
     @Before

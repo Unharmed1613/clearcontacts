@@ -43,9 +43,10 @@
     <string name="edit">Edit</string>
     <string name="save">Save</string>
     <string name="saved">Saved</string>
-    <string name="saved_for_good">Saved. This change cannot be undone.</string>
+    <string name="saved_in_history">Saved. The previous version is in the history.</string>
     <string name="saved_lighter_photo">Saved. The photo was too large and was compressed further.</string>
-    <string name="saved_for_good_lighter_photo">Saved. The photo was too large and was compressed further. This change cannot be undone.</string>
+    <string name="saved_in_history_lighter_photo">Saved. The photo was too large and was compressed further. The previous version is in the history.</string>
+    <string name="saved_not_kept">Saved. The previous version could not be kept in the history.</string>
     <string name="undo">Undo</string>
     <string name="undone">Change undone</string>
     <string name="undone_lighter_photo">Change undone. The photo was too large and was compressed further.</string>
@@ -66,6 +67,8 @@
     <string name="deleting">Deleting contact</string>
     <string name="contact_kept">The contact was kept</string>
     <string name="delete_failed">Could not delete. The contact is still there.</string>
+    <string name="delete_to_trash">The contact stays in the trash for 30 days. Groups, ringtones and entries of other apps do not come back when you restore it.</string>
+    <string name="delete_no_trash">Not deleted: the contact could not be put into the trash. Check whether there is enough free storage.</string>
     <string name="star_add">Add to favorites</string>
     <string name="star_remove">Remove from favorites</string>
     <string name="star_failed">The favorite could not be changed. Please try again.</string>
@@ -430,13 +433,14 @@
     <string name="merge_ringtone_lost">the one of the contact that is deleted</string>
     <string name="merge_start">Merge now</string>
     <string name="merge_working">Merging the contacts</string>
-    <string name="merged">Merged. How it was before is in the safety copy, under Safety copies in the menu.</string>
+    <string name="merged">Merged. The deleted contact stays in the trash for 30 days.</string>
     <string name="merge_not_linked">They can only be linked: one of them already consists of several linked contacts.</string>
     <string name="merge_not_other_account">They can only be linked: they are in different accounts.</string>
     <string name="merge_not_read_only">They can only be linked: their account does not allow changes.</string>
     <string name="merge_not_unknown_data">They can only be linked: another app keeps data with one of them that cannot be taken over.</string>
     <string name="merge_not_unreadable">They can only be linked right now: not everything about them can be read.</string>
     <string name="merge_no_copy">The safety copy could not be made, so nothing was merged. Please try again in a moment. If it fails again, check whether there is enough free space on the phone.</string>
+    <string name="merge_no_trash">The second contact could not be put into the trash, so nothing was merged.</string>
     <string name="merge_other_running">Another change of many contacts is still running. Nothing was merged.</string>
     <string name="merge_too_large">Together the two hold too much data. Nothing was changed, but you can link them.</string>
     <string name="merge_failed">Merging did not work. Nothing was changed.</string>

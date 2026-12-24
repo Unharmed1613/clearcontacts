@@ -299,6 +299,7 @@ private fun DeleteDialog(
                     }
                 }
                 if (deletion.staying.isNotEmpty()) Text(stringResource(R.string.delete_staying, names(deletion.staying)))
+                Text(stringResource(R.string.delete_to_trash))
             }
         },
         confirmButton = { TextButton(onClick = onConfirm) { Text(stringResource(R.string.delete), color = clearColors.error) } },

@@ -4,11 +4,15 @@ import android.app.Application
 import eu.clearcontacts.app.core.withoutRawContacts
 import eu.clearcontacts.app.data.Accounts
 import eu.clearcontacts.app.data.BulkActions
+import eu.clearcontacts.app.data.CardFiles
+import eu.clearcontacts.app.data.CardStore
+import eu.clearcontacts.app.data.Cause
 import eu.clearcontacts.app.data.ContactReader
 import eu.clearcontacts.app.data.ContactWriter
 import eu.clearcontacts.app.data.ContactsState
 import eu.clearcontacts.app.data.Exports
 import eu.clearcontacts.app.data.FoundTwice
+import eu.clearcontacts.app.data.History
 import eu.clearcontacts.app.data.Imports
 import eu.clearcontacts.app.data.InOrder
 import eu.clearcontacts.app.data.Merging
@@ -22,6 +26,8 @@ import eu.clearcontacts.app.data.Restoring
 import eu.clearcontacts.app.data.SafetyCopies
 import eu.clearcontacts.app.data.Settings
 import eu.clearcontacts.app.data.ShareFiles
+import eu.clearcontacts.app.data.Trash
+import eu.clearcontacts.app.data.TrashRestore
 import eu.clearcontacts.app.data.UnfinishedMove
 import eu.clearcontacts.app.data.UnfinishedMoves
 import eu.clearcontacts.app.data.deviceCountryCode
@@ -87,19 +93,28 @@ class ClearContactsApp : Application() {
 
     /** Reads the contacts itself, because [contacts] leaves some out. The folder is not backed up; see res/xml/backup_rules.xml. */
     val safetyCopies by lazy { SafetyCopies(File(filesDir, "safety"), reader) }
+    private val cardFiles by lazy { CardFiles(reader) }
+
+    /** Not backed up either, like all folders with contacts. */
+    private val trashStore by lazy { CardStore(File(filesDir, "trash"), cardFiles) }
+    val trash by lazy { Trash(trashStore, reader::loadByRaw, reader::exists, { writer.deleteIfUnchanged(it) }) }
+    val trashRestore by lazy { TrashRestore(trashStore, restoring, accounts::all, bulkActions, history) }
+    private val historyStore by lazy { CardStore(File(filesDir, "history"), cardFiles) }
+    val history by lazy { History(historyStore) }
     val restoring by lazy { Restoring(safetyCopies, reader, writer, accounts, PhotoOrigins(File(filesDir, "photo-origins"))) { deviceCountryCode(this) } }
     val bulkActions by lazy {
         BulkActions(
             safetyCopies, writer, accounts, restoring, merging, moving,
             openCopy = { restores.openCopy },
             cutOffCopy = { safetyCopies.named(restores.cutOffCopy) },
+            keepVersion = { raw, write -> history.keeping(Cause.RESTORE, raw, write = write) },
         )
     }
     val pairs by lazy {
         Pairs(reader::loadByRaw, reader::forMerging, accounts::all, { pendingDelete.hidden.value }, { deviceCountryCode(this) }, { settings.hiddenAccounts.first() })
     }
-    val merging by lazy { Merging(pairs, writer, pendingDelete) }
-    val moving by lazy { Moving(reader, writer, accounts, settings, pendingDelete, unfinishedMoves) }
+    val merging by lazy { Merging(pairs, pendingDelete, trash, history, writer::merge) }
+    val moving by lazy { Moving(reader, writer, accounts, settings, pendingDelete, unfinishedMoves, history) }
     /** Holds only ids and is not backed up either. */
     private val unfinishedMoves by lazy { UnfinishedMoves(File(filesDir, "unfinished-moves")) }
     val moves by lazy { Moves(scope, moving, bulkActions) }
@@ -108,7 +123,7 @@ class ClearContactsApp : Application() {
     val exports by lazy {
         Exports(scope, shareFiles, reader::withThumbnails, reader::loadAgain, reader::fullPhoto, { deviceCountryCode(this) })
     }
-    val pendingDelete by lazy { PendingDelete(scope, awaitReload = { reader.reload() }) { writer.delete(it) } }
+    val pendingDelete by lazy { PendingDelete(scope, awaitReload = { reader.reload() }) { trash.delete(it) } }
 
     val toldRuns = ToldRuns()
 

@@ -42,9 +42,10 @@
     <string name="edit">Bearbeiten</string>
     <string name="save">Speichern</string>
     <string name="saved">Gespeichert</string>
-    <string name="saved_for_good">Gespeichert. Diese Änderung lässt sich nicht zurücknehmen.</string>
+    <string name="saved_in_history">Gespeichert. Der vorige Stand ist im Verlauf.</string>
     <string name="saved_lighter_photo">Gespeichert. Das Foto war zu groß und wurde stärker komprimiert.</string>
-    <string name="saved_for_good_lighter_photo">Gespeichert. Das Foto war zu groß und wurde stärker komprimiert. Diese Änderung lässt sich nicht zurücknehmen.</string>
+    <string name="saved_in_history_lighter_photo">Gespeichert. Das Foto war zu groß und wurde stärker komprimiert. Der vorige Stand ist im Verlauf.</string>
+    <string name="saved_not_kept">Gespeichert. Der vorige Stand ließ sich nicht im Verlauf festhalten.</string>
     <string name="undo">Rückgängig</string>
     <string name="undone">Änderung zurückgenommen</string>
     <string name="undone_lighter_photo">Änderung zurückgenommen. Das Foto war zu groß und wurde stärker komprimiert.</string>
@@ -65,6 +66,8 @@
     <string name="deleting">Kontakt wird gelöscht</string>
     <string name="contact_kept">Der Kontakt bleibt erhalten</string>
     <string name="delete_failed">Löschen hat nicht geklappt. Der Kontakt ist noch da.</string>
+    <string name="delete_to_trash">Der Kontakt bleibt 30 Tage im Papierkorb. Gruppen, Klingeltöne und Einträge anderer Apps kommen beim Wiederherstellen nicht zurück.</string>
+    <string name="delete_no_trash">Nicht gelöscht: Der Kontakt ließ sich nicht in den Papierkorb legen. Prüfe, ob genug Speicher frei ist.</string>
     <string name="star_add">Als Favorit markieren</string>
     <string name="star_remove">Aus Favoriten entfernen</string>
     <string name="star_failed">Der Favorit ließ sich nicht ändern. Bitte versuche es noch einmal.</string>
@@ -429,13 +432,14 @@
     <string name="merge_ringtone_lost">der vom Kontakt, der gelöscht wird</string>
     <string name="merge_start">Jetzt zusammenführen</string>
     <string name="merge_working">Kontakte werden zusammengeführt</string>
-    <string name="merged">Zusammengeführt. Der Stand davor ist in der Sicherung, im Menü unter „Sicherungen“.</string>
+    <string name="merged">Zusammengeführt. Der gelöschte Kontakt liegt 30 Tage im Papierkorb.</string>
     <string name="merge_not_linked">Hier geht nur Verknüpfen: Einer von beiden besteht schon aus mehreren verknüpften Kontakten.</string>
     <string name="merge_not_other_account">Hier geht nur Verknüpfen: Die beiden liegen in verschiedenen Konten.</string>
     <string name="merge_not_read_only">Hier geht nur Verknüpfen: Ihr Konto erlaubt keine Änderungen.</string>
     <string name="merge_not_unknown_data">Hier geht nur Verknüpfen: Eine andere App hat bei einem der beiden Daten abgelegt, die sich nicht übernehmen lassen.</string>
     <string name="merge_not_unreadable">Gerade geht nur Verknüpfen: Nicht alles von den beiden lässt sich lesen.</string>
     <string name="merge_no_copy">Die Sicherung ließ sich nicht erstellen, deshalb wurde nichts zusammengeführt. Bitte versuche es gleich noch einmal. Klappt es wieder nicht, prüfe, ob auf dem Handy genug Speicher frei ist.</string>
+    <string name="merge_no_trash">Der zweite Kontakt ließ sich nicht in den Papierkorb legen, deshalb wurde nichts zusammengeführt.</string>
     <string name="merge_other_running">Es läuft noch eine andere Änderung an vielen Kontakten. Es wurde nichts zusammengeführt.</string>
     <string name="merge_too_large">Zusammen haben die beiden zu viele Daten. Es wurde nichts geändert, du kannst sie aber verknüpfen.</string>
     <string name="merge_failed">Zusammenführen hat nicht geklappt. Es wurde nichts geändert.</string>

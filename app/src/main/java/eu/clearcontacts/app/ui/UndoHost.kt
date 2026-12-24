@@ -11,6 +11,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import eu.clearcontacts.app.ClearContactsApp
 import eu.clearcontacts.app.R
+import eu.clearcontacts.app.data.NoTrashException
 import eu.clearcontacts.app.data.Unlinked
 import eu.clearcontacts.app.data.WriteResult
 import eu.clearcontacts.app.data.logProblem
@@ -104,7 +105,8 @@ class UndoHost(application: Application) : AndroidViewModel(application) {
         try {
             pendingDelete.failures.collect { result ->
                 if (result is WriteResult.Failed) logProblem("Deleting failed", result.cause)
-                messages.update { it.copy(failure = Message(R.string.delete_failed, SnackbarDuration.Long)) }
+                val text = if ((result as? WriteResult.Failed)?.cause is NoTrashException) R.string.delete_no_trash else R.string.delete_failed
+                messages.update { it.copy(failure = Message(text, SnackbarDuration.Long)) }
             }
         } finally {
             viewers.update { it - 1 }

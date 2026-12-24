@@ -11,6 +11,7 @@ import eu.clearcontacts.app.core.RawContact
 import eu.clearcontacts.app.core.mergePlan
 import eu.clearcontacts.app.data.BulkChangeRunningException
 import eu.clearcontacts.app.data.NoSafetyCopyException
+import eu.clearcontacts.app.data.NoTrashException
 import eu.clearcontacts.app.data.PairRead
 import eu.clearcontacts.app.data.UnreadablePairException
 import eu.clearcontacts.app.data.WriteResult
@@ -85,6 +86,11 @@ class DuplicatesLogicTest {
         assertEquals("Anna Muster\nÄnna", nameText(row(MimeTypes.NAME, 1 to "Anna Muster", 7 to "Änna")))
         assertEquals("Boot", ownLabel(row(MimeTypes.PHONE, 1 to "1", 2 to "0", 3 to "Boot")))
         assertNull(ownLabel(row(MimeTypes.PHONE, 1 to "1", 2 to "2", 3 to "left over")))
+    }
+
+    @Test
+    fun `says that the trash was the problem`() {
+        assertEquals(R.string.merge_no_trash, mergeProblem(WriteResult.Failed(NoTrashException(IOException()))))
     }
 
     @Test

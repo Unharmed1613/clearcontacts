@@ -4,6 +4,7 @@ import eu.clearcontacts.app.core.AccountRef
 import eu.clearcontacts.app.core.DataRow
 import eu.clearcontacts.app.core.Difference
 import eu.clearcontacts.app.core.MimeTypes
+import eu.clearcontacts.app.core.RawContact
 import eu.clearcontacts.app.core.shownPhoto
 import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
@@ -48,7 +49,14 @@ class RestoreBulkTest {
             phone.log += "keeping ${keep.single().file.name}"
             tidied += unneeded
         },
+        keepVersion = { raw, write ->
+            versions += raw
+            write()
+        },
     )
+
+    /** What was kept before it was changed. */
+    private val versions = mutableListOf<RawContact>()
 
     private suspend fun preview() = phone.compare(phone.copy, withPhotos = true)
 
@@ -103,6 +111,28 @@ class RestoreBulkTest {
         restore(preview().offered) { phone.log += "progress $it" }
 
         assertEquals(listOf("copy for RESTORE", "progress 0", "update", "progress 1", "keeping copy"), phone.log)
+    }
+
+    @Test
+    fun `a changed contact is kept before it is brought back`() = runTest {
+        val anna = phone.add(phone.name("Anna"), phone.phone("0421 1")).also { phone.takeCopy() }
+        phone.setNumber(anna, "0421 9")
+        val before = phone.raws.getValue(anna)
+
+        restore(preview().offered).getOrThrow()
+
+        assertEquals(listOf(before), versions)
+        assertEquals("0421 1", phone.number(anna))
+    }
+
+    @Test
+    fun `a missing contact is not kept`() = runTest {
+        val anna = phone.add(phone.name("Anna"), phone.phone("0421 1")).also { phone.takeCopy() }
+        phone.raws -= anna
+
+        assertEquals(1, restore(preview().offered).getOrThrow().done)
+
+        assertEquals(emptyList<RawContact>(), versions)
     }
 
     @Test

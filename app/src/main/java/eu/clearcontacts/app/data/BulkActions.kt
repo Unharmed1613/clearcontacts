@@ -157,7 +157,8 @@ private const val MAX_TITLE = 200
  * [makeCopy] deletes no other copy. [tidyUp] does that as soon as the change is over, except for those it is given to keep, and
  * deletes the new one, too, if nobody needs it. [takesNew] tells whether an Account accepts new Contacts right now,
  * [openCopy] is the copy that the user is looking at to restore from it, and [cutOffCopy] the one of a restore that was cut
- * off, as long as the user has not been told to open it again.
+ * off, as long as the user has not been told to open it again. [keepVersion] runs a change of an existing Raw contact and keeps
+ * it as it was before; see [History.keeping].
  */
 class BulkActions(
     private val makeCopy: suspend (Reason, onRead: (List<Contact>) -> Unit) -> Result<SafetyCopy>,
@@ -170,10 +171,12 @@ class BulkActions(
     private val tidyUp: suspend (unneeded: SafetyCopy?, keep: Collection<SafetyCopy>) -> Unit = { _, _ -> },
     private val openCopy: () -> SafetyCopy? = { null },
     private val cutOffCopy: () -> SafetyCopy? = { null },
+    private val keepVersion: suspend (RawContact, write: suspend () -> WriteResult) -> WriteResult = { _, write -> write() },
 ) {
     constructor(
         copies: SafetyCopies, writer: ContactWriter, accounts: Accounts, phone: RestoreAccess, merging: MergeAccess, moving: MoveAccess,
         openCopy: () -> SafetyCopy? = { null }, cutOffCopy: () -> SafetyCopy? = { null },
+        keepVersion: suspend (RawContact, write: suspend () -> WriteResult) -> WriteResult = { _, write -> write() },
     ) : this(
         makeCopy = copies::add,
         tidyUp = copies::tidyUp,
@@ -184,6 +187,7 @@ class BulkActions(
         phone = phone,
         merging = merging,
         moving = moving,
+        keepVersion = keepVersion,
     )
 
     private val turn = Mutex()
@@ -327,11 +331,40 @@ class BulkActions(
         round.outcome()
     }
 
-    private suspend fun restoreAll(chosen: List<Difference>, using: SafetyCopy, now: Comparison, missingDeviceTarget: AccountRef?, round: Round) = coroutineScope {
+    /**
+     * Creates all that [compare] finds missing, with the photos in [from], and hands the id of each new Raw contact to
+     * [onRestored], with the place of its card. No Safety copy is made, because no Contact that is there is changed; but it is
+     * one of the Bulk changes, of which only one runs at a time. A failure can also be a [ComparisonFailedException] or a
+     * [SafetyCopyGoneException].
+     */
+    suspend fun putBack(from: SafetyCopy, compare: suspend () -> Comparison, onRestored: suspend (index: Int, rawId: Long) -> Unit): Result<BulkResult> {
+        if (!turn.tryLock()) return Result.failure(BulkChangeRunningException())
+        try {
+            if (!from.file.exists()) return Result.failure(SafetyCopyGoneException())
+            val now = try {
+                compare()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                onProblem("Comparing an entry of the trash failed", e)
+                return Result.failure(ComparisonFailedException(e))
+            }
+            val round = Round(MutableStateFlow(false), onProgress = {}, concernsAll = { false }, concernsOne = { _, _ -> true })
+            restoreAll(now.diff.differences, from, now, missingDeviceTarget = null, round, onRestored)
+            return round.outcome().result
+        } finally {
+            turn.unlock()
+        }
+    }
+
+    private suspend fun restoreAll(
+        chosen: List<Difference>, using: SafetyCopy, now: Comparison, missingDeviceTarget: AccountRef?, round: Round,
+        onRestored: suspend (index: Int, rawId: Long) -> Unit = { _, _ -> },
+    ) = coroutineScope {
         val withPhoto = chosen.filter { it.photoThen != null }.map { it.index }.toSet()
         // The Result is there because a problem would otherwise end more than the reading.
         val photos = phone.photos(using, withPhoto).map { Result.success(it) }.catch { emit(Result.failure(it)) }.produceIn(this)
-        val restore = Restore(now, missingDeviceTarget, photos)
+        val restore = Restore(now, missingDeviceTarget, photos, onRestored)
         try {
             for (difference in chosen) if (!round.add(difference.card.rows) { restore.one(difference) }) break
         } catch (e: UnreadableCopyException) {
@@ -345,7 +378,12 @@ class BulkActions(
     private class UnreadableCopyException(cause: Throwable) : Exception(cause)
 
     /** Restores one Contact at a time, in the order of the copy, in which [photos] come as well. [now] is the comparison made last. */
-    private inner class Restore(private val now: Comparison, private val missingDeviceTarget: AccountRef?, private val photos: ReceiveChannel<Result<Pair<Int, ByteArray>>>) {
+    private inner class Restore(
+        private val now: Comparison,
+        private val missingDeviceTarget: AccountRef?,
+        private val photos: ReceiveChannel<Result<Pair<Int, ByteArray>>>,
+        private val onRestored: suspend (index: Int, rawId: Long) -> Unit,
+    ) {
         /** Which Raw contact each card is, also those that were created again. */
         private val rawIds = now.diff.rawIds.toMutableMap()
         private val missing = now.diff.differences.filterIsInstance<Difference.Missing>().associateBy { it.index }
@@ -373,6 +411,7 @@ class BulkActions(
             }
             val result = written.result as? WriteResult.Done ?: return written
             rawIds[difference.index] = result.rawId
+            if (isNew) onRestored(difference.index, result.rawId)
             if (written.hasNewPhoto && hash != null) steps.remember(result.rawId, hash)
             val joined = if (isNew) sortOut(difference, result.rawId, steps.Namesakes(heads)) else Joined()
             val pulledIn = if (isNew || difference.link.with.isNotEmpty()) link(difference) else emptyList()
@@ -440,7 +479,7 @@ class BulkActions(
             val photoWrite = if (change.photo?.then == null) null else photo?.let(current::photoWrite)
             val photoDeletes = if (change.photo != null && change.photo.then == null) current.photos.map { RowChange.Delete(it.id) } else emptyList()
             val written = writeWithPhoto(photoWrite != null, hasMore) { withPhoto ->
-                phone.update(current, change.changes + photoDeletes + listOfNotNull(photoWrite.takeIf { withPhoto }), change.starred)
+                keepVersion(current) { phone.update(current, change.changes + photoDeletes + listOfNotNull(photoWrite.takeIf { withPhoto }), change.starred) }
             }
             val hasLostPhoto = written.hasLostPhoto || isPhotoLost
             return Written(written.result, hasLostPhoto, hasNewPhoto = photoWrite != null && !hasLostPhoto)

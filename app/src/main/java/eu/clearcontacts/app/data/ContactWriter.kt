@@ -169,8 +169,12 @@ class ContactWriter(private val resolver: ContentResolver, private val accounts:
     }
 
     /** Deletes [raw] if it still is as it was read. */
-    suspend fun deleteIfUnchanged(raw: RawContact): WriteResult = write {
-        applyIfExisting(listOf(assertUnchanged(raw), ContentProviderOperation.newDelete(rawUri(raw.id)).build()), raw.id)
+    suspend fun deleteIfUnchanged(raw: RawContact): WriteResult = deleteIfUnchanged(listOf(raw))
+
+    /** Deletes [raws] together, at most 249, if each of them still is as it was read. */
+    suspend fun deleteIfUnchanged(raws: List<RawContact>): WriteResult = write {
+        require(raws.isNotEmpty()) { "Nothing to delete" }
+        applyIfExisting(raws.map(::assertUnchanged) + raws.map { ContentProviderOperation.newDelete(rawUri(it.id)).build() }, raws.first().id)
     }
 
     /** Makes the Contact that the Raw contact [rawId] belongs to right now a Favorite or not, with all its Raw contacts. */

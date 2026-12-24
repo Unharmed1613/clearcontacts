@@ -30,7 +30,7 @@ internal fun WriteResult.hasSurelyWrittenNothing(): Boolean = when (this) {
     is WriteResult.Done -> false
     WriteResult.Conflict, WriteResult.DeviceLocked, WriteResult.Rejected -> true
     is WriteResult.Failed -> when (cause) {
-        is SecurityException, is IllegalArgumentException, is OperationApplicationException, is TransactionTooLargeException, is AccountGoneException -> true
+        is SecurityException, is IllegalArgumentException, is OperationApplicationException, is TransactionTooLargeException, is AccountGoneException, is NoTrashException -> true
         else -> false
     }
 }

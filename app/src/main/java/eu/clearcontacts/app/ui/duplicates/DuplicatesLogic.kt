@@ -16,6 +16,7 @@ import eu.clearcontacts.app.core.meaningfulColumns
 import eu.clearcontacts.app.core.titleOf
 import eu.clearcontacts.app.data.BulkChangeRunningException
 import eu.clearcontacts.app.data.NoSafetyCopyException
+import eu.clearcontacts.app.data.NoTrashException
 import eu.clearcontacts.app.data.PairRead
 import eu.clearcontacts.app.data.UnreadablePairException
 import eu.clearcontacts.app.data.WriteResult
@@ -107,6 +108,7 @@ fun obstacleText(obstacle: MergeObstacle): Int = when (obstacle) {
 @StringRes
 fun mergeProblem(result: WriteResult): Int = when ((result as? WriteResult.Failed)?.cause) {
     is NoSafetyCopyException -> R.string.merge_no_copy
+    is NoTrashException -> R.string.merge_no_trash
     is UnreadablePairException -> R.string.pair_unreadable
     is BulkChangeRunningException -> R.string.merge_other_running
     is TransactionTooLargeException -> R.string.merge_too_large
