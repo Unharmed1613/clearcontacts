@@ -46,8 +46,8 @@ fun EditForm.with(prefill: Prefill, countryCode: String): Prefilled {
         addresses = list(MimeTypes.ADDRESS, addresses, given.addresses),
         websites = list(MimeTypes.WEBSITE, websites, given.websites),
         birthday = if (birthday.isNotBlank() && parseBirthday(birthday).let { it != null && it == parseBirthday(given.birthday) }) birthday else text(birthday, given.birthday),
-        note = if (note.isBlank()) given.note else if (given.note in note) note else note + "\n" + given.note,
-        fields = (fields + given.fields).distinct(),
+        note = if (note.isBlank()) given.note else if ("\n${given.note}\n" in "\n$note\n") note else note + "\n" + given.note,
+        fields = fields + (given.fields.distinct() - fields.toSet()),
     )
     val note = when {
         isPartial -> PrefillNote.PARTIAL

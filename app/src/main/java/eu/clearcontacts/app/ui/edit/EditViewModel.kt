@@ -42,6 +42,7 @@ import eu.clearcontacts.app.data.WriteResult
 import eu.clearcontacts.app.data.deviceCountryCode
 import eu.clearcontacts.app.ui.accounts.accountForNew
 import eu.clearcontacts.app.ui.accounts.standsIn
+import eu.clearcontacts.app.ui.permission.canWriteContacts
 import eu.clearcontacts.app.ui.photo.PhotoForm
 import eu.clearcontacts.app.ui.photo.PhotoInput
 import eu.clearcontacts.app.ui.undoText
@@ -131,6 +132,7 @@ class EditViewModel(
     private val rawId: Long?,
     private val reader: ContactReader = (application as ClearContactsApp).reader,
     private val prefill: Prefill? = null,
+    private val seesAccounts: () -> Boolean = application::canWriteContacts,
 ) : AndroidViewModel(application) {
     private val app = application as ClearContactsApp
 
@@ -138,6 +140,9 @@ class EditViewModel(
 
     var state by mutableStateOf(EditState())
         private set
+
+    /** Whether the accounts in [state] are all there are. Without access to the contacts, Android only tells of the Device account. */
+    private var knowsAccounts = rawId != null
 
     /** The Raw contact as the form knows it; an empty one for a new contact. */
     private var base = RawContact(0, AccountRef(null, null), sourceId = null, version = 0, starred = false, rows = emptyList())
@@ -147,20 +152,25 @@ class EditViewModel(
     }
 
     private suspend fun startNew() {
+        val filled = filled(EditForm(phones = listOf(FormRow(-1, "", 2, "")), emails = listOf(FormRow(-1, "", 1, ""))))
+        val empty = EditState(form = filled.form, initialForm = filled.form, prefillNote = filled.note)
+        state = if (seesAccounts()) loadAccounts()(empty) else empty
+    }
+
+    /** Finds out where the new contact can go. The result adds that to the state, which may have changed meanwhile. */
+    private suspend fun loadAccounts(): (EditState) -> EditState {
         val accounts = app.accounts.all()
         val chosen = app.settings.newContactAccount.first()
         val account = accountForNew(chosen, app.accounts.defaultForNew(), accounts)
-        val filled = filled(EditForm(phones = listOf(FormRow(-1, "", 2, "")), emails = listOf(FormRow(-1, "", 1, ""))))
-        state = EditState(
-            form = filled.form,
-            initialForm = filled.form,
+        val hidden = app.settings.hiddenAccounts.first()
+        knowsAccounts = true
+        return { it.copy(
             accounts = accounts,
             account = account?.ref,
             accountStandsIn = standsIn(account?.ref, chosen),
-            hiddenAccounts = app.settings.hiddenAccounts.first(),
+            hiddenAccounts = hidden,
             pickingAccount = account == null,
-            prefillNote = filled.note,
-        )
+        ) }
     }
 
     /** Counts as untouched, because the other app still has what it has sent. */
@@ -216,7 +226,11 @@ class EditViewModel(
         photo.input != PhotoInput.Unchanged || state.isTouched && state.form?.let { changes(base, it) }.orEmpty().isNotEmpty()
 
     fun pickAccount() {
-        state = state.copy(pickingAccount = true)
+        if (knowsAccounts) {
+            state = state.copy(pickingAccount = true)
+        } else if (!state.saving) write {
+            state = loadAccounts()(state).copy(saving = false, pickingAccount = true)
+        }
     }
 
     fun dismissAccountPicker() {
@@ -242,6 +256,12 @@ class EditViewModel(
         val account = state.account
         when {
             rows.isEmpty() -> report(SaveProblem.EMPTY)
+            // The user has only just allowed it.
+            !knowsAccounts -> write {
+                state = loadAccounts()(state).copy(saving = false)
+                // Only goes on if it is where the user wants it.
+                if (state.account != null && !state.accountStandsIn) save() else pickAccount()
+            }
             account == null -> pickAccount()
             else -> {
                 val picture = (photo.input as? PhotoInput.New)?.let { DataRow(0, MimeTypes.PHOTO, emptyMap(), blob = it.jpeg) }

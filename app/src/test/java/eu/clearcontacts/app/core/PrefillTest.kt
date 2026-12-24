@@ -132,6 +132,19 @@ class PrefillTest {
     }
 
     @Test
+    fun `a note that only occurs within another word is still appended`() {
+        assertEquals("Rosenheim\nRosen", existing(row(MimeTypes.NOTE, 1 to "Rosenheim")).with(prefill(row(MimeTypes.NOTE, 1 to "Rosen"))).form.note)
+    }
+
+    @Test
+    fun `custom fields that are there twice stay so`() {
+        val before = existing(row(MimeTypes.NOTE, 1 to "[clearcontacts]\nHund: Bello\nHund: Bello"))
+        assertEquals("the contact itself has both", 2, before.fields.size)
+
+        assertEquals(before.fields, before.with(prefill(phone("0421 1"))).form.fields)
+    }
+
+    @Test
     fun `new rows never have the id of an existing one`() {
         val before = existing(phone("0421 1")).let { it.copy(phones = it.phones + FormRow(-5, "0421 9", 2, "")) }
         val new = before.with(prefill(phone("0421 2"), phone("0421 3"), row(MimeTypes.EMAIL, 1 to "a@example.org"))).form.let { it.phones + it.emails } - before.phones.toSet()

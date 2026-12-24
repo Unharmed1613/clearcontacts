@@ -8,6 +8,7 @@ import android.net.Uri
 import android.provider.ContactsContract
 import android.provider.ContactsContract.Contacts
 import android.provider.ContactsContract.Data
+import android.provider.ContactsContract.Directory
 import android.provider.ContactsContract.RawContacts
 import androidx.annotation.StringRes
 import eu.clearcontacts.app.ClearContactsApp
@@ -57,10 +58,22 @@ private val ITEM_TYPES = setOf(Contacts.CONTENT_ITEM_TYPE, RawContacts.CONTENT_I
 /** A Contact at [uri] that another app wants to have shown. If it [isOnly] that, our app was started for nothing else. */
 data class Shown(val uri: Uri, val isOnly: Boolean)
 
-/** The address in [intent] if it is that of one Contact or Raw contact among Android's own, and not of its vCard for example. */
-fun Context.contactUriOf(intent: Intent): Uri? = intent.data?.takeIf {
+/** The address in [intent] if that is said to be one Contact or Raw contact, and not its vCard for example. Whether it is one, [resolve] finds out. */
+fun Context.contactUriOf(intent: Intent): Uri? = intent.data?.takeIf { intent.resolveType(contentResolver) in ITEM_TYPES }
+
+/** Whether [uri] is made like that of one Contact or Raw contact on this phone. The type does not tell, because the other app can name any. */
+private fun isContactAddress(uri: Uri): Boolean {
     // Exactly this authority: "0@com.android.contacts" would be the contacts of another user of the phone.
-    it.scheme == ContentResolver.SCHEME_CONTENT && it.authority == ContactsContract.AUTHORITY && intent.resolveType(contentResolver) in ITEM_TYPES
+    if (uri.scheme != ContentResolver.SCHEME_CONTENT || uri.authority != ContactsContract.AUTHORITY) return false
+    // Any other directory is that of a company, whose contacts are not on the phone.
+    if (uri.getQueryParameter(ContactsContract.DIRECTORY_PARAM_KEY).let { it != null && it != Directory.DEFAULT.toString() }) return false
+    val path = uri.pathSegments
+    return when (path.size) {
+        2 -> path[0] in setOf("contacts", "raw_contacts") && path[1].toLongOrNull() != null
+        // "encoded" has the contact in the address itself.
+        3, 4 -> path[0] == "contacts" && path[1] == "lookup" && path[2] != "encoded" && (path.size == 3 || path[3].toLongOrNull() != null)
+        else -> false
+    }
 }
 
 /** What an address of another app leads to. */
@@ -70,17 +83,12 @@ sealed interface Resolved {
     data object Unknown : Resolved
 }
 
-/** Finds the Contact at [uri], one from [contactUriOf], even if Android has given it another id since. */
+/** Finds the Contact at [uri], even if Android has given it another id since. */
 suspend fun ClearContactsApp.resolve(uri: Uri): Resolved = withContext(Dispatchers.IO) {
     try {
-        val segments = uri.pathSegments
-        val rawId = if (segments.firstOrNull() == "raw_contacts") segments.getOrNull(1)?.toLongOrNull() ?: return@withContext Resolved.Unknown else null
-        val read = when {
-            rawId != null -> reader.loadByRaw(rawId)
-            // Contacts that are not on the phone, but in the address itself or in the directory of a company.
-            "encoded" in segments || uri.getQueryParameter(ContactsContract.DIRECTORY_PARAM_KEY) != null -> null
-            else -> Contacts.lookupContact(contentResolver, uri)?.let { reader.load(ContentUris.parseId(it)) }
-        }
+        if (!isContactAddress(uri)) return@withContext Resolved.Unknown
+        val rawId = if (uri.pathSegments[0] == "raw_contacts") ContentUris.parseId(uri) else null
+        val read = if (rawId != null) reader.loadByRaw(rawId) else Contacts.lookupContact(contentResolver, uri)?.let { reader.load(ContentUris.parseId(it)) }
         (read as? ContactRead.Found)?.let { Resolved.Found(it.contact, rawId) } ?: Resolved.Unknown
     } catch (e: RuntimeException) {
         logProblem("Finding the contact for another app failed", e)

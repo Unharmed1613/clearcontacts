@@ -75,6 +75,7 @@ import eu.clearcontacts.app.ui.list.ListViewModel
 import eu.clearcontacts.app.ui.permission.PermissionScreen
 import eu.clearcontacts.app.ui.shows
 import eu.clearcontacts.app.ui.theme.clearColors
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** What the user sees of a [request] of another app. [onAnswer] gets the result for it, [onCancel] is for leaving without one. */
@@ -203,6 +204,8 @@ private fun EditFound(request: Request.Edit, onAnswer: (Intent?) -> Unit, onCanc
     var found by remember { mutableStateOf<Contact?>(null) }
     LaunchedEffect(request) {
         if (rawId != null) return@LaunchedEffect
+        // Before that, nobody knows whether they may be read.
+        app.reader.state.first { it is ContactsState.Ready || it == ContactsState.Unreadable }
         when (val resolved = app.resolve(request.uri)) {
             // A single part is all there is to ask about if the address names it.
             is Resolved.Found -> found = resolved.contact.run { if (resolved.rawId == null) this else copy(raws = raws.filter { it.id == resolved.rawId }) }

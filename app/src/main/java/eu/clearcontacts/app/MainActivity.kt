@@ -11,6 +11,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.os.BundleCompat
 import eu.clearcontacts.app.core.Contact
 import eu.clearcontacts.app.data.isOwnFile
 import eu.clearcontacts.app.request.Shown
@@ -53,11 +54,23 @@ class MainActivity : ComponentActivity() {
             received = vCardOf(intent)
             reminded = remindedOf(intent)
             shown = shownOf(intent, isOnly = true)
+        } else {
+            // The user may still be about to allow reading the contacts.
+            shown = BundleCompat.getParcelable(savedInstanceState, STATE_SHOWN, Uri::class.java)
+                ?.let { Shown(it, savedInstanceState.getBoolean(STATE_SHOWN_ONLY)) }
         }
         setContent {
             ClearContactsTheme {
                 ClearContactsNavHost(received, onReceived = { received = null }, reminded, onReminded = { reminded = null }, shown, onShown = { shown = null })
             }
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        shown?.let {
+            outState.putParcelable(STATE_SHOWN, it.uri)
+            outState.putBoolean(STATE_SHOWN_ONLY, it.isOnly)
         }
     }
 
@@ -70,6 +83,8 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
+        private const val STATE_SHOWN = "shown"
+        private const val STATE_SHOWN_ONLY = "shownOnly"
         private const val EXTRA_BIRTHDAYS = "eu.clearcontacts.app.extra.BIRTHDAYS"
         private const val EXTRA_RAW_ID = "eu.clearcontacts.app.extra.RAW_ID"
 

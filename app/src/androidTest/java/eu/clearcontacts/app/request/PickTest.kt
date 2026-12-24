@@ -5,9 +5,14 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.ContactsContract.CommonDataKinds.Phone
 import android.provider.ContactsContract.Contacts
+import androidx.activity.result.ActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import eu.clearcontacts.app.ClearContactsApp
+import eu.clearcontacts.app.MainActivity
+import eu.clearcontacts.app.R
+import eu.clearcontacts.app.Screen
 import eu.clearcontacts.app.TestContacts
 import eu.clearcontacts.app.contact
 import eu.clearcontacts.app.contactsAccess
@@ -15,6 +20,8 @@ import eu.clearcontacts.app.core.Contact
 import eu.clearcontacts.app.core.DataRow
 import eu.clearcontacts.app.core.MimeTypes
 import eu.clearcontacts.app.core.PickKind
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -84,6 +91,30 @@ class PickTest {
 
         assertNull(runBlocking { app.pickResult(contact, contact.phones.first()) })
         assertNull(runBlocking { app.pickResult(contact, null) })
+    }
+
+    @Test
+    fun theOtherAppGetsWhatWasTapped() {
+        TestContacts.createRaw("ZZ Test Antwort", DataRow(0, MimeTypes.PHONE, mapOf(1 to "0421 93", 2 to "2")))
+        // Any activity can ask; ours is one that is there.
+        val asking = instrumentation.startActivitySync(Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+        val answer = LinkedBlockingQueue<ActivityResult>()
+        try {
+            instrumentation.runOnMainSync {
+                asking.activityResultRegistry.register("test", ActivityResultContracts.StartActivityForResult()) { answer.add(it) }
+                    .launch(Intent(Intent.ACTION_PICK, Phone.CONTENT_URI).setClass(app, RequestActivity::class.java))
+            }
+            Screen.find(app.getString(R.string.choose_number))
+            // Of all contacts on this phone only the one of this test may be tapped.
+            Screen.type("ZZ Test Antwort")
+            Screen.tap("ZZ Test Antwort")
+            val result = answer.poll(10, TimeUnit.SECONDS)!!
+
+            assertEquals(Activity.RESULT_OK, result.resultCode)
+            assertEquals(listOf("0421 93"), texts(result.data!!.data!!, Phone.NUMBER))
+        } finally {
+            instrumentation.runOnMainSync { asking.finish() }
+        }
     }
 
     @Test

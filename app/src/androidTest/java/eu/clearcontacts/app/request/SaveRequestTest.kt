@@ -1,5 +1,6 @@
 package eu.clearcontacts.app.request
 
+import android.app.ActivityManager
 import android.content.Intent
 import android.provider.ContactsContract.Contacts
 import android.provider.ContactsContract.Intents.Insert
@@ -93,6 +94,22 @@ class SaveRequestTest {
         instrumentation.runOnMainSync { activity.finish() }
 
         assertEquals(0, TestContacts.count())
+    }
+
+    private fun insert(number: String) = Intent(Intent.ACTION_INSERT).setClass(app, RequestActivity::class.java).setType(Contacts.CONTENT_TYPE)
+        .putExtra(Insert.PHONE, number).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
+    @Test
+    fun aSecondRequestIsNotAnsweredWithTheFormOfTheFirst() {
+        try {
+            app.startActivity(insert("0421 81"))
+            Screen.find("0421 81")
+            app.startActivity(insert("0421 82"))
+            Screen.find("0421 82")
+        } finally {
+            val tasks = app.getSystemService(ActivityManager::class.java).appTasks
+            tasks.filter { it.taskInfo?.baseActivity?.className == RequestActivity::class.java.name }.forEach { it.finishAndRemoveTask() }
+        }
     }
 
     @Test

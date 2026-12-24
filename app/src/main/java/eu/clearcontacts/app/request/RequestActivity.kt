@@ -30,6 +30,15 @@ class RequestActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * Another request, while the user has left this one open. It gets a task of its own: Android would otherwise bring this one to
+     * the front, with what the first request has filled in.
+     */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        startActivity(Intent(intent).setClass(this, RequestActivity::class.java).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK))
+    }
+
     private fun answer(result: Intent?) {
         setResult(RESULT_OK, result)
         close()

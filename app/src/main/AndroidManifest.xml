@@ -57,6 +57,7 @@
         <activity
             android:name=".request.RequestActivity"
             android:exported="true"
+            android:launchMode="singleTop"
             android:taskAffinity=""
             android:windowSoftInputMode="adjustResize">
             <!-- Not GET_CONTENT: that would list the contacts wherever an app wants to have a file chosen. -->

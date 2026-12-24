@@ -83,6 +83,9 @@ fun EditScreen(rawId: Long?, onBack: () -> Unit, prefill: Prefill? = null, onSav
 
     val save = rememberWriteAccess { granted -> if (granted) viewModel.save() else viewModel.report(SaveProblem.NO_ACCESS) }
 
+    // Without it, Android does not tell which accounts there are.
+    val pickAccount = rememberWriteAccess { granted -> if (granted) viewModel.pickAccount() else viewModel.report(SaveProblem.NO_ACCESS) }
+
     var confirmDiscard by rememberSaveable { mutableStateOf(false) }
     val leave = {
         when (viewModel.leaving()) {
@@ -125,7 +128,7 @@ fun EditScreen(rawId: Long?, onBack: () -> Unit, prefill: Prefill? = null, onSav
             AccountCard(
                 state.account, state.accounts, state.accountStandsIn,
                 hiddenNote = if (rawId == null && state.account?.key in state.hiddenAccounts) stringResource(R.string.account_hidden) else null,
-                onPick = viewModel::pickAccount.takeIf { rawId == null },
+                onPick = pickAccount.takeIf { rawId == null },
             )
             PhotoCard(photo, form, enabled = !state.saving, photoSources)
             FormFields(form, viewModel::update)

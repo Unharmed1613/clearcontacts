@@ -19,6 +19,8 @@ import java.io.File
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -77,6 +79,21 @@ class EditPrefillTest {
         assertEquals("ZZ Test" to "Neu", main { form.state.form!!.firstName to form.state.form!!.lastName })
         assertEquals(listOf("0421 1"), main { form.state.form!!.phones.map { it.value } })
         assertEquals(0, TestContacts.count())
+    }
+
+    @Test
+    fun withoutAccessNoAccountIsAskedForYet() {
+        var hasAccess = false
+        val form = main { EditViewModel(app, null, prefill = Prefill(listOf(phone("0421 1"))), seesAccounts = { hasAccess }) }.also { waitFor { it.state.form != null } }
+        assertNull("nobody knows yet what there is", main { form.state.account })
+        assertEquals(emptyList<Any>(), main { form.state.accounts })
+        assertFalse(main { form.state.pickingAccount })
+
+        hasAccess = true
+        main { form.pickAccount() }
+        waitFor { form.state.pickingAccount }
+        assertTrue(main { form.state.accounts.isNotEmpty() })
+        assertEquals("the input stays", listOf("0421 1"), main { form.state.form!!.phones.map { it.value } })
     }
 
     @Test

@@ -82,7 +82,9 @@ class OpenContactTest {
     @Test
     fun addressesOfOtherProvidersAreNotOpened() {
         listOf("content://eu.clearcontacts.missing/contacts/1", "content://0@com.android.contacts/contacts/1", "file:///contacts/1").forEach {
-            assertNull(it, app.contactUriOf(Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(it), Contacts.CONTENT_ITEM_TYPE)))
+            // Still said to be a contact, so that nobody takes it for a vCard file.
+            assertEquals(Uri.parse(it), app.contactUriOf(Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(it), Contacts.CONTENT_ITEM_TYPE)))
+            assertNull(it, resolved(Uri.parse(it)))
         }
     }
 
@@ -98,8 +100,17 @@ class OpenContactTest {
             rawAddress(Long.MAX_VALUE),
             Uri.parse("content://${ContactsContract.AUTHORITY}/contacts/lookup/encoded?directory=5#{}"),
             Uri.parse("content://${ContactsContract.AUTHORITY}/raw_contacts/abc"),
+            Contacts.CONTENT_URI,
             Uri.parse("content://${ContactsContract.AUTHORITY}"),
         ).forEach { assertNull("$it", resolved(it)) }
+    }
+
+    @Test
+    fun theIdOfAValueIsNotTakenForThatOfAContact() {
+        val contact = create()
+
+        assertNull(resolved(Uri.parse("content://${ContactsContract.AUTHORITY}/data/${contact.id}")))
+        assertEquals("the phone's own directory", contact.id to null, resolved(Uri.parse("${address(contact)}?directory=0")))
     }
 
     @Test

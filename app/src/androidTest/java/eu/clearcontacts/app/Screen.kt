@@ -1,5 +1,6 @@
 package eu.clearcontacts.app
 
+import android.os.Bundle
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.platform.app.InstrumentationRegistry
 
@@ -15,6 +16,23 @@ object Screen {
             Thread.sleep(50)
         }
         throw AssertionError("Not on the screen: $text")
+    }
+
+    /** Puts [text] into the only field on the screen. */
+    fun type(text: String) = act("a field", AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text) }) {
+        it.isEditable
+    }
+
+    /** Taps on the row or button with [text]. */
+    fun tap(text: String) = act(text, AccessibilityNodeInfo.ACTION_CLICK) { node -> node.isClickable && !node.isEditable && nodes(node).any { it.text?.toString() == text } }
+
+    private fun act(what: String, action: Int, arguments: Bundle? = null, accepts: (AccessibilityNodeInfo) -> Boolean) {
+        val end = System.currentTimeMillis() + 10_000
+        while (System.currentTimeMillis() < end) {
+            if (nodes(automation.rootInActiveWindow).firstOrNull { it.isVisibleToUser && accepts(it) }?.performAction(action, arguments) == true) return
+            Thread.sleep(50)
+        }
+        throw AssertionError("Not on the screen: $what")
     }
 
     private fun nodes(node: AccessibilityNodeInfo?): Sequence<AccessibilityNodeInfo> = sequence {
