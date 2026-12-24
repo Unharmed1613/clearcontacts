@@ -3,6 +3,9 @@ package eu.clearcontacts.app.data
 import android.accounts.AccountManager
 import android.content.ContentResolver
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.drawable.Drawable
 import android.os.Build
 import android.provider.ContactsContract
 import android.provider.ContactsContract.RawContacts
@@ -13,12 +16,14 @@ import eu.clearcontacts.app.R
 import eu.clearcontacts.app.core.AccountRef
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.xmlpull.v1.XmlPullParser
 
 enum class AccountKind { DEVICE, SIM, SYNCED }
 
 /**
  * An Account as the user sees it. [writable] is false if changes to its Contacts would be lost,
- * [acceptsNew] if no new ones can be stored there right now.
+ * [acceptsNew] if no new ones can be stored there right now. [app] is the name of the app behind it, null if unknown.
+ * [isPlace] is false if that app only adds its own entries to Contacts instead of keeping them.
  */
 data class AccountInfo(
     val ref: AccountRef,
@@ -26,7 +31,19 @@ data class AccountInfo(
     val label: String,
     val writable: Boolean,
     val acceptsNew: Boolean,
+    val app: String? = null,
+    val isPlace: Boolean = true,
 )
+
+/** Google and Exchange keep Contacts without declaring what can be edited; Android's own contacts app knows them by type, too. */
+private fun isKnownPlace(type: String) = type == "com.google" || type.endsWith(".exchange")
+
+/**
+ * Whether Accounts of this [type] keep Contacts. That one [uploads] changes is not enough: messengers claim it as well,
+ * but have no edit schema, which tells contacts apps what can be edited.
+ */
+internal fun isContactPlace(type: String, uploads: Boolean, hasEditSchema: Boolean): Boolean =
+    uploads && (hasEditSchema || isKnownPlace(type))
 
 /** The Accounts that Contacts can be stored in. What may not be read counts as not there. */
 class Accounts(context: Context) {
@@ -41,6 +58,7 @@ class Accounts(context: Context) {
         val synced = systemAccounts()
         val uploads = contactSyncTypes()
         val locked = deviceLocked()
+        val authenticators = manager.authenticatorTypes.associateBy { it.type }
         val refs = linkedSetOf(device) + sims.keys + synced.filter { it.type in uploads } + accountsWithContacts()
         refs.map { ref ->
             when {
@@ -54,10 +72,27 @@ class Accounts(context: Context) {
                 )
                 else -> {
                     val writable = uploads[ref.type] == true
-                    AccountInfo(ref, AccountKind.SYNCED, ref.name ?: ref.type.orEmpty(), writable, acceptsNew = writable && ref in synced)
+                    val type = ref.type.orEmpty()
+                    val authenticator = authenticators[type]
+                    AccountInfo(
+                        ref,
+                        AccountKind.SYNCED,
+                        ref.name ?: type,
+                        writable,
+                        acceptsNew = writable && ref in synced,
+                        app = authenticator?.let { readOr(null) { context.packageManager.getText(it.packageName, it.labelId, null)?.toString() } },
+                        isPlace = isContactPlace(type, writable, hasEditSchema = writable && authenticator != null && hasEditSchema(authenticator.packageName)),
+                    )
                 }
             }
         }
+    }
+
+    /** The icons of the apps behind the Accounts of these [types]; one that cannot be read is left out. */
+    suspend fun icons(types: Set<String>): Map<String, Drawable> = withContext(Dispatchers.IO) {
+        manager.authenticatorTypes.filter { it.type in types }.mapNotNull { app ->
+            readOr(null) { context.packageManager.getDrawable(app.packageName, app.iconId, null) }?.let { app.type to it }
+        }.toMap()
     }
 
     /** Android's default Account for new Contacts; null if none is set or Android does not tell. */
@@ -118,6 +153,17 @@ class Accounts(context: Context) {
         .filter { it.authority == ContactsContract.AUTHORITY }
         .groupBy({ it.accountType }, { it.supportsUploading() })
         .mapValues { (_, uploads) -> uploads.any { it } }
+
+    /** Whether a sync adapter of the app [packageName] tells contacts apps what can be edited. */
+    private fun hasEditSchema(packageName: String): Boolean = readOr(false) {
+        val packages = context.packageManager
+        packages.queryIntentServices(Intent("android.content.SyncAdapter").setPackage(packageName), PackageManager.GET_META_DATA).any { service ->
+            service.serviceInfo.loadXmlMetaData(packages, "android.provider.CONTACTS_STRUCTURE")?.use { xml ->
+                generateSequence { xml.next() }.takeWhile { it != XmlPullParser.END_DOCUMENT }
+                    .any { it == XmlPullParser.START_TAG && xml.name == "EditSchema" }
+            } == true
+        }
+    }
 
     private fun accountsWithContacts(): Set<AccountRef> = readOr(emptySet()) {
         val columns = arrayOf(RawContacts.ACCOUNT_NAME, RawContacts.ACCOUNT_TYPE, RawContacts.DATA_SET)

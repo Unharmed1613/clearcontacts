@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import eu.clearcontacts.app.ClearContactsApp
 import eu.clearcontacts.app.core.Contact
 import eu.clearcontacts.app.core.NameOrder
+import eu.clearcontacts.app.core.RawContact
 import eu.clearcontacts.app.core.isNamedLike
 import eu.clearcontacts.app.core.withoutRawContacts
 import eu.clearcontacts.app.data.AccountInfo
@@ -49,6 +50,8 @@ sealed interface ContactScreenState {
         val displayOrder: NameOrder,
         val targets: Map<QuickAction, List<String>>,
         val accounts: List<AccountInfo>,
+        /** What the screen lists of the Contact; see [shownParts]. */
+        val parts: List<RawContact>,
         val isStarred: Boolean = contact.isStarred,
     ) : ContactScreenState
 }
@@ -135,6 +138,9 @@ class ContactViewModel(
         if (!isMeant) return ContactScreenState.Deleting
         val rawId = contact.anchor(known)
         opened.stayWith(rawId)
-        return ContactScreenState.Shown(contact, rawId, displayOrder, quickTargets(contact, deviceCountryCode(app)), app.accounts.all()).also { shown = it }
+        val countryCode = deviceCountryCode(app)
+        val accounts = app.accounts.all()
+        return ContactScreenState.Shown(contact, rawId, displayOrder, quickTargets(contact, countryCode), accounts, shownParts(contact.raws, accounts, countryCode))
+            .also { shown = it }
     }
 }

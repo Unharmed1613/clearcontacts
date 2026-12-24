@@ -92,6 +92,10 @@
     <string name="save_failed">Speichern hat nicht geklappt. Es wurde nichts geändert. Bitte noch einmal versuchen.</string>
     <string name="accounts">Konten</string>
     <string name="accounts_hint">Kontakte aus ausgeschalteten Konten erscheinen nicht in Liste, Suche, Geburtstagen und Duplikaten. Auch beim Export aller Kontakte und bei der Erinnerung fehlen sie. Gelöscht wird dabei nichts.</string>
+    <string name="accounts_places">Speicherorte</string>
+    <string name="accounts_apps">Andere Apps</string>
+    <string name="accounts_apps_hint">Diese Apps fügen Kontakten eigene Einträge hinzu, zum Beispiel für Anrufe oder Nachrichten.</string>
+    <string name="account_device_detail">Nur auf diesem Handy</string>
     <string name="account_locked">Android speichert neue Kontakte zurzeit nur im Konto, das in den Einstellungen als Standard gewählt ist.</string>
     <string name="account_takes_no_new">Dieses Konto nimmt keine neuen Kontakte an.</string>
     <string name="account_read_only">Dieses Konto erlaubt keine Änderungen.</string>

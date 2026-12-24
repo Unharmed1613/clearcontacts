@@ -366,7 +366,7 @@ private fun ContactContent(shown: ContactScreenState.Shown, padding: PaddingValu
                 if (targets.size == 1) open(action, targets.single()) else choosing = action
             }
         }
-        contact.raws.forEach { raw -> Part(raw, shown.accounts, title.takeIf { contact.raws.size > 1 }, copy) }
+        shown.parts.forEach { raw -> Part(raw, shown.accounts, title.takeIf { contact.raws.size > 1 }, copy) }
     }
 
     // The targets may have changed or gone since the dialog opened.

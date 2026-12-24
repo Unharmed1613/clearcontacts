@@ -112,6 +112,39 @@ class ContactLogicTest {
         assertEquals(listOf(Entry(null, "A: 1")), entries(DataRow(1, MimeTypes.PHONE, mapOf(1 to "A: 1"))))
     }
 
+    private val google = AccountRef("me", "com.google")
+    private val meet = AccountRef("Meet", "com.google.android.apps.tachyon")
+    private val withMeet = listOf(
+        AccountInfo(google, AccountKind.SYNCED, "me", writable = true, acceptsNew = true),
+        AccountInfo(meet, AccountKind.SYNCED, "Meet", writable = false, acceptsNew = false, isPlace = false),
+    )
+
+    private fun part(id: Long, account: AccountRef, vararg values: Pair<String, String>) =
+        RawContact(id, account, null, 1, false, values.mapIndexed { i, (type, value) -> DataRow(id * 10 + i, type, mapOf(1 to value)) })
+
+    private fun shownParts(vararg raws: RawContact) = shownParts(raws.toList(), withMeet, "49").map { it.id }
+
+    @Test
+    fun `what an app only repeats is not shown again`() {
+        val own = part(1, google, MimeTypes.PHONE to "0171 1234567", MimeTypes.EMAIL to "a@example.org")
+        assertEquals(listOf(1L), shownParts(own, part(2, meet, MimeTypes.PHONE to "+49 171 1234567")))
+        assertEquals("nothing to show at all", listOf(1L), shownParts(part(2, meet), own))
+    }
+
+    @Test
+    fun `what only an app knows stays on the screen`() {
+        val own = part(1, google, MimeTypes.PHONE to "0171 1234567")
+        assertEquals(listOf(1L, 2L), shownParts(own, part(2, meet, MimeTypes.PHONE to "0171 7654321")))
+        assertEquals("the only part", listOf(2L), shownParts(part(2, meet, MimeTypes.PHONE to "0171 1234567")))
+    }
+
+    @Test
+    fun `parts in places that keep contacts are all shown`() {
+        val number = MimeTypes.PHONE to "0171 1234567"
+        assertEquals(listOf(1L, 3L), shownParts(part(1, google, number), part(3, google, number)))
+        assertEquals("an unknown account", listOf(1L, 4L), shownParts(part(1, google, number), part(4, AccountRef("x", "y"), number)))
+    }
+
     @Test
     fun `account is called by its label, the device by its own word even if its account has a name`() {
         val google = AccountRef("anna@example.org", "com.google")

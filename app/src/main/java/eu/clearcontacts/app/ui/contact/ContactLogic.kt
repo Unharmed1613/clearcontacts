@@ -10,6 +10,7 @@ import eu.clearcontacts.app.core.DataRow
 import eu.clearcontacts.app.core.MimeTypes
 import eu.clearcontacts.app.core.NoteBlock
 import eu.clearcontacts.app.core.RawContact
+import eu.clearcontacts.app.core.meaning
 import eu.clearcontacts.app.core.parseBirthday
 import eu.clearcontacts.app.data.AccountInfo
 import eu.clearcontacts.app.data.AccountKind
@@ -84,6 +85,15 @@ private val SHOWN = listOf(
 /** The rows of [raw] that the contact screen shows, in its order. */
 fun shownRows(raw: RawContact): List<DataRow> =
     raw.rows.filter { it.mimeType in SHOWN && rowText(it).isNotBlank() }.sortedBy { SHOWN.indexOf(it.mimeType) }
+
+/** The parts of a Contact that the contact screen lists: all but those of apps, such as Meet, that only repeat what others say. */
+fun shownParts(raws: List<RawContact>, accounts: List<AccountInfo>, countryCode: String): List<RawContact> {
+    fun RawContact.meanings() = shownRows(this).map { it.mimeType to it.meaning(countryCode) }
+    val (apps, places) = raws.partition { raw -> accounts.any { it.ref == raw.account && !it.isPlace } }
+    if (places.isEmpty()) return raws
+    val known = places.flatMapTo(mutableSetOf()) { it.meanings() }
+    return raws - apps.filter { known.containsAll(it.meanings()) }.toSet()
+}
 
 /** The text of [row] as the user wrote it. */
 fun rowText(row: DataRow): String {

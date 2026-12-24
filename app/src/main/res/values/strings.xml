@@ -93,6 +93,10 @@
     <string name="save_failed">Could not save. Nothing was changed. Please try again.</string>
     <string name="accounts">Accounts</string>
     <string name="accounts_hint">Contacts of accounts that are switched off do not appear in the list, the search, the birthdays and the duplicates. The export of all contacts and the reminder leave them out as well. Nothing is deleted.</string>
+    <string name="accounts_places">Where contacts are stored</string>
+    <string name="accounts_apps">Other apps</string>
+    <string name="accounts_apps_hint">These apps add their own entries to contacts, for example for calls or messages.</string>
+    <string name="account_device_detail">Only on this phone</string>
     <string name="account_locked">Android currently stores new contacts only in the account that is chosen as default in the settings.</string>
     <string name="account_takes_no_new">This account takes no new contacts.</string>
     <string name="account_read_only">This account does not allow changes.</string>

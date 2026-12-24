@@ -75,4 +75,19 @@ class AccountLogicTest {
 
         assertEquals(listOf(1L, 3L), writableParts(parts, listOf(locked, readOnly, cloud)).map { it.id })
     }
+
+    @Test
+    fun `an account is called by its app, with its own name below`() {
+        val telegram = other.copy(label = "1234567890", app = "Telegram")
+        assertEquals(AccountLines("Telegram", "1234567890"), accountLines(telegram))
+        assertEquals("the same name is not said twice", AccountLines("Meet", null), accountLines(other.copy(label = "Meet", app = "Meet")))
+        assertEquals("the app is unknown", AccountLines("1234567890", null), accountLines(telegram.copy(app = null)))
+        assertEquals(AccountLines("1234567890", null), accountLines(telegram.copy(app = " ")))
+    }
+
+    @Test
+    fun `accounts of apps that only add entries are listed apart`() {
+        val meet = other.copy(isPlace = false)
+        assertEquals(AccountGroups(places = listOf(device, cloud), apps = listOf(meet)), accountGroups(listOf(device, meet, cloud)))
+    }
 }

@@ -33,3 +33,17 @@ fun refusal(account: AccountInfo, accounts: List<AccountInfo>, isMove: Boolean =
 /** The parts of a Contact that can be edited. */
 fun writableParts(raws: List<RawContact>, accounts: List<AccountInfo>): List<RawContact> =
     raws.filter { raw -> accounts.any { it.ref == raw.account && it.writable } }
+
+/** What an Account is called on the screen that lists them; [detail] tells apart several of one app. */
+data class AccountLines(val title: String, val detail: String?)
+
+fun accountLines(account: AccountInfo): AccountLines {
+    val title = account.app?.takeIf { it.isNotBlank() } ?: account.label
+    return AccountLines(title, account.label.takeIf { it != title })
+}
+
+/** [places] keep Contacts, [apps] only add their own entries to them. */
+data class AccountGroups(val places: List<AccountInfo>, val apps: List<AccountInfo>)
+
+fun accountGroups(accounts: List<AccountInfo>): AccountGroups =
+    accounts.partition { it.isPlace }.let { (places, apps) -> AccountGroups(places, apps) }
