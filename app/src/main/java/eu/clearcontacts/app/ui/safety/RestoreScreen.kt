@@ -53,6 +53,7 @@ import eu.clearcontacts.app.core.titleOf
 import eu.clearcontacts.app.data.AccountInfo
 import eu.clearcontacts.app.data.BulkChangeRunningException
 import eu.clearcontacts.app.data.BulkEnd
+import eu.clearcontacts.app.data.BulkResult
 import eu.clearcontacts.app.data.Comparison
 import eu.clearcontacts.app.data.ComparisonFailedException
 import eu.clearcontacts.app.data.RestoreState
@@ -182,7 +183,7 @@ fun RestoreScreen(fileName: String, onBack: () -> Unit, viewModel: RestoreViewMo
                     item { SideButton(stringResource(if (now.stopping) R.string.stopping else R.string.stop), enabled = !now.stopping, onClick = viewModel::stop) }
                     item { Hint(stringResource(R.string.restore_goes_on)) }
                 }
-                is RestoreState.Finished -> finished(now, onBack)
+                is RestoreState.Finished -> finished(now.total, now.result, onBack)
             }
         }
     }
@@ -200,7 +201,7 @@ fun RestoreScreen(fileName: String, onBack: () -> Unit, viewModel: RestoreViewMo
 }
 
 @Composable
-private fun SettingsButton(onClick: () -> Unit) = TextButton(onClick, Modifier.padding(horizontal = 16.dp).heightIn(min = 48.dp)) {
+internal fun SettingsButton(onClick: () -> Unit) = TextButton(onClick, Modifier.padding(horizontal = 16.dp).heightIn(min = 48.dp)) {
     Text(stringResource(R.string.permission_open_settings), color = clearColors.mark)
 }
 
@@ -347,11 +348,11 @@ private fun names(titles: List<String>): String {
     return titles.joinToString { it.ifBlank { unnamed } }
 }
 
-/** What came of a restore, until the user is [onDone]. */
-internal fun LazyListScope.finished(state: RestoreState.Finished, onDone: () -> Unit) {
-    item { Result(state) }
+/** What came of restoring [total] Contacts, until the user is [onDone]. */
+internal fun LazyListScope.finished(total: Int, outcome: Result<BulkResult>, onDone: () -> Unit) {
+    item { Outcome(total, outcome) }
     item { MainButton(stringResource(R.string.done), onClick = onDone) }
-    state.result.getOrNull()?.let(::namedContacts)
+    outcome.getOrNull()?.let(::namedContacts)
 }
 
 /** Names the only one of [titles], or tells how many there are; null for none. */
@@ -359,12 +360,12 @@ internal fun LazyListScope.finished(state: RestoreState.Finished, onDone: () -> 
 private fun linkSentence(@PluralsRes text: Int, titles: List<String>): String? =
     if (titles.isEmpty()) null else pluralStringResource(text, titles.size, titles.size, names(titles.take(1)))
 
-/** How [finished] went in total. */
+/** How restoring [total] Contacts went. */
 @Composable
-private fun Result(finished: RestoreState.Finished) = finished.result.fold(
+private fun Outcome(total: Int, outcome: Result<BulkResult>) = outcome.fold(
     onSuccess = { result ->
         val end = if (result.end == BulkEnd.Unreadable) R.string.restore_end_unreadable else endText(result.end)
-        val left = finished.total - result.done - result.failed.size
+        val left = total - result.done - result.failed.size
         Notice(
             pluralStringResource(R.plurals.restore_done, result.done, result.done),
             if (result.failed.isNotEmpty()) pluralStringResource(R.plurals.import_failed, result.failed.size, result.failed.size) else null,

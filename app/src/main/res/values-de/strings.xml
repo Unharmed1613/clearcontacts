@@ -163,6 +163,28 @@
     <string name="safety_hint">Vor dem Importieren, Zusammenführen, Verschieben und Wiederherstellen sichert clearcontacts automatisch alle Kontakte. Die letzten drei Sicherungen bleiben erhalten. Beim Deinstallieren der App werden sie gelöscht.</string>
     <string name="safety_leaves_out">Nicht in einer Sicherung sind: Gruppen, Klingeltöne, Einträge anderer Apps, die Einstellungen für Mailbox und SIM-Karte sowie ein paar seltene Angaben wie das Büro in einer Firma.</string>
     <string name="safety_empty">Es gibt noch keine Sicherungen.</string>
+    <string name="trash">Papierkorb</string>
+    <string name="trash_hint">Hier liegen Kontakte, die du in clearcontacts gelöscht oder zusammengeführt hast, 30 Tage lang. Was über Google oder eine andere App gelöscht wurde, findest du im Papierkorb des Anbieters. Beim Deinstallieren der App wird der Papierkorb gelöscht.</string>
+    <string name="trash_empty">Der Papierkorb ist leer.</string>
+    <string name="trash_deleted">Gelöscht am %1$s</string>
+    <string name="trash_merged">Zusammengeführt am %1$s</string>
+    <plurals name="trash_days">
+        <item quantity="one">Noch %1$d Tag</item>
+        <item quantity="other">Noch %1$d Tage</item>
+    </plurals>
+    <string name="trash_unreadable">Dieser Eintrag ist beschädigt und lässt sich nicht wiederherstellen.</string>
+    <string name="trash_gone">Dieser Eintrag liegt nicht mehr im Papierkorb.</string>
+    <string name="trash_failed">Der Kontakt ließ sich nicht wiederherstellen. Er liegt weiter im Papierkorb.</string>
+    <string name="trash_small_photo">Vom Foto ist nur eine kleine Fassung vorhanden.</string>
+    <string name="trash_choose_account">Wohin soll der Kontakt? Sein altes Konto nimmt gerade keine neuen Kontakte an oder ist nicht mehr auf dem Handy.</string>
+    <string name="trash_restored">Kontakt wiederhergestellt</string>
+    <string name="trash_delete">Endgültig löschen</string>
+    <string name="trash_delete_ask">„%1$s“ endgültig löschen? Auch der Verlauf wird gelöscht. Das lässt sich nicht rückgängig machen.</string>
+    <string name="trash_clear">Papierkorb leeren</string>
+    <plurals name="trash_clear_ask">
+        <item quantity="one">%1$d Kontakt endgültig löschen? Auch sein Verlauf wird gelöscht. Das lässt sich nicht rückgängig machen.</item>
+        <item quantity="other">%1$d Kontakte endgültig löschen? Auch ihr Verlauf wird gelöscht. Das lässt sich nicht rückgängig machen.</item>
+    </plurals>
     <string name="safety_import">Vor dem Import</string>
     <string name="safety_merge">Vor dem Zusammenführen</string>
     <string name="safety_move">Vor dem Verschieben</string>

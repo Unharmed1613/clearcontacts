@@ -50,6 +50,8 @@ import eu.clearcontacts.app.ui.safety.SafetyScreen
 import eu.clearcontacts.app.ui.settings.SettingsScreen
 import eu.clearcontacts.app.ui.transfer.ExportScreen
 import eu.clearcontacts.app.ui.transfer.ImportScreen
+import eu.clearcontacts.app.ui.trash.TrashEntryScreen
+import eu.clearcontacts.app.ui.trash.TrashScreen
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -78,6 +80,12 @@ sealed interface Route {
 
     /** Restoring from the Safety copy in the file [fileName]. */
     @Serializable data class Restore(val fileName: String) : Route
+
+    /** The Contacts that clearcontacts has deleted. */
+    @Serializable data object Trash : Route
+
+    /** One of the [Trash], in the file [fileName]. */
+    @Serializable data class TrashEntry(val fileName: String) : Route
 
     /** Moving the Contact that the Raw contact [rawId] belongs to. */
     @Serializable data class Move(val rawId: Long) : Route
@@ -189,6 +197,7 @@ fun ClearContactsNavHost(
                             MenuEntry(R.string.import_contacts) { navController.navigate(Route.Import) { launchSingleTop = true } },
                             MenuEntry(R.string.export) { navController.navigate(Route.Export()) { launchSingleTop = true } },
                             MenuEntry(R.string.safety_copies) { navController.navigate(Route.SafetyCopies) { launchSingleTop = true } },
+                            MenuEntry(R.string.trash) { navController.navigate(Route.Trash) { launchSingleTop = true } },
                             MenuEntry(R.string.accounts) { navController.navigate(Route.Accounts) { launchSingleTop = true } },
                             MenuEntry(R.string.settings) { navController.navigate(Route.Settings) { launchSingleTop = true } },
                         ),
@@ -310,6 +319,24 @@ fun ClearContactsNavHost(
             }
             composable<Route.Restore> { entry ->
                 RestoreScreen(entry.toRoute<Route.Restore>().fileName, onBack = { navController.popBackStack<Route.Restore>(inclusive = true) })
+            }
+            composable<Route.Trash> {
+                TrashScreen(
+                    onBack = { navController.popBackStack<Route.Trash>(inclusive = true) },
+                    onOpen = { navController.navigate(Route.TrashEntry(it.kept.file.name)) { launchSingleTop = true } },
+                )
+            }
+            composable<Route.TrashEntry> { entry ->
+                TrashEntryScreen(
+                    entry.toRoute<Route.TrashEntry>().fileName,
+                    onBack = { navController.popBackStack<Route.TrashEntry>(inclusive = true) },
+                    onRestored = { rawId ->
+                        if (navController.shows(entry) && navController.popBackStack<Route.TrashEntry>(inclusive = true)) {
+                            undoHost.tell(R.string.trash_restored)
+                            navController.navigate(Route.Contact(rawId))
+                        }
+                    },
+                )
             }
             composable<Route.Move> { entry ->
                 MoveScreen(entry.toRoute<Route.Move>().rawId, onBack = { navController.popBackStack<Route.Move>(inclusive = true) })

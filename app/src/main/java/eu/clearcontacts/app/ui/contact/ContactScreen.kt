@@ -479,9 +479,12 @@ private fun PartDialog(
     }
 }
 
-/** What one Account holds about the Contact. [linkedTitle] is the Contact's title if it has several parts, else null. */
+/**
+ * What one Account holds about the Contact. [linkedTitle] is the Contact's title if it has several parts, else null. A long
+ * press calls [onCopy], if there is one.
+ */
 @Composable
-private fun Part(raw: RawContact, accounts: List<AccountInfo>, linkedTitle: String?, onCopy: (label: String, value: String) -> Unit) {
+internal fun Part(raw: RawContact, accounts: List<AccountInfo>, linkedTitle: String?, onCopy: ((label: String, value: String) -> Unit)?) {
     val c = clearColors
     val resources = LocalResources.current
     val locale = resources.configuration.locales[0]
@@ -513,15 +516,15 @@ private fun Part(raw: RawContact, accounts: List<AccountInfo>, linkedTitle: Stri
     }
 }
 
-/** Label above, value below, so that long values wrap. A long press copies [value]. */
+/** Label above, value below, so that long values wrap. A long press copies [value], if there is an [onCopy]. */
 @Composable
-private fun Field(label: String, value: String, shown: String = value, onCopy: (label: String, value: String) -> Unit) {
+private fun Field(label: String, value: String, shown: String = value, onCopy: ((label: String, value: String) -> Unit)?) {
     val c = clearColors
     Column(
         Modifier
             .fillMaxWidth()
             // A Custom field may have no value.
-            .then(if (value.isEmpty()) Modifier else Modifier.copyOnLongPress { onCopy(label, value) })
+            .then(if (value.isEmpty() || onCopy == null) Modifier else Modifier.copyOnLongPress { onCopy(label, value) })
             .semantics(mergeDescendants = true) { }
             .heightIn(min = 48.dp)
             .padding(horizontal = 16.dp, vertical = 6.dp),
