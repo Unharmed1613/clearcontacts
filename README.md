@@ -13,6 +13,7 @@ A plain address book for Android. It works directly on the contacts that are alr
 - Import and export vCard files (`.vcf`).
 - Suggest duplicates, and link or merge them.
 - Move a contact to another account.
+- Work together with other apps: save a number from the phone app as a new contact or add it to one that is there, let an app have a contact, number, email or postal address chosen, and show or edit a contact for it. Nothing is saved before you tap on save.
 - List birthdays and remind of them once a day, if you switch that on.
 
 The app is in English and German and runs on Android 8.0 and newer.
@@ -22,6 +23,8 @@ The app is in English and German and runs on Android 8.0 and newer.
 - It does not sync. It shows the contacts of accounts that other apps sync, for example Google through the Google account, or Nextcloud through [DAVx⁵](https://www.davx5.com).
 - It has no groups and no widget. It is not a phone app: there is no dial pad and no call log.
 - When contacts are moved or merged, some data cannot go along, such as group memberships when moving. The app names that beforehand.
+- It does not take over from another contacts app by itself. The first time an app asks for a contact, Android lets you choose which one is to answer. Apps can also insist on a certain contacts app.
+- On Android 17, apps made for that version get the system's own picker when they have a contact chosen, not clearcontacts.
 - Reminders can come up to an hour late, or later with battery saver, because the app does without the permission for exact alarms.
 
 ## Permissions
