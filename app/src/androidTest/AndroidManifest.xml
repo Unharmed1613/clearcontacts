@@ -38,6 +38,9 @@
             <meta-data
                 android:name="android.content.SyncAdapter"
                 android:resource="@xml/test_sync_adapter" />
+            <meta-data
+                android:name="android.provider.CONTACTS_STRUCTURE"
+                android:resource="@xml/test_contacts_structure" />
         </service>
     </application>
 </manifest>

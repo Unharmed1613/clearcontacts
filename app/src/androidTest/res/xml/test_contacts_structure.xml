@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Tells contacts apps that contacts can be edited here; without an edit schema an account takes no new ones. -->
+<ContactsAccountType xmlns:android="http://schemas.android.com/apk/res/android">
+    <EditSchema>
+        <DataKind kind="name" maxOccurs="1" />
+        <DataKind kind="phone" />
+    </EditSchema>
+</ContactsAccountType>

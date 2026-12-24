@@ -82,7 +82,7 @@ class ContactWriter(private val resolver: ContentResolver, private val accounts:
     suspend fun create(account: AccountRef, rows: List<DataRow>, starred: Boolean = false, calls: CallOptions = CallOptions(), mayLightenPhoto: Boolean = true): WriteResult = write {
         // Android would accept an unknown Account and drop its Contacts the next time it checks the Accounts.
         val kind = accounts.kindOf(account) ?: return@write WriteResult.Rejected
-        if (kind == AccountKind.SYNCED && !accounts.sendsBack(account)) return@write WriteResult.Rejected
+        if (kind == AccountKind.SYNCED && !accounts.keeps(account)) return@write WriteResult.Rejected
         val (photos, others) = rows.partition { it.mimeType == MimeTypes.PHOTO }
         val photo = (photos.firstOrNull { it.isPrimary } ?: photos.firstOrNull())?.let(::withFittingPhoto)
         val kept = others + listOfNotNull(photo)

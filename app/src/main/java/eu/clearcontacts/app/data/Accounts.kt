@@ -45,6 +45,12 @@ private fun isKnownPlace(type: String) = type == "com.google" || type.endsWith("
 internal fun isContactPlace(type: String, uploads: Boolean, hasEditSchema: Boolean): Boolean =
     uploads && (hasEditSchema || isKnownPlace(type))
 
+/** An Account of an [app] that syncs or holds Contacts; new ones only go where they are kept. */
+internal fun syncedAccount(ref: AccountRef, app: String?, uploads: Boolean, hasEditSchema: Boolean, isSignedIn: Boolean): AccountInfo {
+    val isPlace = isContactPlace(ref.type.orEmpty(), uploads, hasEditSchema)
+    return AccountInfo(ref, AccountKind.SYNCED, ref.name ?: ref.type.orEmpty(), writable = uploads, acceptsNew = isPlace && isSignedIn, app, isPlace)
+}
+
 /** The Accounts that Contacts can be stored in. What may not be read counts as not there. */
 class Accounts(context: Context) {
     private val context = context.applicationContext
@@ -71,17 +77,14 @@ class Accounts(context: Context) {
                     acceptsNew = ref == device && !locked,
                 )
                 else -> {
-                    val writable = uploads[ref.type] == true
-                    val type = ref.type.orEmpty()
-                    val authenticator = authenticators[type]
-                    AccountInfo(
+                    val sendsOn = uploads[ref.type] == true
+                    val authenticator = authenticators[ref.type]
+                    syncedAccount(
                         ref,
-                        AccountKind.SYNCED,
-                        ref.name ?: type,
-                        writable,
-                        acceptsNew = writable && ref in synced,
                         app = authenticator?.let { readOr(null) { context.packageManager.getText(it.packageName, it.labelId, null)?.toString() } },
-                        isPlace = isContactPlace(type, writable, hasEditSchema = writable && authenticator != null && hasEditSchema(authenticator.packageName)),
+                        uploads = sendsOn,
+                        hasEditSchema = sendsOn && authenticator != null && hasEditSchema(authenticator.packageName),
+                        isSignedIn = ref in synced,
                     )
                 }
             }
@@ -121,8 +124,11 @@ class Accounts(context: Context) {
         else -> null
     }
 
-    /** True if changes to Contacts in the synced Account [ref] are sent back to where it syncs from. */
-    internal fun sendsBack(ref: AccountRef): Boolean = contactSyncTypes()[ref.type] == true
+    /** True if the synced Account [ref] keeps Contacts and sends them back to where it syncs from. */
+    internal fun keeps(ref: AccountRef): Boolean {
+        val uploads = contactSyncTypes()[ref.type] == true
+        return uploads && isContactPlace(ref.type.orEmpty(), uploads, manager.authenticatorTypes.any { it.type == ref.type && hasEditSchema(it.packageName) })
+    }
 
     private fun deviceAccount(): AccountRef =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
