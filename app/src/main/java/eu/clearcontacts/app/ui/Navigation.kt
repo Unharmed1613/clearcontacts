@@ -37,7 +37,9 @@ import eu.clearcontacts.app.ui.duplicates.DuplicatesScreen
 import eu.clearcontacts.app.ui.duplicates.PairScreen
 import eu.clearcontacts.app.ui.duplicates.duplicatesViewModel
 import eu.clearcontacts.app.ui.edit.EditScreen
+import eu.clearcontacts.app.ui.edit.EditUndo
 import eu.clearcontacts.app.ui.edit.SaveOutcome
+import eu.clearcontacts.app.ui.history.HistoryScreen
 import eu.clearcontacts.app.ui.info.InfoScreen
 import eu.clearcontacts.app.ui.info.License
 import eu.clearcontacts.app.ui.info.LicenseScreen
@@ -86,6 +88,9 @@ sealed interface Route {
 
     /** One of the [Trash], in the file [fileName]. */
     @Serializable data class TrashEntry(val fileName: String) : Route
+
+    /** The [eu.clearcontacts.app.data.Version]s of all parts of the Contact that the Raw contact [rawId] belongs to. */
+    @Serializable data class History(val rawId: Long) : Route
 
     /** Moving the Contact that the Raw contact [rawId] belongs to. */
     @Serializable data class Move(val rawId: Long) : Route
@@ -220,6 +225,7 @@ fun ClearContactsNavHost(
                     // any more, and one being edited not be deleted.
                     onEdit = { rawId -> if (navController.shows(entry)) navController.navigate(Route.Edit(rawId)) { launchSingleTop = true } },
                     onExport = { rawId -> if (navController.shows(entry)) navController.navigate(Route.Export(rawId)) { launchSingleTop = true } },
+                    onHistory = { rawId -> if (navController.shows(entry)) navController.navigate(Route.History(rawId)) { launchSingleTop = true } },
                     onMove = { rawId -> if (navController.shows(entry)) navController.navigate(Route.Move(rawId)) { launchSingleTop = true } },
                     onDelete = { rawIds ->
                         if (navController.shows(entry) && navController.popBackStack<Route.Contact>(inclusive = true)) undoHost.delete(rawIds)
@@ -334,6 +340,20 @@ fun ClearContactsNavHost(
                         if (navController.shows(entry) && navController.popBackStack<Route.TrashEntry>(inclusive = true)) {
                             undoHost.tell(R.string.trash_restored)
                             navController.navigate(Route.Contact(rawId))
+                        }
+                    },
+                )
+            }
+            composable<Route.History> { entry ->
+                HistoryScreen(
+                    entry.toRoute<Route.History>().rawId,
+                    onBack = { navController.popBackStack<Route.History>(inclusive = true) },
+                    onDone = { result ->
+                        if (navController.shows(entry) && navController.popBackStack<Route.History>(inclusive = true)) {
+                            val text = if (result.hasLostPhoto) R.string.history_photo_lost else R.string.history_done
+                            val before = result.before
+                            val after = result.after
+                            if (before != null && after != null) undoHost.offer(text) { EditUndo(before, after).run(app.writer) } else undoHost.tell(text, isLong = true)
                         }
                     },
                 )

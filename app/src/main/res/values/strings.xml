@@ -182,6 +182,16 @@
     <string name="trash_delete">Delete for good</string>
     <string name="trash_delete_ask">Delete “%1$s” for good? Its history is deleted as well. This cannot be undone.</string>
     <string name="trash_clear">Empty trash</string>
+    <string name="history">History</string>
+    <string name="history_hint">Earlier versions from the last 30 days, as far as they differ from now. Changes by other apps and devices are not included.</string>
+    <string name="history_empty">There is no earlier version.</string>
+    <string name="history_edit">Before editing on %1$s</string>
+    <string name="history_merge">Before merging on %1$s</string>
+    <string name="history_restore">Before restoring on %1$s</string>
+    <string name="history_put_back">Bring back this version</string>
+    <string name="history_done">Earlier version brought back</string>
+    <string name="history_photo_lost">Brought back, but without the photo.</string>
+    <string name="history_changed">The contact has changed meanwhile. Please check the differences again.</string>
     <plurals name="trash_clear_ask">
         <item quantity="one">Delete %1$d contact for good? Its history is deleted as well. This cannot be undone.</item>
         <item quantity="other">Delete %1$d contacts for good? Their history is deleted as well. This cannot be undone.</item>

@@ -112,8 +112,8 @@ import java.util.Locale
 import kotlinx.coroutines.launch
 
 /**
- * One Contact with its Quick actions: the one that the Raw contact [rawId] belongs to, see [ContactViewModel]. [onExport] and
- * [onMove] get the Raw contact that it is about by then. Editing concerns one of its Raw contacts, whose id [onEdit] gets;
+ * One Contact with its Quick actions: the one that the Raw contact [rawId] belongs to, see [ContactViewModel]. [onExport], [onHistory]
+ * and [onMove] get the Raw contact that it is about by then. Editing concerns one of its Raw contacts, whose id [onEdit] gets;
  * deleting all that can be deleted, whose ids [onDelete] gets after the user has agreed. [onUnlinked] gets the result of
  * separating the parts, and their ids.
  */
@@ -124,6 +124,7 @@ fun ContactScreen(
     onBack: () -> Unit,
     onEdit: (Long) -> Unit,
     onExport: (Long) -> Unit,
+    onHistory: (Long) -> Unit,
     onMove: (Long) -> Unit,
     onDelete: (List<Long>) -> Unit,
     onUnlinked: (WriteResult, List<Long>) -> Unit,
@@ -206,6 +207,7 @@ fun ContactScreen(
                         OverflowMenu(
                             listOfNotNull(
                                 MenuEntry(R.string.export) { onExport(shown.rawId) },
+                                MenuEntry(R.string.history) { onHistory(shown.rawId) },
                                 // Also if it cannot be moved: the screen says why.
                                 MenuEntry(R.string.move) { onMove(shown.rawId) },
                                 if (shown.contact.raws.size > 1) MenuEntry(R.string.unlink, unlink) else null,

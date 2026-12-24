@@ -181,6 +181,16 @@
     <string name="trash_delete">Endgültig löschen</string>
     <string name="trash_delete_ask">„%1$s“ endgültig löschen? Auch der Verlauf wird gelöscht. Das lässt sich nicht rückgängig machen.</string>
     <string name="trash_clear">Papierkorb leeren</string>
+    <string name="history">Verlauf</string>
+    <string name="history_hint">Frühere Stände aus den letzten 30 Tagen, soweit sie sich von jetzt unterscheiden. Änderungen durch andere Apps und Geräte stehen nicht darin.</string>
+    <string name="history_empty">Es gibt keinen früheren Stand.</string>
+    <string name="history_edit">Vor dem Bearbeiten am %1$s</string>
+    <string name="history_merge">Vor dem Zusammenführen am %1$s</string>
+    <string name="history_restore">Vor dem Wiederherstellen am %1$s</string>
+    <string name="history_put_back">Diesen Stand zurückholen</string>
+    <string name="history_done">Früherer Stand zurückgeholt</string>
+    <string name="history_photo_lost">Zurückgeholt, aber ohne das Foto.</string>
+    <string name="history_changed">Der Kontakt hat sich inzwischen geändert. Bitte prüfe die Unterschiede noch einmal.</string>
     <plurals name="trash_clear_ask">
         <item quantity="one">%1$d Kontakt endgültig löschen? Auch sein Verlauf wird gelöscht. Das lässt sich nicht rückgängig machen.</item>
         <item quantity="other">%1$d Kontakte endgültig löschen? Auch ihr Verlauf wird gelöscht. Das lässt sich nicht rückgängig machen.</item>

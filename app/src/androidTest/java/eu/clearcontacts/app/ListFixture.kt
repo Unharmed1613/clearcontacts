@@ -30,8 +30,6 @@ import eu.clearcontacts.app.data.ContactReader
 import eu.clearcontacts.app.data.ContactsState
 import eu.clearcontacts.app.data.Failure
 import eu.clearcontacts.app.data.Reason
-import eu.clearcontacts.app.data.RestoreState
-import eu.clearcontacts.app.data.SafetyCopy
 import eu.clearcontacts.app.data.Settings
 import eu.clearcontacts.app.data.WriteResult
 import eu.clearcontacts.app.ui.safety.finished
@@ -39,7 +37,6 @@ import eu.clearcontacts.app.ui.theme.ClearContactsTheme
 import eu.clearcontacts.app.ui.theme.clearColors
 import java.io.ByteArrayOutputStream
 import java.io.File
-import java.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
@@ -214,10 +211,9 @@ class ListFixture {
             withoutPhoto = listOf("ZZ Test Foto"), end = BulkEnd.Stopped, withoutLink = listOf("ZZ Test Link A"),
             linkedToo = listOf("ZZ Test Hans"), maybeLinked = listOf("ZZ Test Emma", "ZZ Test Emil"),
         )
-        val state = RestoreState.Finished(SafetyCopy(File("none"), Instant.now(), Reason.MERGE, 1), total = 20, Result.success(result))
         instrumentation.runOnMainSync {
             activity.setContent {
-                ClearContactsTheme { LazyColumn(Modifier.fillMaxSize().background(clearColors.page).safeDrawingPadding()) { finished(state, onDone = {}) } }
+                ClearContactsTheme { LazyColumn(Modifier.fillMaxSize().background(clearColors.page).safeDrawingPadding()) { finished(total = 20, Result.success(result), onDone = {}) } }
             }
         }
         delay(InstrumentationRegistry.getArguments().getString("millis")?.toLong() ?: 15_000)
