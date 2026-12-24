@@ -60,12 +60,16 @@ _Avoid_: batch, mass edit
 The copy of all **Contacts** that clearcontacts makes by itself before a **Bulk change**.
 _Avoid_: backup, export (an export is a file the user asks for)
 
+**Trash**:
+**Contacts** deleted in clearcontacts within the last 30 days, which can be restored. Deletions made elsewhere never appear in it.
+_Avoid_: recycle bin, archive
+
+**Version**:
+A **Raw contact** as it was before clearcontacts changed it, kept for 30 days. All versions of a **Contact** are its history.
+_Avoid_: revision, snapshot
+
 ## Later
 
 **Group**:
 A named set of **Contacts**, such as family or work. Groups with the same name in different **Accounts** count as one.
 _Avoid_: label, tag, category
-
-**Trash**:
-**Contacts** deleted in clearcontacts within the last 30 days, which can be restored. Deletions made elsewhere never appear in it.
-_Avoid_: recycle bin, archive

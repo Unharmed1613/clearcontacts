@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- API 31+. Only the settings are backed up; safety copies (files/safety) hold contact data and stay on the phone. -->
+<!-- API 31+. Only the settings are backed up; safety copies, trash and history (files/safety, files/trash, files/history) hold contact data and stay on the phone. -->
 <data-extraction-rules>
     <cloud-backup>
         <include domain="file" path="datastore/" />

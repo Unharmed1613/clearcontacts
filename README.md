@@ -20,7 +20,7 @@ The app is in English and German and runs on Android 8.0 and newer.
 ## What it does not do
 
 - It does not sync. It shows the contacts of accounts that other apps sync, for example Google through the Google account, or Nextcloud through [DAVx⁵](https://www.davx5.com).
-- It has no trash, no history, no groups and no widget. It is not a phone app: there is no dial pad and no call log.
+- It has no groups and no widget. It is not a phone app: there is no dial pad and no call log.
 - When contacts are moved or merged, some data cannot go along, such as group memberships when moving. The app names that beforehand.
 - Reminders can come up to an hour late, or later with battery saver, because the app does without the permission for exact alarms.
 
@@ -43,10 +43,23 @@ The limits:
 
 - Only the last three copies with contacts in them are kept. There can be a few more while you clean up duplicates, and the copy of a restore that was cut off stays until the app has told you about it. A copy made for an action that changed nothing at all is deleted again.
 - They are in the app's own storage. **Uninstalling the app deletes them**, and Android's backup leaves them out. They do not replace a backup elsewhere.
-- There is no copy before you edit or delete a single contact. A deletion can be taken back for a moment, and usually an edit as well; the app says when it cannot.
 - Not in them: groups, data that other apps keep with a contact, ringtones, the setting for sending calls to voicemail, the SIM card chosen for a number, the protection of entries against changes, and a few rare details such as the office location of a company.
 - A photo that cannot be read in full is only in them as a small image, or missing.
 - Restoring creates deleted contacts anew. Contacts added since then stay as they are.
+
+## Trash and history
+
+What clearcontacts itself deletes or changes can be taken back for 30 days.
+
+- **Trash:** contacts that you delete, and those that go when two are merged. If a contact cannot be put into the trash, it is not deleted. A restored contact is always a new one, for Google and other apps as well, and never replaces another contact.
+- **History:** each contact as it was before you edited it, before another one was merged into it, and before it was restored. You see what would change and can bring back an earlier version. The favorite star and links are not part of it.
+
+Their limits:
+
+- They only know what clearcontacts does. Deletions and changes by Google, other apps or other devices are not in them; look in the trash of that provider.
+- Like safety copies, they are in the app's own storage. **Uninstalling the app deletes them**, and Android's backup leaves them out.
+- The same data is missing as in safety copies. When you bring back an earlier version, all of that stays as it is, because the contact itself stays.
+- If a sync gives a contact a new number inside Android, its history can no longer be found.
 
 ## Building
 

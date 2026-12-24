@@ -62,6 +62,14 @@ class ClearContactsApp : Application() {
         scope.launch(Dispatchers.IO) {
             safetyCopies.removeUnfinished()
             shareFiles.removeOld()
+            // Each on its own, so that a problem with one does not keep the other from being tidied up.
+            for (store in listOf(trashStore, historyStore)) try {
+                store.tidyUp()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logProblem("Tidying up what was kept failed", e)
+            }
         }
         scope.launch(Dispatchers.IO) {
             try {
