@@ -13,6 +13,7 @@ import eu.clearcontacts.app.data.ContactsState
 import eu.clearcontacts.app.data.Exports
 import eu.clearcontacts.app.data.FoundTwice
 import eu.clearcontacts.app.data.History
+import eu.clearcontacts.app.data.HistoryRestore
 import eu.clearcontacts.app.data.Imports
 import eu.clearcontacts.app.data.InOrder
 import eu.clearcontacts.app.data.Merging
@@ -101,6 +102,7 @@ class ClearContactsApp : Application() {
     val trashRestore by lazy { TrashRestore(trashStore, restoring, accounts::all, bulkActions, history) }
     private val historyStore by lazy { CardStore(File(filesDir, "history"), cardFiles) }
     val history by lazy { History(historyStore) }
+    val historyRestore by lazy { HistoryRestore(historyStore, restoring, pendingDelete, history) }
     val restoring by lazy { Restoring(safetyCopies, reader, writer, accounts, PhotoOrigins(File(filesDir, "photo-origins"))) { deviceCountryCode(this) } }
     val bulkActions by lazy {
         BulkActions(

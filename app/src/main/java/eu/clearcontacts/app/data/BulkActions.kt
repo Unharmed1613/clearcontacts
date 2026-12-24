@@ -1,6 +1,5 @@
 package eu.clearcontacts.app.data
 
-import android.content.OperationApplicationException
 import android.os.TransactionTooLargeException
 import eu.clearcontacts.app.core.AccountRef
 import eu.clearcontacts.app.core.CallOptions
@@ -699,10 +698,6 @@ class BulkActions(
         if (!hasPhoto || !hasMore || !result.canBeDueToPhoto()) return Written(result)
         return Written(steps.attempt { write(false) }, hasLostPhoto = true)
     }
-
-    /** Only for what surely left nothing behind, so that a second attempt cannot create the Contact twice. */
-    private fun WriteResult.canBeDueToPhoto() = this is WriteResult.Failed &&
-        (cause is IllegalArgumentException || cause is OperationApplicationException || cause is TransactionTooLargeException)
 
     /** True as well if that cannot be found out: then only the Contacts that fail are left out. */
     private suspend fun stillTakesNew(target: AccountRef): Boolean = try {

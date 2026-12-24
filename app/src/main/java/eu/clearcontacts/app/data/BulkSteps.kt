@@ -129,3 +129,7 @@ internal class BulkSteps(private val phone: RestoreAccess, private val onProblem
         carefully("Reading a photo that was just written failed") { phone.photoWritten(rawId, hash) }
     }
 }
+
+/** Whether it may work without the photo. Only for what surely left nothing behind, so that a second attempt cannot create the Contact twice. */
+internal fun WriteResult.canBeDueToPhoto() = this is WriteResult.Failed &&
+    (cause is IllegalArgumentException || cause is OperationApplicationException || cause is TransactionTooLargeException)
