@@ -13,6 +13,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import eu.clearcontacts.app.core.Contact
 import eu.clearcontacts.app.data.isOwnFile
+import eu.clearcontacts.app.request.Shown
+import eu.clearcontacts.app.request.contactUriOf
 import eu.clearcontacts.app.ui.ClearContactsNavHost
 import eu.clearcontacts.app.ui.Route
 import eu.clearcontacts.app.ui.theme.ClearContactsTheme
@@ -24,6 +26,9 @@ class MainActivity : ComponentActivity() {
 
     /** Where a tapped reminder leads, until that is open. */
     private var reminded by mutableStateOf<Route?>(null)
+
+    /** A Contact that another app wants to have shown, until it is. */
+    private var shown by mutableStateOf<Shown?>(null)
 
     override fun onStart() {
         super.onStart()
@@ -47,10 +52,11 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) {
             received = vCardOf(intent)
             reminded = remindedOf(intent)
+            shown = shownOf(intent, isOnly = true)
         }
         setContent {
             ClearContactsTheme {
-                ClearContactsNavHost(received, onReceived = { received = null }, reminded, onReminded = { reminded = null })
+                ClearContactsNavHost(received, onReceived = { received = null }, reminded, onReminded = { reminded = null }, shown, onShown = { shown = null })
             }
         }
     }
@@ -60,6 +66,7 @@ class MainActivity : ComponentActivity() {
         setIntent(intent)
         vCardOf(intent)?.let { received = it }
         remindedOf(intent)?.let { reminded = it }
+        shownOf(intent, isOnly = false)?.let { shown = it }
     }
 
     companion object {
@@ -90,5 +97,9 @@ private val Intent.isRepeated get() = flags and Intent.FLAG_ACTIVITY_LAUNCHED_FR
 private fun Context.vCardOf(intent: Intent): Uri? = intent.data?.takeIf {
     intent.action == Intent.ACTION_VIEW && it.scheme == ContentResolver.SCHEME_CONTENT && !isOwnFile(it) &&
         // The access is not repeated.
-        !intent.isRepeated
+        !intent.isRepeated && contactUriOf(intent) == null
 }
+
+/** The Contact that another app wants to have shown with [intent]. */
+private fun Context.shownOf(intent: Intent, isOnly: Boolean): Shown? =
+    if (intent.action != Intent.ACTION_VIEW || intent.isRepeated) null else contactUriOf(intent)?.let { Shown(it, isOnly) }

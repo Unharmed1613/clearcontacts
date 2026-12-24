@@ -618,4 +618,5 @@
     <string name="prefill_known">Die Angaben der anderen App stehen schon in diesem Kontakt.</string>
     <string name="add_to_contact">Zu Kontakt hinzufügen</string>
     <string name="add_to_read_only">Dieser Kontakt lässt sich nicht ändern.</string>
+    <string name="contact_not_shown">Diesen Kontakt kann clearcontacts nicht öffnen.</string>
 </resources>

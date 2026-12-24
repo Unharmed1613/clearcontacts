@@ -29,6 +29,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,7 +57,9 @@ import eu.clearcontacts.app.data.AccountInfo
 import eu.clearcontacts.app.data.ContactsState
 import eu.clearcontacts.app.data.deviceCountryCode
 import eu.clearcontacts.app.request.Request
+import eu.clearcontacts.app.request.Resolved
 import eu.clearcontacts.app.request.pickResult
+import eu.clearcontacts.app.request.resolve
 import eu.clearcontacts.app.request.savedResult
 import eu.clearcontacts.app.request.savedText
 import eu.clearcontacts.app.ui.ChoiceDialog
@@ -83,6 +86,7 @@ fun RequestNavHost(request: Request, onAnswer: (Intent?) -> Unit, onCancel: () -
         is Request.Pick -> WithContacts { PickScreen(request.kind, onAnswer, onCancel) }
         is Request.Create -> Form(rawId = null, request.prefill, onBack = onCancel, onAnswer)
         is Request.AddTo -> AddToNavHost(request.prefill, onAnswer, onCancel)
+        is Request.Edit -> WithContacts { EditFound(request, onAnswer, onCancel) }
     }
 }
 
@@ -188,6 +192,28 @@ private fun AddToNavHost(prefill: Prefill, onAnswer: (Intent?) -> Unit, onCancel
             Form(rawId, prefill, onBack = { navController.popBackStack<Route.Edit>(inclusive = true) }, onAnswer)
         }
     }
+}
+
+/** The form for the Contact at the address in [request], or for the part of it that the address names. */
+@Composable
+private fun EditFound(request: Request.Edit, onAnswer: (Intent?) -> Unit, onCancel: () -> Unit) {
+    val context = LocalContext.current
+    val app = context.applicationContext as ClearContactsApp
+    var rawId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var found by remember { mutableStateOf<Contact?>(null) }
+    LaunchedEffect(request) {
+        if (rawId != null) return@LaunchedEffect
+        when (val resolved = app.resolve(request.uri)) {
+            // A single part is all there is to ask about if the address names it.
+            is Resolved.Found -> found = resolved.contact.run { if (resolved.rawId == null) this else copy(raws = raws.filter { it.id == resolved.rawId }) }
+            Resolved.Unknown -> {
+                Toast.makeText(context, R.string.contact_not_shown, Toast.LENGTH_LONG).show()
+                onCancel()
+            }
+        }
+    }
+    val chosen = rawId
+    if (chosen != null) Form(chosen, request.prefill, onBack = onCancel, onAnswer) else found?.let { PartToEdit(it, onDismiss = onCancel, onChoose = { id -> rawId = id }) }
 }
 
 /** Finds out which part of [contact] is to be edited, and only asks if it has several. */

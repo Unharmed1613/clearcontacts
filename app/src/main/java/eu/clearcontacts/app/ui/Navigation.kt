@@ -1,12 +1,18 @@
 package eu.clearcontacts.app.ui
 
 import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -30,6 +36,9 @@ import eu.clearcontacts.app.data.MoveState
 import eu.clearcontacts.app.data.RestoreState
 import eu.clearcontacts.app.data.WriteResult
 import eu.clearcontacts.app.data.finishedRequest
+import eu.clearcontacts.app.request.Resolved
+import eu.clearcontacts.app.request.Shown
+import eu.clearcontacts.app.request.resolve
 import eu.clearcontacts.app.ui.accounts.AccountsScreen
 import eu.clearcontacts.app.ui.birthdays.BirthdaysScreen
 import eu.clearcontacts.app.ui.contact.ContactScreen
@@ -115,7 +124,8 @@ sealed interface Route {
 
 /**
  * [received] is a vCard file from another app that is to be opened, [reminded] the screen that a tapped reminder leads to;
- * [onReceived] and [onReminded] are called as soon as that is done.
+ * [onReceived] and [onReminded] are called as soon as that is done, and so is [onShown] for [shown], a Contact that another app
+ * wants to have shown.
  */
 @Composable
 fun ClearContactsNavHost(
@@ -123,6 +133,8 @@ fun ClearContactsNavHost(
     onReceived: () -> Unit,
     reminded: Route?,
     onReminded: () -> Unit,
+    shown: Shown?,
+    onShown: () -> Unit,
     navController: NavHostController = rememberNavController(),
 ) {
     val app = LocalContext.current.applicationContext as ClearContactsApp
@@ -171,6 +183,27 @@ fun ClearContactsNavHost(
         navController.navigate(reminded) { launchSingleTop = reminded !is Route.Contact }
         onReminded()
     }
+    val context = LocalContext.current
+    val activity = checkNotNull(LocalActivity.current)
+    // The screen from which Back leads to the other app instead of to the list.
+    var shownAlone by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(shown) {
+        if (shown == null) return@LaunchedEffect
+        // Until then the user may still have to allow it.
+        app.reader.state.first { it is ContactsState.Ready }
+        when (val resolved = app.resolve(shown.uri)) {
+            is Resolved.Found -> {
+                navController.navigate(Route.Contact(resolved.rawId ?: resolved.contact.namedAfter.id))
+                if (shown.isOnly) shownAlone = navController.currentBackStackEntry?.id
+            }
+            Resolved.Unknown -> {
+                // A toast, because it has to outlive this app being closed.
+                Toast.makeText(context, R.string.contact_not_shown, Toast.LENGTH_LONG).show()
+                if (shown.isOnly) activity.finish()
+            }
+        }
+        onShown()
+    }
     val interrupted by app.interruptedMove.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     interrupted?.let { found ->
@@ -216,11 +249,13 @@ fun ClearContactsNavHost(
             }
             composable<Route.Contact> { entry ->
                 val route = entry.toRoute<Route.Contact>()
+                val isShownAlone = entry.id == shownAlone
+                BackHandler(enabled = isShownAlone) { activity.finish() }
                 ContactScreen(
                     rawId = route.rawId,
                     snackbar = undoHost.snackbar,
                     // By name, so that leaving twice does not close the list as well.
-                    onBack = { navController.popBackStack<Route.Contact>(inclusive = true) },
+                    onBack = { if (isShownAlone) activity.finish() else navController.popBackStack<Route.Contact>(inclusive = true) },
                     // While it fades out a screen can still be tapped. A contact being deleted must not be edited
                     // any more, and one being edited not be deleted.
                     onEdit = { rawId -> if (navController.shows(entry)) navController.navigate(Route.Edit(rawId)) { launchSingleTop = true } },
