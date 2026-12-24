@@ -611,4 +611,8 @@
     <string name="info_source_open">Source code on GitHub</string>
     <string name="info_libraries">Parts made by others</string>
     <string name="info_libraries_text">clearcontacts is built with these libraries, each under its own license. Tap one to read the text of its license.</string>
+    <string name="pick_contact">Choose a contact</string>
+    <string name="pick_empty_phone">No contact has a phone number.</string>
+    <string name="pick_empty_email">No contact has an email address.</string>
+    <string name="pick_empty_address">No contact has an address.</string>
 </resources>

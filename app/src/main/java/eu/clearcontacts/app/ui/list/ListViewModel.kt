@@ -47,7 +47,12 @@ private class Visible(val contacts: List<Contact>, countryCode: String, val allH
 
 private const val QUERY = "query"
 
-class ListViewModel(application: Application, private val saved: SavedStateHandle) : AndroidViewModel(application) {
+/** Lists only the Contacts that it [accepts]. */
+class ListViewModel @JvmOverloads constructor(
+    application: Application,
+    private val saved: SavedStateHandle,
+    private val accepts: (Contact) -> Boolean = { true },
+) : AndroidViewModel(application) {
     private val app = application as ClearContactsApp
 
     private val typed = mutableStateOf(saved.get<String>(QUERY).orEmpty())
@@ -66,7 +71,7 @@ class ListViewModel(application: Application, private val saved: SavedStateHandl
         app.settings.hiddenAccounts.distinctUntilChanged(),
     ) { state, hidden ->
         val contacts = state.contacts.withoutAccounts(hidden)
-        Visible(contacts, deviceCountryCode(application), allHidden = contacts.isEmpty() && state.contacts.isNotEmpty())
+        Visible(contacts.filter(accepts), deviceCountryCode(application), allHidden = contacts.isEmpty() && state.contacts.isNotEmpty())
     }
 
     private val sorted = combine(visible, app.settings.sortOrder.distinctUntilChanged()) { visible, sort ->

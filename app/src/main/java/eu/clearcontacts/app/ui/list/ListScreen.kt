@@ -1,6 +1,7 @@
 package eu.clearcontacts.app.ui.list
 
 import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -63,6 +64,8 @@ import eu.clearcontacts.app.R
 import eu.clearcontacts.app.core.Contact
 import eu.clearcontacts.app.core.NameOrder
 import eu.clearcontacts.app.core.title
+import eu.clearcontacts.app.ui.BackButton
+import eu.clearcontacts.app.ui.ClearTopBar
 import eu.clearcontacts.app.ui.ContactPhoto
 import eu.clearcontacts.app.ui.MenuEntry
 import eu.clearcontacts.app.ui.OverflowMenu
@@ -73,13 +76,17 @@ import kotlinx.coroutines.launch
 
 /**
  * All visible Contacts with a search field. What leads to another screen only appears once it is
- * given: the ⋮ menu with [menu] entries, (+) with [onAdd], tappable rows with [onOpenContact].
+ * given: the ⋮ menu with [menu] entries, (+) with [onAdd], tappable rows with [onOpenContact]. Where the list is there to
+ * choose from, [title] says for what and [onBack] leaves it; [emptyText] is for when there is nobody to list.
  */
 @Composable
 fun ListScreen(
     menu: List<MenuEntry> = emptyList(),
     onAdd: (() -> Unit)? = null,
     onOpenContact: ((Contact) -> Unit)? = null,
+    title: String? = null,
+    onBack: (() -> Unit)? = null,
+    @StringRes emptyText: Int = R.string.empty_contacts,
     viewModel: ListViewModel = viewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -90,7 +97,12 @@ fun ListScreen(
     Scaffold(
         containerColor = c.page,
         contentWindowInsets = WindowInsets.safeDrawing,
-        topBar = { SearchBar(viewModel.query, onQueryChange = { viewModel.query = it }, menu) },
+        topBar = {
+            Column {
+                if (title != null) ClearTopBar(title, navigationIcon = { onBack?.let { BackButton(it) } })
+                SearchBar(viewModel.query, onQueryChange = { viewModel.query = it }, menu, isOnTop = title == null)
+            }
+        },
         floatingActionButton = {
             if (onAdd != null) {
                 FloatingActionButton(onClick = onAdd, containerColor = c.action, contentColor = c.onAction) {
@@ -106,7 +118,7 @@ fun ListScreen(
                 state.isUnreadable -> ContactsUnreadable(viewModel::retry)
                 content == null -> Unit
                 state.allHidden -> Message(stringResource(R.string.empty_hidden))
-                content.jumps.isEmpty() -> Message(stringResource(R.string.empty_contacts))
+                content.jumps.isEmpty() -> Message(stringResource(emptyText))
                 search == null -> Groups(content, listState, state.displayOrder, onOpenContact)
                 search.hits.isEmpty() -> Message(stringResource(R.string.empty_search))
                 else -> Hits(search, state.displayOrder, onOpenContact)
@@ -115,13 +127,14 @@ fun ListScreen(
     }
 }
 
+/** If it [isOnTop], it is the one that keeps clear of the status bar. */
 @Composable
-private fun SearchBar(query: String, onQueryChange: (String) -> Unit, menu: List<MenuEntry>) {
+private fun SearchBar(query: String, onQueryChange: (String) -> Unit, menu: List<MenuEntry>, isOnTop: Boolean) {
     val c = clearColors
     val keyboard = LocalSoftwareKeyboardController.current
     Row(
         Modifier
-            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(if (isOnTop) WindowInsetsSides.Top + WindowInsetsSides.Horizontal else WindowInsetsSides.Horizontal))
             .padding(start = 16.dp, end = if (menu.isEmpty()) 16.dp else 4.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
