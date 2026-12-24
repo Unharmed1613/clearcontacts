@@ -4,9 +4,12 @@ import eu.clearcontacts.app.core.DataRow
 import eu.clearcontacts.app.core.MimeTypes
 import eu.clearcontacts.app.core.RawContact
 import eu.clearcontacts.app.core.RowChange
+import eu.clearcontacts.app.core.inverse
 import eu.clearcontacts.app.core.photoHash
 import eu.clearcontacts.app.core.photoWrite
 import java.io.File
+import java.io.IOException
+import java.io.OutputStream
 import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.test.TestScope
@@ -25,7 +28,13 @@ class HistoryRestoreTest {
 
     private var now = Instant.parse("2026-12-24T12:00:00Z")
     private val phone = FakePhone()
-    private val files = CardFiles({ it }, { raw -> raw.rows.firstOrNull { it.mimeType == MimeTypes.PHOTO }?.blob }, { _, _ -> })
+    private var isFull = false
+
+    private object Full : OutputStream() {
+        override fun write(b: Int) = throw IOException("No space left")
+    }
+
+    private val files = CardFiles({ it }, { raw -> raw.rows.firstOrNull { it.mimeType == MimeTypes.PHOTO }?.blob }, { _, _ -> }, { if (isFull) Full else it })
     private val store by lazy { CardStore(File(folder.root, "history"), files, { now }) }
     private val history by lazy { History(store, onProblem = { _, _ -> }) }
     private val pendingDelete = PendingDelete(TestScope()) { error("not used") }
@@ -216,5 +225,52 @@ class HistoryRestoreTest {
         phone.raws -= anna
 
         assertEquals(emptyList<Version>(), versions(anna))
+    }
+
+    @Test
+    fun `undoing brings back the whole photo`() = runTest {
+        val anna = phone.add(phone.name("Anna"))
+        edit(anna, raw(anna).photoWrite(phone.photo(5).blob!!))
+        val photo = raw(anna).rows.single { it.mimeType == MimeTypes.PHOTO }.blob!!
+
+        val done = putBack(versions(anna).single())
+        phone.update(done.after!!, inverse(done.before!!, done.after), null)
+
+        assertEquals(photo.toList(), raw(anna).rows.single { it.mimeType == MimeTypes.PHOTO }.blob!!.dropLast(1))
+    }
+
+    @Test
+    fun `an older photo is never offered for undoing`() = runTest {
+        val anna = phone.add(phone.name("Anna"))
+        edit(anna, raw(anna).photoWrite(phone.photo(5).blob!!))
+        val version = versions(anna).single()
+        putBack(version)
+        edit(anna, raw(anna).photoWrite(phone.photo(7).blob!!))
+        isFull = true
+
+        val done = putBack(versions(anna).first { it.kept == version.kept })
+
+        assertFalse(done.isKept)
+        assertNull(done.before)
+        assertNull(done.after)
+    }
+
+    @Test
+    fun `an id that is in another account by now is somebody else`() = runTest {
+        val anna = phone.add(phone.name("Anna"), phone.phone("0421 1"))
+        edit(anna, numberTo(anna, "0421 2"))
+        phone.edit(anna) { it.copy(account = phone.cloud) }
+
+        assertEquals(emptyList<Version>(), versions(anna))
+    }
+
+    @Test
+    fun `versions go along when a contact is moved to another account`() = runTest {
+        val anna = phone.add(phone.name("Anna"), phone.phone("0421 1"))
+        edit(anna, numberTo(anna, "0421 2"))
+        val moved = phone.add(phone.name("Anna"), phone.phone("0421 2"), account = phone.cloud)
+        history.follow(anna, moved)
+
+        assertEquals(1, versions(moved).size)
     }
 }

@@ -148,6 +148,21 @@ fun Difference.Changed.allows(now: Difference.Changed): Boolean {
 
 // --- Rows ---
 
+/** Whether [raw], which has the id of this card, is still what the card holds; the star and the photo do not count. */
+fun SafetyCard.isStill(raw: RawContact): Boolean =
+    card.meta?.account == raw.account && changedFrom(0, this, raw, emptyMap())?.changes.isNullOrEmpty()
+
+/**
+ * Whether [raw], which has the id of this card, can be the same one, perhaps changed: it is in the same Account and has the same
+ * name, or a number or email address of it. The id alone proves nothing, because Android may have numbered the contacts anew.
+ */
+fun SafetyCard.canBe(raw: RawContact): Boolean {
+    fun reach(rows: List<DataRow>) = rows.filter { it.mimeType == MimeTypes.PHONE || it.mimeType == MimeTypes.EMAIL }.mapNotNull { it.values[1] }
+    val title = titleOf(card.rows)
+    return isStill(raw) || card.meta?.account == raw.account &&
+        (title != null && title == titleOf(raw.rows) || reach(raw.rows).any { it in reach(card.rows) })
+}
+
 /** What counts of a row. Android moves the primary mark by itself, for example when that row is deleted; the default one is the user's choice. */
 private data class RowContent(val mimeType: String, val values: Map<Int, String>, val isDefault: Boolean)
 

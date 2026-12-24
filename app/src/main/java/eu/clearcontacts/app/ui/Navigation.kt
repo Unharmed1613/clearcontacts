@@ -350,7 +350,11 @@ fun ClearContactsNavHost(
                     onBack = { navController.popBackStack<Route.History>(inclusive = true) },
                     onDone = { result ->
                         if (navController.shows(entry) && navController.popBackStack<Route.History>(inclusive = true)) {
-                            val text = if (result.hasLostPhoto) R.string.history_photo_lost else R.string.history_done
+                            val text = when {
+                                !result.isKept -> if (result.hasLostPhoto) R.string.history_not_kept_photo_lost else R.string.history_not_kept
+                                result.hasLostPhoto -> R.string.history_photo_lost
+                                else -> R.string.history_done
+                            }
                             val before = result.before
                             val after = result.after
                             if (before != null && after != null) undoHost.offer(text) { EditUndo(before, after).run(app.writer) } else undoHost.tell(text, isLong = true)

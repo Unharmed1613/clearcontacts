@@ -78,7 +78,10 @@ fun TrashEntryScreen(fileName: String, onBack: () -> Unit, onRestored: (Long) ->
                 state.isGone -> item { Notice(stringResource(R.string.trash_gone), isProblem = true) }
                 // Whoever has it back is on the way to it.
                 entry == null || restoredId != null || state.isDeleted -> Unit
-                outcome?.isSuccess == true -> finished(entry.cards.size, outcome.map(PutBack::result), onBack)
+                outcome?.isSuccess == true -> {
+                    if (outcome.getOrNull()?.result?.withoutPhoto?.isNotEmpty() == true) item { Notice(stringResource(R.string.trash_photo_stays)) }
+                    finished(entry.cards.size, outcome.map(PutBack::result), onBack)
+                }
                 outcome != null -> {
                     item { Notice(stringResource(failureText(outcome.exceptionOrNull())), isProblem = true) }
                     item { MainButton(stringResource(R.string.done), onClick = viewModel::outcomeSeen) }

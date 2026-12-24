@@ -3,6 +3,7 @@ package eu.clearcontacts.app.data
 import eu.clearcontacts.app.core.Contact
 import eu.clearcontacts.app.core.RawContact
 import eu.clearcontacts.app.core.SafetyCard
+import eu.clearcontacts.app.core.isStill
 import eu.clearcontacts.app.core.titleOf
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
@@ -26,7 +27,6 @@ private const val ATTEMPTS = 3
 class Trash(
     private val store: CardStore,
     private val load: suspend (Long) -> ContactRead,
-    private val exists: suspend (Long) -> Boolean,
     private val deleteUnchanged: suspend (List<RawContact>) -> WriteResult,
     private val onProblem: (String, Exception) -> Unit = ::logProblem,
 ) {
@@ -91,9 +91,11 @@ class Trash(
     }
 
     /** Whether all of it is still on the phone, because the app was killed before it could delete that. */
-    private suspend fun TrashEntry.isLeftOver(): Boolean = isReadable && rawIds.all { rawId ->
+    private suspend fun TrashEntry.isLeftOver(): Boolean = isReadable && cards.all { card ->
         try {
-            exists(rawId)
+            // If in doubt, the entry stays: it can be the only one left of the Contact.
+            val raws = (load(card.card.meta?.rawId ?: return@all false) as? ContactRead.Found)?.contact?.raws.orEmpty()
+            raws.any { it.id == card.card.meta.rawId && card.isStill(it) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

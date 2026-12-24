@@ -37,7 +37,7 @@ class TrashDeviceTest {
     private val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as ClearContactsApp
     private val dir = File(app.cacheDir, "trash-test")
     private val store = CardStore(dir, CardFiles(app.reader))
-    private val trash = Trash(store, app.reader::loadByRaw, app.reader::exists, { app.writer.deleteIfUnchanged(it) })
+    private val trash = Trash(store, app.reader::loadByRaw, { app.writer.deleteIfUnchanged(it) })
 
     private val restore = TrashRestore(store, app.restoring, app.accounts::all, app.bulkActions, History(CardStore(File(dir, "history"), CardFiles(app.reader))))
 

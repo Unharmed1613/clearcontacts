@@ -176,6 +176,7 @@
     <string name="trash_unreadable">This entry is damaged and cannot be restored.</string>
     <string name="trash_gone">This entry is no longer in the trash.</string>
     <string name="trash_failed">The contact could not be restored. It is still in the trash.</string>
+    <string name="trash_photo_stays">The photo could not be saved. So that it is not lost, the contact also stays in the trash.</string>
     <string name="trash_small_photo">Only a small version of the photo is available.</string>
     <string name="trash_choose_account">Where should the contact go? Its old account takes no new contacts right now or is no longer on this phone.</string>
     <string name="trash_restored">Contact restored</string>
@@ -191,6 +192,8 @@
     <string name="history_put_back">Bring back this version</string>
     <string name="history_done">Earlier version brought back</string>
     <string name="history_photo_lost">Brought back, but without the photo.</string>
+    <string name="history_not_kept">Earlier version brought back. The one before that could not be kept in the history.</string>
+    <string name="history_not_kept_photo_lost">Brought back without the photo. The version before that could not be kept in the history.</string>
     <string name="history_changed">The contact has changed meanwhile. Please check the differences again.</string>
     <plurals name="trash_clear_ask">
         <item quantity="one">Delete %1$d contact for good? Its history is deleted as well. This cannot be undone.</item>

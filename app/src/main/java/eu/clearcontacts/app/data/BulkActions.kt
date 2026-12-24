@@ -332,11 +332,11 @@ class BulkActions(
 
     /**
      * Creates all that [compare] finds missing, with the photos in [from], and hands the id of each new Raw contact to
-     * [onRestored], with the place of its card. No Safety copy is made, because no Contact that is there is changed; but it is
+     * [onRestored], with the place of its card and whether it had to do without its photo. No Safety copy is made, because no Contact that is there is changed; but it is
      * one of the Bulk changes, of which only one runs at a time. A failure can also be a [ComparisonFailedException] or a
      * [SafetyCopyGoneException].
      */
-    suspend fun putBack(from: SafetyCopy, compare: suspend () -> Comparison, onRestored: suspend (index: Int, rawId: Long) -> Unit): Result<BulkResult> {
+    suspend fun putBack(from: SafetyCopy, compare: suspend () -> Comparison, onRestored: suspend (index: Int, rawId: Long, hasLostPhoto: Boolean) -> Unit): Result<BulkResult> {
         if (!turn.tryLock()) return Result.failure(BulkChangeRunningException())
         try {
             if (!from.file.exists()) return Result.failure(SafetyCopyGoneException())
@@ -358,7 +358,7 @@ class BulkActions(
 
     private suspend fun restoreAll(
         chosen: List<Difference>, using: SafetyCopy, now: Comparison, missingDeviceTarget: AccountRef?, round: Round,
-        onRestored: suspend (index: Int, rawId: Long) -> Unit = { _, _ -> },
+        onRestored: suspend (index: Int, rawId: Long, hasLostPhoto: Boolean) -> Unit = { _, _, _ -> },
     ) = coroutineScope {
         val withPhoto = chosen.filter { it.photoThen != null }.map { it.index }.toSet()
         // The Result is there because a problem would otherwise end more than the reading.
@@ -381,7 +381,7 @@ class BulkActions(
         private val now: Comparison,
         private val missingDeviceTarget: AccountRef?,
         private val photos: ReceiveChannel<Result<Pair<Int, ByteArray>>>,
-        private val onRestored: suspend (index: Int, rawId: Long) -> Unit,
+        private val onRestored: suspend (index: Int, rawId: Long, hasLostPhoto: Boolean) -> Unit,
     ) {
         /** Which Raw contact each card is, also those that were created again. */
         private val rawIds = now.diff.rawIds.toMutableMap()
@@ -410,7 +410,7 @@ class BulkActions(
             }
             val result = written.result as? WriteResult.Done ?: return written
             rawIds[difference.index] = result.rawId
-            if (isNew) onRestored(difference.index, result.rawId)
+            if (isNew) onRestored(difference.index, result.rawId, written.hasLostPhoto)
             if (written.hasNewPhoto && hash != null) steps.remember(result.rawId, hash)
             val joined = if (isNew) sortOut(difference, result.rawId, steps.Namesakes(heads)) else Joined()
             val pulledIn = if (isNew || difference.link.with.isNotEmpty()) link(difference) else emptyList()

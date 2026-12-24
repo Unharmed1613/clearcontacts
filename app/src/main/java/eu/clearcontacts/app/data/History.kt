@@ -8,15 +8,16 @@ import kotlinx.coroutines.CancellationException
 class History(private val store: CardStore, private val onProblem: (String, Exception) -> Unit = ::logProblem) {
     /**
      * Runs [write], which changes [raw], and keeps [raw] as it is before that, unless [write] has surely written nothing.
-     * If it cannot be kept, [write] runs all the same after [onNotKept].
+     * If it cannot be kept, [write] runs all the same after [onNotKept]; otherwise [onKept] gets what was kept.
      */
-    suspend fun keeping(cause: Cause, raw: RawContact, onNotKept: () -> Unit = {}, write: suspend () -> WriteResult): WriteResult {
+    suspend fun keeping(cause: Cause, raw: RawContact, onNotKept: () -> Unit = {}, onKept: (Kept) -> Unit = {}, write: suspend () -> WriteResult): WriteResult {
         val contact = Contact(raw.id, displayName = null, displayNameAlt = null, photoUri = null, listOf(raw))
         val kept = store.add(cause, contact).getOrElse {
             if (it is Exception) onProblem("Keeping the previous version failed", it)
             onNotKept()
             null
         }
+        kept?.let(onKept)
         val result = write()
         if (kept != null && result.hasSurelyWrittenNothing()) store.remove(listOf(kept))
         return result

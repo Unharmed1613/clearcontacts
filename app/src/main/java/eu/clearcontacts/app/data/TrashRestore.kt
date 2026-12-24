@@ -5,6 +5,7 @@ import eu.clearcontacts.app.core.Difference
 import eu.clearcontacts.app.core.LinkChange
 import eu.clearcontacts.app.core.RawContact
 import eu.clearcontacts.app.core.RestoreDiff
+import eu.clearcontacts.app.core.canBe
 import java.io.IOException
 
 /**
@@ -45,10 +46,11 @@ class TrashRestore(
     suspend fun needsTarget(entry: TrashEntry): Boolean = needsTarget(entry, present(entry).keys, accounts())
 
     private suspend fun present(entry: TrashEntry): Map<Int, RawContact> =
-        entry.cards.mapIndexedNotNull { index, card -> card.card.meta?.rawId?.let { phone.load(it) }?.let { index to it } }.toMap()
+        entry.cards.mapIndexedNotNull { index, card -> card.card.meta?.rawId?.let { phone.load(it) }?.takeIf(card::canBe)?.let { index to it } }.toMap()
 
     /**
-     * Creates the parts of [entry] again. What has worked leaves the Trash, the rest stays there. It fails, and nothing is
+     * Creates the parts of [entry] again. What has worked leaves the Trash, the rest stays there, and
+     * so does what came back without its photo, which is nowhere else. It fails, and nothing is
      * changed, if another Bulk change is running, the phone's contacts cannot be read, or the entry is gone or damaged.
      */
     suspend fun putBack(entry: TrashEntry, target: AccountRef?): Result<PutBack> {
@@ -56,6 +58,7 @@ class TrashRestore(
         val from = SafetyCopy(entry.kept.file, entry.kept.at, Reason.RESTORE, contacts = 1)
         var present = emptySet<Int>()
         val restored = sortedMapOf<Int, Long>()
+        val withoutPhoto = mutableSetOf<Int>()
         val result = bulk.putBack(
             from,
             compare = {
@@ -63,10 +66,13 @@ class TrashRestore(
                 val links = phone.heads().entries.groupBy({ it.value.contactId }, { it.key }).values.map { it.toSet() }
                 trashComparison(entry, raws, accounts(), links, target)
             },
-            onRestored = { index, rawId -> restored[index] = rawId },
+            onRestored = { index, rawId, hasLostPhoto ->
+                restored[index] = rawId
+                if (hasLostPhoto) withoutPhoto += index
+            },
         ).getOrElse { return Result.failure(it) }
         for ((index, rawId) in restored) entry.cards[index].card.meta?.rawId?.let { history.follow(it, rawId) }
-        if (restored.isNotEmpty()) tidyUp(entry, done = present + restored.keys)
+        if (restored.isNotEmpty()) tidyUp(entry, done = present + restored.keys - withoutPhoto)
         return Result.success(PutBack(result, restored.values.firstOrNull()))
     }
 

@@ -35,7 +35,6 @@ class TrashRestoreTest {
         Trash(
             store,
             load = { id -> phone.contacts().firstOrNull { contact -> contact.raws.any { it.id == id } }?.let(ContactRead::Found) ?: ContactRead.Gone },
-            exists = { it in phone.raws },
             deleteUnchanged = { raws -> WriteResult.Done(raws.first().id).also { raws.forEach { phone.raws -= it.id } } },
         )
     }
@@ -218,5 +217,33 @@ class TrashRestoreTest {
 
         assertEquals(emptyList<Kept>(), store.list())
         assertEquals(listOf(ben), historyStore.list().map { it.key })
+    }
+
+    @Test
+    fun `without its photo it comes back, and stays in the trash because of that`() = runTest {
+        val anna = phone.add(phone.name("Anna"), phone.photo(3))
+        val entry = deleted(anna)
+        phone.createResult = { rows -> if (rows.any { it.mimeType == MimeTypes.PHOTO }) WriteResult.Failed(IllegalArgumentException()) else null }
+
+        val back = putBack(entry)
+
+        assertEquals(listOf("Anna"), back.result.withoutPhoto)
+        assertEquals(1, phone.raws.size)
+        assertEquals("the only whole photo", entry.cards, trash.entries().single().cards)
+    }
+
+    @Test
+    fun `a part is not taken for somebody else who has its id by now`() = runTest {
+        val anna = phone.add(phone.name("Anna"), phone.phone("0421 1"))
+        val entry = deleted(anna)
+        val ben = phone.add(phone.name("Ben"), phone.phone("0421 9"))
+        phone.raws[anna] = raw(ben).copy(id = anna)
+        phone.contactOf[anna] = anna
+        phone.raws -= ben
+
+        val back = putBack(entry)
+
+        assertEquals(1, back.result.done)
+        assertEquals(setOf("Anna", "Ben"), phone.names().toSet())
     }
 }

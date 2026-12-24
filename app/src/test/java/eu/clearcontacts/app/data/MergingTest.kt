@@ -21,7 +21,7 @@ class MergingTest {
     private val trashStore by lazy { store("trash") { isTrashFull } }
     private val historyStore by lazy { store("history") { false } }
     private val merging by lazy {
-        val trash = Trash(trashStore, load = { ContactRead.Failed }, exists = { it in phone.raws }, deleteUnchanged = { error("not used") }, onProblem = { _, _ -> })
+        val trash = Trash(trashStore, load = { ContactRead.Failed }, deleteUnchanged = { error("not used") }, onProblem = { _, _ -> })
         Merging(phone.pairs, phone.pendingDelete, trash, History(historyStore, onProblem = { _, _ -> }), phone::merge)
     }
     private val keep: RawContact by lazy { phone.raws.getValue(phone.add(phone.name("Anna"), phone.phone("0421 1"))) }

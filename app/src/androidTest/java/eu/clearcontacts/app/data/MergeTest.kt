@@ -55,7 +55,7 @@ class MergeTest {
     private val pairs = Pairs(app.reader::loadByRaw, app.reader::forMerging, app.accounts::all, { app.pendingDelete.hidden.value }, { "49" })
     private val merging = Merging(
         pairs, app.pendingDelete,
-        Trash(CardStore(File(dir, "trash"), CardFiles(app.reader)), app.reader::loadByRaw, app.reader::exists, { app.writer.deleteIfUnchanged(it) }),
+        Trash(CardStore(File(dir, "trash"), CardFiles(app.reader)), app.reader::loadByRaw, { app.writer.deleteIfUnchanged(it) }),
         History(CardStore(File(dir, "history"), CardFiles(app.reader))),
         app.writer::merge,
     )

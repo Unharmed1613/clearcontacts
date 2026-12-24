@@ -175,6 +175,7 @@
     <string name="trash_unreadable">Dieser Eintrag ist beschädigt und lässt sich nicht wiederherstellen.</string>
     <string name="trash_gone">Dieser Eintrag liegt nicht mehr im Papierkorb.</string>
     <string name="trash_failed">Der Kontakt ließ sich nicht wiederherstellen. Er liegt weiter im Papierkorb.</string>
+    <string name="trash_photo_stays">Das Foto ließ sich nicht speichern. Damit es nicht verloren geht, bleibt der Kontakt zusätzlich im Papierkorb.</string>
     <string name="trash_small_photo">Vom Foto ist nur eine kleine Fassung vorhanden.</string>
     <string name="trash_choose_account">Wohin soll der Kontakt? Sein altes Konto nimmt gerade keine neuen Kontakte an oder ist nicht mehr auf dem Handy.</string>
     <string name="trash_restored">Kontakt wiederhergestellt</string>
@@ -190,6 +191,8 @@
     <string name="history_put_back">Diesen Stand zurückholen</string>
     <string name="history_done">Früherer Stand zurückgeholt</string>
     <string name="history_photo_lost">Zurückgeholt, aber ohne das Foto.</string>
+    <string name="history_not_kept">Früherer Stand zurückgeholt. Der Stand davor ließ sich nicht im Verlauf festhalten.</string>
+    <string name="history_not_kept_photo_lost">Ohne das Foto zurückgeholt. Der Stand davor ließ sich nicht im Verlauf festhalten.</string>
     <string name="history_changed">Der Kontakt hat sich inzwischen geändert. Bitte prüfe die Unterschiede noch einmal.</string>
     <plurals name="trash_clear_ask">
         <item quantity="one">%1$d Kontakt endgültig löschen? Auch sein Verlauf wird gelöscht. Das lässt sich nicht rückgängig machen.</item>

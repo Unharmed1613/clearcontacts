@@ -21,8 +21,11 @@ data class Version(val kept: Kept, val change: Difference.Changed)
 
 /** What came of bringing back a [Version]. */
 sealed interface VersionResult {
-    /** [before] and [after] are for undoing; both are null if one of them could not be read, or if there was nothing left to do. */
-    data class Done(val before: RawContact?, val after: RawContact?, val hasLostPhoto: Boolean) : VersionResult
+    /**
+     * [before] and [after] are for undoing; both are null if one of them could not be read, or if there was nothing left to do.
+     * [isKept] is false if the state before is not in the history.
+     */
+    data class Done(val before: RawContact?, val after: RawContact?, val hasLostPhoto: Boolean, val isKept: Boolean = true) : VersionResult
     data class NotDone(val reason: WriteResult) : VersionResult
 }
 
@@ -41,7 +44,7 @@ class HistoryRestore(
         val now = all.map { it.key }.distinct().mapNotNull { rawId -> phone.load(rawId)?.let { rawId to present(it) } }.toMap()
         return all.mapNotNull { kept ->
             val present = now[kept.key] ?: return@mapNotNull null
-            card(kept)?.let { present.changeTo(it) }?.let { Version(kept, it) }
+            card(kept)?.takeIf { it.belongsTo(kept, present.raw) }?.let { present.changeTo(it) }?.let { Version(kept, it) }
         }
     }
 
@@ -79,38 +82,39 @@ class HistoryRestore(
         }
         var written = change.changes + photoChanges
         if (written.isEmpty()) throw IOException("Only a photo, which cannot be read")
-        var result = update(raw, written)
+        var kept: Kept? = null
+        suspend fun update(): WriteResult {
+            kept = null
+            return history.keeping(Cause.RESTORE, raw, onKept = { kept = it }) { phone.update(raw, written, starred = null) }
+        }
+        var result = update()
         var hasLostPhoto = isLeftAlone || then != null && photo == null
         if (photo != null && change.changes.isNotEmpty() && result.canBeDueToPhoto()) {
             written = change.changes
             hasLostPhoto = true
-            result = update(raw, written)
+            result = update()
         }
         if (result !is WriteResult.Done) return VersionResult.NotDone(result)
 
         val hasNewPhoto = then != null && !hasLostPhoto
         return try {
             if (hasNewPhoto) phone.photoWritten(raw.id, then)
-            val before = if (written.any { it in photoChanges }) withKeptPhoto(raw) else raw
+            val before = if (written.any { it in photoChanges }) withKeptPhoto(raw, kept) else raw
             val after = phone.load(raw.id)?.takeIf { isResultOf(raw, written, it) }
             val canUndo = before != null && after != null
-            VersionResult.Done(before.takeIf { canUndo }, after.takeIf { canUndo }, hasLostPhoto)
+            VersionResult.Done(before.takeIf { canUndo }, after.takeIf { canUndo }, hasLostPhoto, isKept = kept != null)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             onProblem("Reading a contact after bringing back a version failed", e)
-            VersionResult.Done(null, null, hasLostPhoto)
+            VersionResult.Done(null, null, hasLostPhoto, isKept = kept != null)
         }
     }
 
-    private suspend fun update(raw: RawContact, changes: List<RowChange>): WriteResult =
-        history.keeping(Cause.RESTORE, raw) { phone.update(raw, changes, starred = null) }
-
-    /** [raw] with its whole photo, which is only in the history by now; null if it is not there either. */
-    private suspend fun withKeptPhoto(raw: RawContact): RawContact? {
+    /** [raw] with its whole photo, which is only in [kept] by now; null if it is not there either. */
+    private suspend fun withKeptPhoto(raw: RawContact, kept: Kept?): RawContact? {
         if (raw.shownPhoto == null) return raw.withFullPhoto(null)
-        val kept = store.list().firstOrNull { it.key == raw.id && it.cause == Cause.RESTORE } ?: return null
-        if (card(kept)?.card?.meta?.photoIncomplete != false) return null
+        if (kept == null || card(kept)?.card?.meta?.photoIncomplete != false) return null
         return raw.withFullPhoto(store.files.photos(kept.file, setOf(0)).firstOrNull()?.second)
     }
 
@@ -122,6 +126,9 @@ class HistoryRestore(
         onProblem("Reading a version failed", e)
         null
     }
+
+    /** Android may have numbered the contacts anew, and [raw] be somebody else. After a move or a restore it can be in another Account. */
+    private fun SafetyCard.belongsTo(kept: Kept, raw: RawContact) = card.meta?.rawId != kept.key || card.meta.account == raw.account
 
     private suspend fun present(raw: RawContact) = Present(raw, if (raw.shownPhoto == null) emptyMap() else mapOf(raw.id to phone.photo(raw)))
 

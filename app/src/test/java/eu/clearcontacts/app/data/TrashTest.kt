@@ -31,7 +31,6 @@ class TrashTest {
     private val phone = linkedMapOf<Long, RawContact>()
     private var contactOf: (Long) -> Long = { it }
     private var isUnreadable = false
-    private var existsProblem: Exception? = null
     private var isFull = false
 
     /** What deleting does instead, if it is not null. */
@@ -57,7 +56,6 @@ class TrashTest {
                 else -> ContactRead.Found(Contact(contactOf(rawId), null, null, null, raws))
             }
         },
-        exists = { existsProblem?.let { problem -> throw problem } ?: (it in phone) },
         deleteUnchanged = { raws ->
             deleted += raws
             instead(raws) ?: if (raws.all { phone[it.id] == it }) WriteResult.Done(raws.first().id).also { raws.forEach { phone -= it.id } } else WriteResult.Conflict
@@ -202,7 +200,7 @@ class TrashTest {
     fun `an entry stays if nobody can tell whether its contact is there`() = runTest {
         add(1, "Anna")
         store.add(Cause.DELETE, Contact(1, null, null, null, phone.values.toList())).getOrThrow()
-        existsProblem = SecurityException()
+        isUnreadable = true
 
         assertEquals(1, trash.entries().size)
     }
@@ -227,5 +225,25 @@ class TrashTest {
         time += Duration.ofDays(30)
 
         assertEquals(emptyList<TrashEntry>(), trash.entries())
+    }
+
+    @Test
+    fun `an entry stays if its id belongs to somebody else by now`() = runTest {
+        add(1, "Anna")
+        trash.delete(listOf(1))
+        // Android has numbered the contacts anew.
+        add(1, "Ben")
+
+        assertEquals(listOf("Anna"), trash.entries().map { it.title })
+    }
+
+    @Test
+    fun `an entry stays if its id is in another account by now`() = runTest {
+        add(1, "Anna")
+        trash.delete(listOf(1))
+        add(1, "Anna")
+        phone[1] = phone.getValue(1).copy(account = AccountRef("me", "com.example"))
+
+        assertEquals(1, trash.entries().size)
     }
 }

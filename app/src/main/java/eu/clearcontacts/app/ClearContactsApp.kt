@@ -106,7 +106,7 @@ class ClearContactsApp : Application() {
 
     /** Not backed up either, like all folders with contacts. */
     private val trashStore by lazy { CardStore(File(filesDir, "trash"), cardFiles) }
-    val trash by lazy { Trash(trashStore, reader::loadByRaw, reader::exists, { writer.deleteIfUnchanged(it) }) }
+    val trash by lazy { Trash(trashStore, reader::loadByRaw, { writer.deleteIfUnchanged(it) }) }
     val trashRestore by lazy { TrashRestore(trashStore, restoring, accounts::all, bulkActions, history) }
     private val historyStore by lazy { CardStore(File(filesDir, "history"), cardFiles) }
     val history by lazy { History(historyStore) }
