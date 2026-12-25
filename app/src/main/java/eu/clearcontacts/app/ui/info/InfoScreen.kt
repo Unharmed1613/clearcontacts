@@ -39,11 +39,16 @@ import eu.clearcontacts.app.ui.transfer.SideButton
 /** The public repository. */
 private const val SOURCE_URL = "https://github.com/Unharmed1613/clearcontacts"
 
+/** Privacy policy and terms of use, in English only. */
+private const val PRIVACY_URL = "https://clearapps.eu/clearcontacts/privacy.html"
+private const val TERMS_URL = "https://clearapps.eu/clearcontacts/terms.html"
+
 /** What this app is, that it does not sync itself, and whose work is in it. */
 @Composable
 fun InfoScreen(onBack: () -> Unit, onOpenLicense: (License) -> Unit, onMessage: (Int) -> Unit) {
     val c = clearColors
     val context = LocalContext.current
+    val openPage = { url: String -> if (!context.open(Intent(Intent.ACTION_VIEW, url.toUri()))) onMessage(R.string.no_app) }
     Scaffold(
         containerColor = c.page,
         contentWindowInsets = WindowInsets.safeDrawing,
@@ -52,10 +57,11 @@ fun InfoScreen(onBack: () -> Unit, onOpenLicense: (License) -> Unit, onMessage: 
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
             Section(stringResource(R.string.app_name), stringResource(R.string.info_version, BuildConfig.VERSION_NAME))
             Section(stringResource(R.string.info_sync), stringResource(R.string.info_sync_text))
+            Section(stringResource(R.string.info_privacy), stringResource(R.string.info_privacy_text))
+            SideButton(stringResource(R.string.info_privacy_open)) { openPage(PRIVACY_URL) }
+            SideButton(stringResource(R.string.info_terms_open)) { openPage(TERMS_URL) }
             Section(stringResource(R.string.info_source), stringResource(R.string.info_source_text))
-            SideButton(stringResource(R.string.info_source_open)) {
-                if (!context.open(Intent(Intent.ACTION_VIEW, SOURCE_URL.toUri()))) onMessage(R.string.no_app)
-            }
+            SideButton(stringResource(R.string.info_source_open)) { openPage(SOURCE_URL) }
             Section(stringResource(R.string.info_libraries), stringResource(R.string.info_libraries_text))
             Libraries(onOpenLicense)
         }
