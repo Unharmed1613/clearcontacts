@@ -126,8 +126,8 @@ class OpenContactTest {
         val activity = instrumentation.startActivitySync(
             Intent(Intent.ACTION_EDIT, address(create())).setClass(app, RequestActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
         )
-        // The form has the parts of the name in fields of their own.
-        Screen.find("ZZ Test")
+        // The form has the parts of the name in fields of their own, as Android has split it.
+        Screen.find("ZZ")
         Screen.find("Öffnen")
         instrumentation.runOnMainSync { activity.finish() }
     }

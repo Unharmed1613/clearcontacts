@@ -52,12 +52,14 @@
 
         <!--
             What other apps ask of a contacts app. Nothing is handed out or saved before the user has tapped on it. The empty
-            affinity keeps it apart from our own screens, so that leaving it leads back to the other app.
+            affinity keeps it apart from our own screens, so that leaving it leads back to the other app. Every request
+            that expects no answer gets a task of its own ("always"): Android would otherwise bring an open one to the front, with
+            what the request before it has filled in.
         -->
         <activity
             android:name=".request.RequestActivity"
             android:exported="true"
-            android:launchMode="singleTop"
+            android:documentLaunchMode="always"
             android:taskAffinity=""
             android:windowSoftInputMode="adjustResize">
             <!-- Not GET_CONTENT: that would list the contacts wherever an app wants to have a file chosen. -->
