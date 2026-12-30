@@ -139,6 +139,11 @@
     <string name="remove_value">Entfernen: %1$s</string>
     <string name="type_of">Art: %1$s</string>
     <string name="type_custom">Eigene Bezeichnung</string>
+    <string name="country_code_of">Ländervorwahl: %1$s</string>
+    <string name="country_code_none">keine</string>
+    <string name="choose_country_code">Ländervorwahl auswählen</string>
+    <string name="search_country">Land oder Vorwahl</string>
+    <string name="no_country">Kein Land gefunden</string>
     <string name="pick_birthday">Geburtstag auswählen</string>
     <string name="birthday_without_year">Ohne Jahr</string>
     <string name="field_photo">Foto</string>

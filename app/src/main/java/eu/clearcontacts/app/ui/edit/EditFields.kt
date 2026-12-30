@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -35,6 +36,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -43,13 +45,17 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.clearcontacts.app.R
@@ -62,6 +68,7 @@ import eu.clearcontacts.app.core.FormRow
 import eu.clearcontacts.app.core.MimeTypes
 import eu.clearcontacts.app.core.newRowId
 import eu.clearcontacts.app.core.parseBirthday
+import eu.clearcontacts.app.core.withCountryCode
 import eu.clearcontacts.app.ui.contact.dateText
 import eu.clearcontacts.app.ui.contact.typeLabel
 import eu.clearcontacts.app.ui.theme.clearColors
@@ -156,11 +163,16 @@ private fun TextInput(
     modifier: Modifier = Modifier,
     singleLine: Boolean = true,
     keyboard: KeyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+    cursor: MutableState<TextFieldValue> = remember { mutableStateOf(TextFieldValue(value)) },
     onChange: (String) -> Unit,
 ) {
     OutlinedTextField(
-        value = value,
-        onValueChange = onChange,
+        // The text is the form's; only the cursor is kept here.
+        value = cursor.value.copy(text = value),
+        onValueChange = {
+            cursor.value = it
+            if (it.text != value) onChange(it.text)
+        },
         // With a large font a second line would lie over the text of the field.
         label = { Text(stringResource(label), maxLines = 1, overflow = TextOverflow.Ellipsis) },
         singleLine = singleLine,
@@ -202,9 +214,13 @@ private fun RowsCard(
         rows.forEach { row ->
             fun change(change: (FormRow) -> FormRow) = onChange { all -> all.map { if (it.id == row.id) change(it) else it } }
             key(row.id) {
+                val cursor = remember { mutableStateOf(TextFieldValue(row.value)) }
+                val focus = remember { FocusRequester() }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (row.parts == null) {
-                        TextInput(row.value, label, Modifier.weight(1f), singleLine, keyboard) { v -> change { it.copy(value = v) } }
+                        TextInput(row.value, label, Modifier.weight(1f).focusRequester(focus), singleLine, keyboard, cursor) { v ->
+                            change { it.copy(value = v) }
+                        }
                     } else {
                         // Other apps may have put a whole address into the street.
                         TextInput(row.parts.street, R.string.field_street, Modifier.weight(1f), singleLine = false) { v ->
@@ -215,7 +231,19 @@ private fun RowsCard(
                 }
                 if (row.parts != null) MoreAddressInputs(row.parts) { part -> change { it.copy(parts = it.parts?.let(part)) } }
                 if (types.size > 1) {
-                    TypeChoice(mimeType, row, types) { type -> change { it.copy(type = type) } }
+                    // Below each other if they do not fit side by side.
+                    FlowRow {
+                        TypeChoice(mimeType, row, types) { type -> change { it.copy(type = type) } }
+                        if (mimeType == MimeTypes.PHONE) {
+                            CountryCodeChoice(row.value) { code ->
+                                val number = withCountryCode(row.value, code)
+                                change { it.copy(value = number) }
+                                // Ready to type on behind it.
+                                cursor.value = TextFieldValue(number, TextRange(number.length))
+                                focus.requestFocus()
+                            }
+                        }
+                    }
                     if (row.type == CUSTOM_TYPE) {
                         TextInput(row.label, R.string.field_label, keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)) { v ->
                             change { it.copy(label = v) }

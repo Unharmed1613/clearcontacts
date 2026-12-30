@@ -369,7 +369,7 @@ private fun ContactContent(shown: ContactScreenState.Shown, padding: PaddingValu
                 if (targets.size == 1) open(action, targets.single()) else choosing = action
             }
         }
-        shown.parts.forEach { raw -> Part(raw, shown.accounts, title.takeIf { contact.raws.size > 1 }, copy) }
+        shown.parts.forEach { raw -> Part(raw, accounts = null, title.takeIf { contact.raws.size > 1 }, copy) }
     }
 
     // The targets may have changed or gone since the dialog opened.
@@ -482,21 +482,22 @@ internal fun PartDialog(
 }
 
 /**
- * What one Account holds about the Contact. [linkedTitle] is the Contact's title if it has several parts, else null. A long
- * press calls [onCopy], if there is one.
+ * What one Account holds about the Contact; nothing if there is nothing to show. The Account is named if [accounts] are given.
+ * [linkedTitle] is the Contact's title if it has several parts, else null. A long press calls [onCopy], if there is one.
  */
 @Composable
-internal fun Part(raw: RawContact, accounts: List<AccountInfo>, linkedTitle: String?, onCopy: ((label: String, value: String) -> Unit)?) {
+internal fun Part(raw: RawContact, accounts: List<AccountInfo>?, linkedTitle: String?, onCopy: ((label: String, value: String) -> Unit)?) {
     val c = clearColors
     val resources = LocalResources.current
     val locale = resources.configuration.locales[0]
+    // Linked parts may be named differently.
+    val name = raw.rows.firstOrNull { it.mimeType == MimeTypes.NAME }?.values?.get(1)
+        ?.takeIf { linkedTitle != null && it.isNotBlank() && it != linkedTitle }
+    val rows = shownRows(raw)
+    if (accounts == null && name == null && rows.isEmpty()) return
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.raised).padding(vertical = 8.dp)) {
-        // Linked parts may be named differently.
-        val name = raw.rows.firstOrNull { it.mimeType == MimeTypes.NAME }?.values?.get(1)
-        if (linkedTitle != null && !name.isNullOrBlank() && name != linkedTitle) {
-            Field(stringResource(R.string.field_name), name, onCopy = onCopy)
-        }
-        shownRows(raw).forEach { row ->
+        if (name != null) Field(stringResource(R.string.field_name), name, onCopy = onCopy)
+        rows.forEach { row ->
             val label = rowLabel(resources, row)
             // Kept, because splitting a long note on every redraw is wasted work.
             val listed = remember(row) { entries(row) }
@@ -509,12 +510,14 @@ internal fun Part(raw: RawContact, accounts: List<AccountInfo>, linkedTitle: Str
                 Field(label, date, shown = age?.let { stringResource(R.string.date_with_age, date, it) } ?: date, onCopy = onCopy)
             }
         }
-        Text(
-            stringResource(R.string.account, accountLabel(raw.account, accounts, stringResource(R.string.account_device))),
-            style = MaterialTheme.typography.bodySmall,
-            color = c.body,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-        )
+        if (accounts != null) {
+            Text(
+                stringResource(R.string.account, accountLabel(raw.account, accounts, stringResource(R.string.account_device))),
+                style = MaterialTheme.typography.bodySmall,
+                color = c.body,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+        }
     }
 }
 

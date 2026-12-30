@@ -140,6 +140,11 @@
     <string name="remove_value">Remove: %1$s</string>
     <string name="type_of">Type: %1$s</string>
     <string name="type_custom">Custom label</string>
+    <string name="country_code_of">Country code: %1$s</string>
+    <string name="country_code_none">none</string>
+    <string name="choose_country_code">Choose a country code</string>
+    <string name="search_country">Country or code</string>
+    <string name="no_country">No country found</string>
     <string name="pick_birthday">Choose birthday</string>
     <string name="birthday_without_year">Without year</string>
     <string name="field_photo">Photo</string>

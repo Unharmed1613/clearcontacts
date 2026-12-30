@@ -46,7 +46,7 @@ fun homeRegion(simRegion: String?, languageRegion: String): String =
 /** The country code of [region] (ISO 3166, such as DE), or "" if it is unknown. */
 fun countryCodeOf(region: String): String = codeByRegion[region.uppercase()].orEmpty()
 
-private val codeByRegion: Map<String, String> by lazy {
+internal val codeByRegion: Map<String, String> by lazy {
     COUNTRY_CODES.split(";").flatMap { entry ->
         val parts = entry.trim().split(Regex("\\s+"))
         parts.drop(1).map { region -> region to parts.first() }
