@@ -10,6 +10,7 @@ import eu.clearcontacts.app.core.DataRow
 import eu.clearcontacts.app.core.MimeTypes
 import eu.clearcontacts.app.core.NoteBlock
 import eu.clearcontacts.app.core.RawContact
+import eu.clearcontacts.app.core.addressText
 import eu.clearcontacts.app.core.meaning
 import eu.clearcontacts.app.core.parseBirthday
 import eu.clearcontacts.app.data.AccountInfo
@@ -95,8 +96,9 @@ fun shownParts(raws: List<RawContact>, accounts: List<AccountInfo>, countryCode:
     return raws - apps.filter { known.containsAll(it.meanings()) }.toSet()
 }
 
-/** The text of [row] as the user wrote it. */
+/** The text of [row] as the user wrote it, an address as is usual in its country. */
 fun rowText(row: DataRow): String {
+    if (row.mimeType == MimeTypes.ADDRESS) return addressText(row).orEmpty()
     // Company, job title, department.
     val columns = if (row.mimeType == MimeTypes.ORGANIZATION) listOf(1, 4, 5) else listOf(1)
     return columns.mapNotNull { row.values[it] }.filter { it.isNotBlank() }.joinToString("\n")

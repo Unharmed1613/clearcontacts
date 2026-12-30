@@ -36,6 +36,8 @@ import eu.clearcontacts.app.data.MoveState
 import eu.clearcontacts.app.data.RestoreState
 import eu.clearcontacts.app.data.WriteResult
 import eu.clearcontacts.app.data.finishedRequest
+import eu.clearcontacts.app.info.InfoScreen
+import eu.clearcontacts.app.info.ThisApp
 import eu.clearcontacts.app.request.Resolved
 import eu.clearcontacts.app.request.Shown
 import eu.clearcontacts.app.request.resolve
@@ -49,9 +51,6 @@ import eu.clearcontacts.app.ui.edit.EditScreen
 import eu.clearcontacts.app.ui.edit.EditUndo
 import eu.clearcontacts.app.ui.edit.SaveOutcome
 import eu.clearcontacts.app.ui.history.HistoryScreen
-import eu.clearcontacts.app.ui.info.InfoScreen
-import eu.clearcontacts.app.ui.info.License
-import eu.clearcontacts.app.ui.info.LicenseScreen
 import eu.clearcontacts.app.ui.list.ListScreen
 import eu.clearcontacts.app.ui.move.InterruptedMoveDialog
 import eu.clearcontacts.app.ui.move.MoveScreen
@@ -110,11 +109,8 @@ sealed interface Route {
 
     @Serializable data object Settings : Route
 
-    /** About the app, opened from the [Settings]. */
+    /** About the app: the page that all clear apps share. */
     @Serializable data object Info : Route
-
-    /** The text of one license, by the name of its [License]. */
-    @Serializable data class LicenseText(val license: String) : Route
 
     companion object {
         const val NEW = 0L
@@ -238,6 +234,7 @@ fun ClearContactsNavHost(
                             MenuEntry(R.string.trash) { navController.navigate(Route.Trash) { launchSingleTop = true } },
                             MenuEntry(R.string.accounts) { navController.navigate(Route.Accounts) { launchSingleTop = true } },
                             MenuEntry(R.string.settings) { navController.navigate(Route.Settings) { launchSingleTop = true } },
+                            MenuEntry(R.string.info_page_title) { navController.navigate(Route.Info) { launchSingleTop = true } },
                         ),
                         onAdd = { navController.navigate(Route.Edit()) { launchSingleTop = true } },
                         onOpenContact = {
@@ -412,21 +409,10 @@ fun ClearContactsNavHost(
             composable<Route.Settings> {
                 SettingsScreen(
                     onBack = { navController.popBackStack<Route.Settings>(inclusive = true) },
-                    onOpenInfo = { navController.navigate(Route.Info) { launchSingleTop = true } },
                 )
             }
             composable<Route.Info> {
-                InfoScreen(
-                    onBack = { navController.popBackStack<Route.Info>(inclusive = true) },
-                    onOpenLicense = { navController.navigate(Route.LicenseText(it.name)) { launchSingleTop = true } },
-                    onMessage = { undoHost.tell(it) },
-                )
-            }
-            composable<Route.LicenseText> { entry ->
-                LicenseScreen(
-                    License.valueOf(entry.toRoute<Route.LicenseText>().license),
-                    onBack = { navController.popBackStack<Route.LicenseText>(inclusive = true) },
-                )
+                InfoScreen(ThisApp, onBack = { navController.popBackStack<Route.Info>(inclusive = true) })
             }
         }
     }

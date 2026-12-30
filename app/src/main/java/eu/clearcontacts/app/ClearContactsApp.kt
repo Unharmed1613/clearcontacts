@@ -1,6 +1,7 @@
 package eu.clearcontacts.app
 
 import android.app.Application
+import eu.clearcontacts.app.core.addressRegion
 import eu.clearcontacts.app.core.withoutRawContacts
 import eu.clearcontacts.app.data.Accounts
 import eu.clearcontacts.app.data.BulkActions
@@ -32,6 +33,7 @@ import eu.clearcontacts.app.data.TrashRestore
 import eu.clearcontacts.app.data.UnfinishedMove
 import eu.clearcontacts.app.data.UnfinishedMoves
 import eu.clearcontacts.app.data.deviceCountryCode
+import eu.clearcontacts.app.data.deviceRegion
 import eu.clearcontacts.app.data.logProblem
 import eu.clearcontacts.app.reminders.AndroidReminderPhone
 import eu.clearcontacts.app.reminders.BirthdayReminder
@@ -57,6 +59,7 @@ class ClearContactsApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        addressRegion = deviceRegion(this)
         // Left over if the process was killed while a photo was being taken.
         photoFiles.clear()
         scope.launch(Dispatchers.IO) {

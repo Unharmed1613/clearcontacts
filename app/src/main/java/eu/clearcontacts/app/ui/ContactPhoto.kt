@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -49,12 +50,12 @@ private val photos = object : LruCache<String, Bitmap>(8 * 1024 * 1024) {
 
 /** The photo of [contact], else the first letter of [title], else a figure. Decoration only: the name stands beside it. For [circle] see below. */
 @Composable
-fun ContactPhoto(contact: Contact, title: String?, modifier: Modifier = Modifier, size: Dp = 40.dp, circle: Color = clearColors.tint) =
+fun ContactPhoto(contact: Contact, title: String?, modifier: Modifier = Modifier, size: Dp = 40.dp, circle: Color = clearColors.quiet) =
     ContactPhoto(rememberPhoto(contact, size), title, modifier, size, circle = circle)
 
 /** [photo] in a circle, which needs another color than what is behind it, else the first letter of [title], else a figure; decoration only without a [description]. */
 @Composable
-fun ContactPhoto(photo: Bitmap?, title: String?, modifier: Modifier = Modifier, size: Dp = 40.dp, description: String? = null, circle: Color = clearColors.tint) {
+fun ContactPhoto(photo: Bitmap?, title: String?, modifier: Modifier = Modifier, size: Dp = 40.dp, description: String? = null, circle: Color = clearColors.quiet) {
     val c = clearColors
     // The circle does not grow with the font size, so neither does the letter.
     val letterSize = with(LocalDensity.current) { (size * 0.45f).toSp() }
@@ -72,7 +73,7 @@ fun ContactPhoto(photo: Bitmap?, title: String?, modifier: Modifier = Modifier, 
         when {
             photo != null -> Image(photo.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(size))
             letter != null -> Text(
-                letter.uppercase(),
+                letter.uppercase(LocalResources.current.configuration.locales[0]),
                 color = c.heading,
                 fontWeight = FontWeight.Medium,
                 fontSize = letterSize,

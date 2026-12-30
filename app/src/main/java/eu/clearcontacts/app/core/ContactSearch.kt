@@ -91,7 +91,7 @@ class SearchIndex(
     }
 
     private fun fields(row: DataRow): List<Field> =
-        TEXT_COLUMNS[row.mimeType].orEmpty().mapNotNull { row.values[it] }.flatMap { value ->
+        TEXT_COLUMNS[row.mimeType].orEmpty().mapNotNull { if (row.mimeType == MimeTypes.ADDRESS) addressText(row) else row.values[it] }.flatMap { value ->
             if (row.mimeType == MimeTypes.PHONE) {
                 listOf(Field(value, Number(value, countryCode)))
             } else {

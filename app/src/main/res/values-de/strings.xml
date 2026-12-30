@@ -398,12 +398,14 @@
         <item quantity="one">%1$d Kontakt ließ sich nicht wieder verknüpfen.</item>
         <item quantity="other">%1$d Kontakte ließen sich nicht wieder verknüpfen.</item>
     </plurals>
+    <string name="restore_linked_too_one">Android hat %1$s auch mit einem anderen Kontakt verknüpft.</string>
     <plurals name="restore_linked_too">
-        <item quantity="one">Android hat %2$s auch mit einem anderen Kontakt verknüpft.</item>
+        <item quantity="one">Android hat %1$d Kontakt auch mit einem anderen Kontakt verknüpft.</item>
         <item quantity="other">Android hat %1$d Kontakte auch mit anderen Kontakten verknüpft.</item>
     </plurals>
+    <string name="restore_maybe_linked_one">%1$s ist vielleicht noch mit einem gleichnamigen Kontakt verknüpft.</string>
     <plurals name="restore_maybe_linked">
-        <item quantity="one">%2$s ist vielleicht noch mit einem gleichnamigen Kontakt verknüpft.</item>
+        <item quantity="one">%1$d Kontakt ist vielleicht noch mit einem gleichnamigen Kontakt verknüpft.</item>
         <item quantity="other">%1$d Kontakte sind vielleicht noch mit gleichnamigen Kontakten verknüpft.</item>
     </plurals>
     <plurals name="restore_left">
@@ -606,19 +608,6 @@
     <string name="settings_unused_open">Einstellung in Android öffnen</string>
     <string name="settings_reminder_refused">Ohne die Erlaubnis für Mitteilungen kann clearcontacts nicht erinnern. Du kannst sie in den Einstellungen von Android geben.</string>
     <string name="settings_reminder_blocked">Zurzeit kann keine Erinnerung erscheinen, weil Mitteilungen von clearcontacts in Android ausgeschaltet sind.</string>
-    <string name="info">Über clearcontacts</string>
-    <string name="info_version">Version %1$s</string>
-    <string name="info_sync">DAVx⁵, Nextcloud und Google</string>
-    <string name="info_sync_text">clearcontacts gleicht selbst nichts ab und hat keinen Internetzugriff. Es zeigt die Kontakte aller Konten, die andere Apps auf diesem Handy abgleichen: die einer Nextcloud zum Beispiel über die App DAVx⁵, die von Google über das Google-Konto.</string>
-    <string name="info_privacy">Datenschutz</string>
-    <string name="info_privacy_text">Keine Werbung, kein Tracking, kein Konto. clearcontacts schickt deine Kontakte von sich aus nirgendwohin. Beide Seiten öffnen sich im Browser, auf Englisch.</string>
-    <string name="info_privacy_open">Datenschutzerklärung</string>
-    <string name="info_terms_open">Nutzungsbedingungen</string>
-    <string name="info_source">Quellcode einsehbar, nicht Open Source</string>
-    <string name="info_source_text">© 2026 Timo Genzen. Alle Rechte vorbehalten. Jeder darf den Quellcode ansehen und lesen, um ihn zu prüfen. Wer den Code nutzen, ausführen, bauen, kopieren, ändern oder weitergeben will, braucht eine schriftliche Erlaubnis. Die veröffentlichte App darf jeder installieren und nutzen.</string>
-    <string name="info_source_open">Quellcode auf GitHub</string>
-    <string name="info_libraries">Teile von anderen</string>
-    <string name="info_libraries_text">clearcontacts ist mit diesen Bibliotheken gebaut, jede unter ihrer eigenen Lizenz. Tippe auf eine, um ihren Lizenztext zu lesen.</string>
     <string name="pick_contact">Kontakt auswählen</string>
     <string name="pick_empty_phone">Kein Kontakt hat eine Telefonnummer.</string>
     <string name="pick_empty_email">Kein Kontakt hat eine E-Mail-Adresse.</string>

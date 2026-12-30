@@ -67,7 +67,7 @@ fun BirthdaysScreen(onBack: () -> Unit, onOpenContact: (Contact) -> Unit, viewMo
                 BirthdaysState.Unreadable -> item { ContactsUnreadable(viewModel::retry) }
                 is BirthdaysState.Ready -> {
                     if (now.today.isEmpty() && now.later.isEmpty() && now.unreadable.isEmpty()) item(key = "none") { Notice(stringResource(R.string.birthdays_none)) }
-                    group("today", R.string.birthdays_on_day, now.today, now.displayOrder, c.tint, onOpenContact)
+                    group("today", R.string.birthdays_on_day, now.today, now.displayOrder, c.active, onOpenContact)
                     group("later", R.string.birthdays_next, now.later, now.displayOrder, c.raised, onOpenContact)
                     if (now.unreadable.isNotEmpty()) {
                         item(key = "unreadable") { Hint(pluralStringResource(R.plurals.birthdays_unreadable, now.unreadable.size, now.unreadable.size)) }
@@ -85,7 +85,7 @@ private fun LazyListScope.group(key: String, title: Int, birthdays: List<Upcomin
     if (birthdays.isEmpty()) return
     item(key = key, contentType = "header") {
         Text(
-            stringResource(title).uppercase(),
+            stringResource(title).uppercase(LocalResources.current.configuration.locales[0]),
             style = MaterialTheme.typography.labelLarge,
             color = clearColors.body,
             modifier = Modifier.padding(start = 32.dp, end = 32.dp, top = 12.dp, bottom = 8.dp).semantics { heading() },
@@ -115,7 +115,7 @@ private fun Person(contact: Contact, displayOrder: NameOrder, details: String, i
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ContactPhoto(contact, title, circle = if (color == c.tint) c.raised else c.tint)
+        ContactPhoto(contact, title, circle = if (color == c.active) c.tint else c.quiet)
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
             Text(title ?: stringResource(R.string.no_name), style = MaterialTheme.typography.titleMedium, color = c.heading, maxLines = 2, overflow = TextOverflow.Ellipsis)

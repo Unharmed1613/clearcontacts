@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Message
@@ -78,6 +79,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -396,7 +398,7 @@ private fun QuickActionBar(actions: Set<QuickAction>, onAction: (QuickAction) ->
                 Modifier
                     .weight(1f)
                     .clip(RoundedCornerShape(16.dp))
-                    .background(c.tint)
+                    .background(c.quiet)
                     .clickable(role = Role.Button) { onAction(action) }
                     .heightIn(min = 64.dp)
                     .padding(horizontal = 4.dp, vertical = 10.dp),
@@ -409,6 +411,8 @@ private fun QuickActionBar(actions: Set<QuickAction>, onAction: (QuickAction) ->
                     stringResource(actionLabel(action)),
                     style = MaterialTheme.typography.labelLarge,
                     color = c.heading,
+                    // With a large font, long words such as the French "Appeler" get smaller instead of being cut off.
+                    autoSize = TextAutoSize.StepBased(minFontSize = 7.sp, maxFontSize = MaterialTheme.typography.labelLarge.fontSize, stepSize = 0.5.sp),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -448,7 +452,7 @@ private fun TargetDialog(
     }
     ChoiceDialog(stringResource(title), onDismiss) {
         targets.forEach { target ->
-            val label = rows.firstOrNull { it.values[1] == target }?.let { rowLabel(resources, it) }
+            val label = rows.firstOrNull { rowText(it) == target }?.let { rowLabel(resources, it) }
             ChoiceRow(target, label.orEmpty(), onClick = { onChoose(target) })
         }
     }

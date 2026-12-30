@@ -321,8 +321,12 @@ internal fun LazyListScope.finished(total: Int, outcome: Result<BulkResult>, onD
 
 /** Names the only one of [titles], or tells how many there are; null for none. */
 @Composable
-private fun linkSentence(@PluralsRes text: Int, titles: List<String>): String? =
-    if (titles.isEmpty()) null else pluralStringResource(text, titles.size, titles.size, names(titles.take(1)))
+private fun linkSentence(@StringRes one: Int, @PluralsRes several: Int, titles: List<String>): String? = when (titles.size) {
+    0 -> null
+    // Not the plural for one: some languages use that for 21 as well.
+    1 -> stringResource(one, names(titles))
+    else -> pluralStringResource(several, titles.size, titles.size)
+}
 
 /** How restoring [total] Contacts went. */
 @Composable
@@ -335,8 +339,8 @@ private fun Outcome(total: Int, outcome: Result<BulkResult>) = outcome.fold(
             if (result.failed.isNotEmpty()) pluralStringResource(R.plurals.import_failed, result.failed.size, result.failed.size) else null,
             if (result.withoutPhoto.isNotEmpty()) pluralStringResource(R.plurals.restore_photos_lost, result.withoutPhoto.size, result.withoutPhoto.size) else null,
             if (result.withoutLink.isNotEmpty()) pluralStringResource(R.plurals.restore_links_lost, result.withoutLink.size, result.withoutLink.size) else null,
-            linkSentence(R.plurals.restore_linked_too, result.linkedToo),
-            linkSentence(R.plurals.restore_maybe_linked, result.maybeLinked),
+            linkSentence(R.string.restore_linked_too_one, R.plurals.restore_linked_too, result.linkedToo),
+            linkSentence(R.string.restore_maybe_linked_one, R.plurals.restore_maybe_linked, result.maybeLinked),
             end?.let { stringResource(it) },
             if (left > 0) pluralStringResource(R.plurals.restore_left, left, left) else null,
             isProblem = result.done == 0,

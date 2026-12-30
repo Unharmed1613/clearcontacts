@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -141,7 +142,7 @@ private fun LazyListScope.section(
     item(key = title, contentType = "header") {
         Column(Modifier.padding(start = 32.dp, end = 32.dp, top = 16.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
-                stringResource(title).uppercase(),
+                stringResource(title).uppercase(LocalResources.current.configuration.locales[0]),
                 style = MaterialTheme.typography.labelLarge,
                 color = clearColors.body,
                 modifier = Modifier.semantics { heading() },
@@ -186,7 +187,7 @@ private fun AccountRow(account: AccountInfo, icon: ImageBitmap?, shown: Boolean,
             Text(lines.title, style = MaterialTheme.typography.bodyLarge, color = c.heading)
             lines.detail?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = c.body) }
         }
-        Switch(checked = shown, onCheckedChange = null, colors = clearSwitchColors())
+        Switch(checked = shown, onCheckedChange = null, colors = clearSwitchColors(isInRows = true))
     }
 }
 

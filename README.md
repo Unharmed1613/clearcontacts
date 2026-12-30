@@ -2,21 +2,21 @@
 
 A plain address book for Android. It works directly on the contacts that are already on the phone and keeps no address book of its own. No ads, no account, no tracking, no internet permission.
 
-**Status:** version 1 is built. It has not been released. It has been checked in an emulator with Android 16, with made-up contacts. In the last run of the device tests 173 passed, none failed, and 11 were skipped, 9 of them because they need a Google account. The birthday reminder was also checked by hand after a restart of the phone, on the following day and after a change of the clock. Not tested: accounts that really sync, such as Google or DAVx⁵, a real phone or SIM card, other Android versions, and TalkBack. So do not trust it with your only copy of your contacts yet.
+**Status:** version 1.3 is built. Version 1.2 is in a closed test on Google Play. The device tests below were run on version 1. That version was checked in an emulator with Android 16, with made-up contacts. In the last run of the device tests 173 passed, none failed, and 11 were skipped, 9 of them because they need a Google account. The birthday reminder was also checked by hand after a restart of the phone, on the following day and after a change of the clock. Not tested: accounts that really sync, such as Google or DAVx⁵, a real phone or SIM card, other Android versions, and TalkBack. So do not trust it with your only copy of your contacts yet.
 
-## What version 1 can do
+## What it can do
 
 - Show the contacts of all accounts on the phone in one list, favorites first, and hide accounts from it.
 - Search in all fields, also by company, city or note.
 - Call, write or find the way to a contact with one tap. The phone, message, email or map app does the rest.
-- Create, edit and delete contacts, with photos, birthdays and custom fields such as a customer number. Custom fields are stored as readable lines in the note of the contact.
+- Create, edit and delete contacts, with country codes from a list, photos, birthdays and custom fields such as a customer number. Custom fields are stored as readable lines in the note of the contact.
 - Import and export vCard files (`.vcf`).
 - Suggest duplicates, and link or merge them.
 - Move a contact to another account.
 - Work together with other apps: save a number from the phone app as a new contact or add it to one that is there, let an app have a contact, number, email or postal address chosen, and show or edit a contact for it. Nothing is saved before you tap on save.
 - List birthdays and remind of them once a day, if you switch that on.
 
-The app is in English and German and runs on Android 8.0 and newer.
+The app is in 17 languages and runs on Android 8.0 and newer.
 
 ## What it does not do
 
@@ -83,4 +83,4 @@ Kotlin and Jetpack Compose.
 
 The source code is public so that anyone can read and review it. It is **not open source**: using, running, building, copying, modifying or distributing it requires written permission from the rights holder, Timo Genzen. See [LICENSE](LICENSE).
 
-The libraries in the app are under their own licenses. The app shows them under Settings, About clearcontacts; the texts are in [app/src/main/assets/licenses](app/src/main/assets/licenses).
+The libraries in the app are under their own licenses. The app shows them on its Info page; the texts are in [app/src/main/res/raw](app/src/main/res/raw).

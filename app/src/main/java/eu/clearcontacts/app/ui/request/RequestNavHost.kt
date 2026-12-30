@@ -68,6 +68,7 @@ import eu.clearcontacts.app.ui.Route
 import eu.clearcontacts.app.ui.accounts.writableParts
 import eu.clearcontacts.app.ui.contact.PartDialog
 import eu.clearcontacts.app.ui.contact.rowLabel
+import eu.clearcontacts.app.ui.contact.rowText
 import eu.clearcontacts.app.ui.edit.EditScreen
 import eu.clearcontacts.app.ui.edit.SaveOutcome
 import eu.clearcontacts.app.ui.list.ListScreen
@@ -135,7 +136,7 @@ private fun PickScreen(kind: PickKind, onAnswer: (Intent?) -> Unit, onCancel: ()
         val resources = LocalResources.current
         ChoiceDialog(stringResource(titleOf(kind)), onDismiss = { choosing = null }) {
             pickRows(contact, kind, deviceCountryCode(app)).forEach { row ->
-                ChoiceRow(row.values.getValue(1), rowLabel(resources, row), onClick = { give(contact, row) })
+                ChoiceRow(rowText(row), rowLabel(resources, row), onClick = { give(contact, row) })
             }
         }
     }

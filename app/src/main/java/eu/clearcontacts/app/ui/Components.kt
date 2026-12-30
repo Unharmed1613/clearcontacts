@@ -147,13 +147,13 @@ fun Unreadable(modifier: Modifier = Modifier) {
 /** How strongly Material shows what cannot be used. */
 private const val DISABLED_ALPHA = 0.38f
 
-/** Switches in the app's colours. */
+/** Switches in the app's colours. Where there is one in every row ([isInRows]), they are quieter. */
 @Composable
-fun clearSwitchColors(): SwitchColors {
+fun clearSwitchColors(isInRows: Boolean = false): SwitchColors {
     val c = clearColors
     return SwitchDefaults.colors(
-        checkedThumbColor = c.onAction,
-        checkedTrackColor = c.action,
+        checkedThumbColor = if (isInRows) c.action else c.onAction,
+        checkedTrackColor = if (isInRows) c.tint else c.action,
         uncheckedThumbColor = c.body,
         uncheckedTrackColor = c.soft,
         uncheckedBorderColor = c.body,

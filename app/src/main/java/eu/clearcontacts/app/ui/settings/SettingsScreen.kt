@@ -72,9 +72,9 @@ import eu.clearcontacts.app.ui.transfer.SideButton
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 
-/** How the list is sorted, the reminder of birthdays, and the way to what the app says about itself. */
+/** How the list is sorted, and the reminder of birthdays. */
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onOpenInfo: () -> Unit, viewModel: SettingsViewModel = viewModel()) {
+fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = viewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     LifecycleResumeEffect(Unit) {
         viewModel.refresh()
@@ -89,7 +89,6 @@ fun SettingsScreen(onBack: () -> Unit, onOpenInfo: () -> Unit, viewModel: Settin
             state?.let {
                 SortOrder(it.sortOrder, viewModel::setSortOrder)
                 Reminder(it, viewModel)
-                Info(onOpenInfo)
             }
         }
     }
@@ -177,15 +176,8 @@ private fun Reminder(state: SettingsState, viewModel: SettingsViewModel) {
 }
 
 @Composable
-private fun Info(onOpen: () -> Unit) = Group(Modifier.padding(top = 16.dp)) {
-    Row(Modifier.clickable(role = Role.Button, onClick = onOpen).settingsRow(), verticalAlignment = Alignment.CenterVertically) {
-        Text(stringResource(R.string.info), style = MaterialTheme.typography.bodyLarge, color = clearColors.heading)
-    }
-}
-
-@Composable
 private fun Title(text: String) = Text(
-    text.uppercase(),
+    text.uppercase(LocalResources.current.configuration.locales[0]),
     style = MaterialTheme.typography.labelLarge,
     color = clearColors.body,
     modifier = Modifier.padding(start = 32.dp, end = 32.dp, top = 16.dp, bottom = 8.dp).semantics { heading() },

@@ -28,7 +28,7 @@ fun quickTargets(contact: Contact, countryCode: String): Map<QuickAction, List<S
 }
 
 private fun targets(rows: List<DataRow>, key: (String) -> String): List<String> =
-    rows.sortedByDescending { it.isPrimary }.mapNotNull { it.values[1] }.filter { it.isNotBlank() }.distinctBy(key)
+    rows.sortedByDescending { it.isPrimary }.map(::rowText).filter { it.isNotBlank() }.distinctBy(key)
 
 /** Postal addresses are stored with line breaks. */
 private fun oneLine(address: String): String =

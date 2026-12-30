@@ -48,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -200,7 +201,7 @@ private fun LazyListScope.group(
 ) {
     stickyHeader(key = "header-$key", contentType = "header") {
         Text(
-            title.uppercase(),
+            title.uppercase(LocalResources.current.configuration.locales[0]),
             style = MaterialTheme.typography.labelLarge,
             color = clearColors.body,
             modifier = Modifier

@@ -399,12 +399,14 @@
         <item quantity="one">%1$d contact could not be linked again.</item>
         <item quantity="other">%1$d contacts could not be linked again.</item>
     </plurals>
+    <string name="restore_linked_too_one">Android has also linked %1$s with another contact.</string>
     <plurals name="restore_linked_too">
-        <item quantity="one">Android has also linked %2$s with another contact.</item>
+        <item quantity="one">Android has also linked %1$d contact with another contact.</item>
         <item quantity="other">Android has also linked %1$d contacts with other contacts.</item>
     </plurals>
+    <string name="restore_maybe_linked_one">%1$s may still be linked with a contact of the same name.</string>
     <plurals name="restore_maybe_linked">
-        <item quantity="one">%2$s may still be linked with a contact of the same name.</item>
+        <item quantity="one">%1$d contact may still be linked with a contact of the same name.</item>
         <item quantity="other">%1$d contacts may still be linked with contacts of the same name.</item>
     </plurals>
     <plurals name="restore_left">
@@ -607,19 +609,6 @@
     <string name="settings_unused_open">Open setting in Android</string>
     <string name="settings_reminder_refused">Without permission for notifications, clearcontacts cannot remind you. You can grant it in Android\'s settings.</string>
     <string name="settings_reminder_blocked">No reminder can appear right now, because notifications of clearcontacts are switched off in Android.</string>
-    <string name="info">About clearcontacts</string>
-    <string name="info_version">Version %1$s</string>
-    <string name="info_sync">DAVx⁵, Nextcloud and Google</string>
-    <string name="info_sync_text">clearcontacts does not sync by itself and has no internet access. It shows the contacts of all accounts that other apps sync on this phone: those of a Nextcloud, for example, through the app DAVx⁵, those of Google through the Google account.</string>
-    <string name="info_privacy">Privacy</string>
-    <string name="info_privacy_text">No ads, no tracking, no account. clearcontacts sends your contacts nowhere by itself. Both pages open in your browser.</string>
-    <string name="info_privacy_open">Privacy policy</string>
-    <string name="info_terms_open">Terms of use</string>
-    <string name="info_source">Source available, not open source</string>
-    <string name="info_source_text">© 2026 Timo Genzen. All rights reserved. Anyone may view and read the source code to review it. Using, running, building, copying, changing or distributing the code needs written permission. Anyone may install and use the published app.</string>
-    <string name="info_source_open">Source code on GitHub</string>
-    <string name="info_libraries">Parts made by others</string>
-    <string name="info_libraries_text">clearcontacts is built with these libraries, each under its own license. Tap one to read the text of its license.</string>
     <string name="pick_contact">Choose a contact</string>
     <string name="pick_empty_phone">No contact has a phone number.</string>
     <string name="pick_empty_email">No contact has an email address.</string>
