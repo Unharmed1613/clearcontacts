@@ -34,6 +34,7 @@ import eu.clearcontacts.app.core.toForm
 import eu.clearcontacts.app.core.with
 import eu.clearcontacts.app.core.withFullPhoto
 import eu.clearcontacts.app.data.AccountInfo
+import eu.clearcontacts.app.data.AddressLookup
 import eu.clearcontacts.app.data.Cause
 import eu.clearcontacts.app.data.ContactRead
 import eu.clearcontacts.app.data.ContactReader
@@ -133,10 +134,16 @@ class EditViewModel(
     private val reader: ContactReader = (application as ClearContactsApp).reader,
     private val prefill: Prefill? = null,
     private val seesAccounts: () -> Boolean = application::canWriteContacts,
+    addressLookup: AddressLookup = (application as ClearContactsApp).addressLookup,
 ) : AndroidViewModel(application) {
     private val app = application as ClearContactsApp
 
     val photo = PhotoForm(viewModelScope, app.contentResolver, reader, app.photoFiles, onInput = { state = state.copy(problem = null) })
+
+    val addressSearch = AddressSearch(viewModelScope, addressLookup, app.settings.addressSearch) { isWanted ->
+        // Also if the form is left at once.
+        app.settingChanges.launch { app.settings.setAddressSearch(isWanted) }
+    }
 
     var state by mutableStateOf(EditState())
         private set

@@ -25,6 +25,8 @@ data class SettingsState(
     val canNotify: Boolean,
     /** Whether Android stops the reminder if the app is not opened for some months. */
     val stopsWhenUnused: Boolean,
+    /** Whether addresses may be looked for online; null if the phone has no service for it. */
+    val searchesAddresses: Boolean? = null,
 )
 
 class SettingsViewModel(application: Application) : AndroidViewModel(application) {
@@ -38,6 +40,8 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     val state: StateFlow<SettingsState?> =
         combine(app.settings.sortOrder, app.settings.birthdayReminder, app.settings.reminderTime, canNotify, stopsWhenUnused) { sortOrder, choice, time, canNotify, stops ->
             SettingsState(sortOrder, ownReminderActive(choice), time, canNotify, stops)
+        }.combine(app.settings.addressSearch) { state, choice ->
+            state.copy(searchesAddresses = if (app.addressLookup.isAvailable) choice == true else null)
         }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     fun refresh() {
@@ -50,6 +54,8 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     fun setReminder(isOn: Boolean) = change(ofReminder = true) { setBirthdayReminder(isOn) }
 
     fun setReminderTime(time: LocalTime) = change(ofReminder = true) { setReminderTime(time) }
+
+    fun setAddressSearch(isOn: Boolean) = change { setAddressSearch(isOn) }
 
     /** In the order of the taps, and not in the scope of the screen, which may be left at once. */
     private fun change(ofReminder: Boolean = false, set: suspend Settings.() -> Unit) {

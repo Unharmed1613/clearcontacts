@@ -2,7 +2,7 @@
 <resources>
     <string name="back">返回</string>
     <string name="permission_title">访问你的联系人</string>
-    <string name="permission_reason">clearcontacts 显示并编辑手机上已有的联系人。应用本身不会向任何地方发送任何内容：它没有互联网访问权限。</string>
+    <string name="permission_reason">clearcontacts 显示并编辑手机上已有的联系人。应用本身不会向任何地方发送任何内容，除非你开启在线查找地址：这时它会发送你要查找的地址。</string>
     <string name="permission_allow">允许访问</string>
     <string name="permission_settings_hint">Android 不会再次询问。请在设置中打开“权限”，然后允许“通讯录”。</string>
     <string name="permission_open_settings">打开设置</string>
@@ -133,6 +133,16 @@
     <string name="add_number">添加号码</string>
     <string name="add_email">添加电子邮件地址</string>
     <string name="add_address">添加地址</string>
+    <string name="address_search_title">在线查找地址？</string>
+    <string name="address_search_text">clearcontacts 可以为你补全地址。点按“查找地址”时，你输入的地址会通过互联网发送到手机的地址服务，通常是 Google 的服务。姓名和其他信息不会发送。你可以随时在设置中更改。</string>
+    <string name="address_search_allow">开启</string>
+    <string name="address_search_refuse">不用了</string>
+    <string name="address_search_button">查找地址</string>
+    <string name="address_search_running">正在查找…</string>
+    <string name="address_search_choose">点按正确的地址：</string>
+    <string name="address_search_none">未找到地址</string>
+    <string name="address_search_failed">查找失败。你是否已连接网络？</string>
+    <string name="address_search_taken">地址已补全</string>
     <string name="add_website">添加网站</string>
     <string name="add_field">添加字段</string>
     <string name="remove_value">移除：%1$s</string>
@@ -567,6 +577,8 @@
     <string name="settings_unused_open">在 Android 中打开设置</string>
     <string name="settings_reminder_refused">没有通知权限，clearcontacts 无法提醒你。你可以在 Android 的设置中授予该权限。</string>
     <string name="settings_reminder_blocked">目前无法显示提醒，因为 clearcontacts 的通知已在 Android 中关闭。</string>
+    <string name="settings_addresses">在线查找地址</string>
+    <string name="settings_addresses_hint">在联系人中点按“查找地址”时，你输入的地址会通过互联网发送到手机的地址服务，通常是 Google 的服务。姓名和其他信息不会发送。</string>
     <string name="pick_contact">选择联系人</string>
     <string name="pick_empty_phone">任何联系人都没有电话号码。</string>
     <string name="pick_empty_email">任何联系人都没有电子邮件地址。</string>

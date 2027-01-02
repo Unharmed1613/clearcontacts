@@ -72,7 +72,7 @@ import eu.clearcontacts.app.ui.transfer.SideButton
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 
-/** How the list is sorted, and the reminder of birthdays. */
+/** How the list is sorted, the reminder of birthdays, and the search for addresses. */
 @Composable
 fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = viewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -89,6 +89,7 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = viewModel(
             state?.let {
                 SortOrder(it.sortOrder, viewModel::setSortOrder)
                 Reminder(it, viewModel)
+                it.searchesAddresses?.let { isOn -> Addresses(isOn, viewModel::setAddressSearch) }
             }
         }
     }
@@ -173,6 +174,23 @@ private fun Reminder(state: SettingsState, viewModel: SettingsViewModel) {
             onDismiss = { isPickingTime = false },
         )
     }
+}
+
+@Composable
+private fun Addresses(isOn: Boolean, onChange: (Boolean) -> Unit) {
+    Title(stringResource(R.string.section_addresses))
+    Group {
+        Row(Modifier.toggleable(value = isOn, role = Role.Switch, onValueChange = onChange).settingsRow(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(R.string.settings_addresses),
+                style = MaterialTheme.typography.bodyLarge,
+                color = clearColors.heading,
+                modifier = Modifier.weight(1f).padding(end = 16.dp),
+            )
+            Switch(checked = isOn, onCheckedChange = null, colors = clearSwitchColors())
+        }
+    }
+    Hint(stringResource(R.string.settings_addresses_hint))
 }
 
 @Composable

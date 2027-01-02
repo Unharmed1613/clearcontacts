@@ -86,7 +86,7 @@ private const val WEBSITE_TYPE = 7
 
 /** Everything of [form] from the name to the Custom fields. */
 @Composable
-fun FormFields(form: EditForm, update: ((EditForm) -> EditForm) -> Unit) {
+fun FormFields(form: EditForm, addressSearch: AddressSearch, update: ((EditForm) -> EditForm) -> Unit) {
     NameCard(form, update)
     RowsCard(
         MimeTypes.PHONE, form.phones, PHONE_TYPES, R.string.section_numbers, R.string.field_number, R.string.add_number,
@@ -100,6 +100,7 @@ fun FormFields(form: EditForm, update: ((EditForm) -> EditForm) -> Unit) {
         MimeTypes.ADDRESS, form.addresses, ADDRESS_TYPES, R.string.section_addresses, R.string.field_address, R.string.add_address,
         KeyboardOptions(capitalization = KeyboardCapitalization.Words),
         singleLine = false,
+        addressSearch = addressSearch,
     ) { change -> update { it.copy(addresses = change(it.addresses)) } }
     RowsCard(
         MimeTypes.WEBSITE, form.websites, listOf(WEBSITE_TYPE), R.string.section_websites, R.string.field_website, R.string.add_website,
@@ -207,6 +208,7 @@ private fun RowsCard(
     add: Int,
     keyboard: KeyboardOptions,
     singleLine: Boolean = true,
+    addressSearch: AddressSearch? = null,
     onChange: ((List<FormRow>) -> List<FormRow>) -> Unit,
 ) {
     FormCard {
@@ -224,12 +226,19 @@ private fun RowsCard(
                     } else {
                         // Other apps may have put a whole address into the street.
                         TextInput(row.parts.street, R.string.field_street, Modifier.weight(1f), singleLine = false) { v ->
+                            addressSearch?.typed(row.id)
                             change { it.copy(parts = it.parts?.copy(street = v)) }
                         }
                     }
                     RemoveButton(row.text.ifEmpty { stringResource(label) }) { onChange { all -> all.filter { it.id != row.id } } }
                 }
-                if (row.parts != null) MoreAddressInputs(row.parts) { part -> change { it.copy(parts = it.parts?.let(part)) } }
+                if (row.parts != null) {
+                    if (addressSearch != null) AddressSearchFields(addressSearch, row.id, row.parts) { parts -> change { it.copy(parts = parts) } }
+                    MoreAddressInputs(row.parts) { part ->
+                        addressSearch?.typed(row.id)
+                        change { it.copy(parts = it.parts?.let(part)) }
+                    }
+                }
                 if (types.size > 1) {
                     // Below each other if they do not fit side by side.
                     FlowRow {

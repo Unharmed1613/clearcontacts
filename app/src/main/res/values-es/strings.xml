@@ -2,7 +2,7 @@
 <resources>
     <string name="back">Atrás</string>
     <string name="permission_title">Acceso a tus contactos</string>
-    <string name="permission_reason">clearcontacts muestra y edita los contactos que ya están en tu teléfono. La app no envía nada a ningún sitio: no tiene acceso a Internet.</string>
+    <string name="permission_reason">clearcontacts muestra y edita los contactos que ya están en tu teléfono. La app no envía nada a ningún sitio, salvo que actives la búsqueda de direcciones en línea: entonces envía la dirección que buscas.</string>
     <string name="permission_allow">Permitir acceso</string>
     <string name="permission_settings_hint">Android ya no pregunta. En los ajustes, abre «Permisos» y permite «Contactos».</string>
     <string name="permission_open_settings">Abrir ajustes</string>
@@ -135,6 +135,16 @@
     <string name="add_number">Añadir número</string>
     <string name="add_email">Añadir dirección de correo</string>
     <string name="add_address">Añadir dirección</string>
+    <string name="address_search_title">¿Buscar direcciones en línea?</string>
+    <string name="address_search_text">clearcontacts puede completar direcciones por ti. Al tocar «Buscar dirección», la dirección escrita se envía por Internet al servicio de direcciones de tu teléfono, normalmente el de Google. No se envían nombres ni otros datos. Puedes cambiarlo en los ajustes cuando quieras.</string>
+    <string name="address_search_allow">Activar</string>
+    <string name="address_search_refuse">No, gracias</string>
+    <string name="address_search_button">Buscar dirección</string>
+    <string name="address_search_running">Buscando…</string>
+    <string name="address_search_choose">Toca la dirección correcta:</string>
+    <string name="address_search_none">No se ha encontrado ninguna dirección</string>
+    <string name="address_search_failed">La búsqueda no ha funcionado. ¿Tienes conexión?</string>
+    <string name="address_search_taken">Dirección completada</string>
     <string name="add_website">Añadir sitio web</string>
     <string name="add_field">Añadir campo</string>
     <string name="remove_value">Quitar: %1$s</string>
@@ -649,6 +659,8 @@
     <string name="settings_unused_open">Abrir el ajuste en Android</string>
     <string name="settings_reminder_refused">Sin permiso para enviar notificaciones, clearcontacts no puede recordarte nada. Puedes concederlo en los ajustes de Android.</string>
     <string name="settings_reminder_blocked">En este momento no puede aparecer ningún recordatorio, porque las notificaciones de clearcontacts están desactivadas en Android.</string>
+    <string name="settings_addresses">Buscar direcciones en línea</string>
+    <string name="settings_addresses_hint">Al tocar «Buscar dirección» en un contacto, la dirección escrita se envía por Internet al servicio de direcciones de tu teléfono, normalmente el de Google. No se envían nombres ni otros datos.</string>
     <string name="pick_contact">Elige un contacto</string>
     <string name="pick_empty_phone">Ningún contacto tiene número de teléfono.</string>
     <string name="pick_empty_email">Ningún contacto tiene dirección de correo.</string>

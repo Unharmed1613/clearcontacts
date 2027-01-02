@@ -4,6 +4,8 @@ import android.app.Application
 import eu.clearcontacts.app.core.addressRegion
 import eu.clearcontacts.app.core.withoutRawContacts
 import eu.clearcontacts.app.data.Accounts
+import eu.clearcontacts.app.data.AddressLookup
+import eu.clearcontacts.app.data.AndroidAddressLookup
 import eu.clearcontacts.app.data.BulkActions
 import eu.clearcontacts.app.data.CardFiles
 import eu.clearcontacts.app.data.CardStore
@@ -100,6 +102,7 @@ class ClearContactsApp : Application() {
     val accounts by lazy { Accounts(this) }
     val writer by lazy { ContactWriter(contentResolver, accounts) }
     val settings by lazy { Settings(this) }
+    val addressLookup: AddressLookup by lazy { AndroidAddressLookup(this) }
     val photoFiles by lazy { PhotoFiles(this) }
     val shareFiles by lazy { ShareFiles(File(cacheDir, "shared")) }
 

@@ -3,7 +3,7 @@
     <string name="app_name" translatable="false">clearcontacts</string>
     <string name="back">Back</string>
     <string name="permission_title">Access to your contacts</string>
-    <string name="permission_reason">clearcontacts shows and edits the contacts that are already on your phone. The app itself sends nothing anywhere: it has no internet access.</string>
+    <string name="permission_reason">clearcontacts shows and edits the contacts that are already on your phone. The app itself sends nothing anywhere, unless you turn on the online search for addresses: then it sends the address you look up.</string>
     <string name="permission_allow">Allow access</string>
     <string name="permission_settings_hint">Android no longer asks. In the settings, open Permissions and allow Contacts.</string>
     <string name="permission_open_settings">Open settings</string>
@@ -135,6 +135,16 @@
     <string name="add_number">Add number</string>
     <string name="add_email">Add email address</string>
     <string name="add_address">Add address</string>
+    <string name="address_search_title">Look up addresses online?</string>
+    <string name="address_search_text">clearcontacts can complete addresses for you. When you tap “Look up address”, the address you typed goes over the internet to your phone\'s address service, usually Google\'s. Names and other details are not sent. You can change this in the settings at any time.</string>
+    <string name="address_search_allow">Turn on</string>
+    <string name="address_search_refuse">No, thanks</string>
+    <string name="address_search_button">Look up address</string>
+    <string name="address_search_running">Searching…</string>
+    <string name="address_search_choose">Tap the right address:</string>
+    <string name="address_search_none">No address found</string>
+    <string name="address_search_failed">The search did not work. Are you online?</string>
+    <string name="address_search_taken">Address completed</string>
     <string name="add_website">Add website</string>
     <string name="add_field">Add field</string>
     <string name="remove_value">Remove: %1$s</string>
@@ -609,6 +619,8 @@
     <string name="settings_unused_open">Open setting in Android</string>
     <string name="settings_reminder_refused">Without permission for notifications, clearcontacts cannot remind you. You can grant it in Android\'s settings.</string>
     <string name="settings_reminder_blocked">No reminder can appear right now, because notifications of clearcontacts are switched off in Android.</string>
+    <string name="settings_addresses">Look up addresses online</string>
+    <string name="settings_addresses_hint">When you tap “Look up address” in a contact, the address you typed goes over the internet to your phone\'s address service, usually Google\'s. Names and other details are not sent.</string>
     <string name="pick_contact">Choose a contact</string>
     <string name="pick_empty_phone">No contact has a phone number.</string>
     <string name="pick_empty_email">No contact has an email address.</string>

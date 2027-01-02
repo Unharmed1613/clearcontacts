@@ -1,6 +1,6 @@
 # clearcontacts
 
-A plain address book for Android. It works directly on the contacts that are already on the phone and keeps no address book of its own. No ads, no account, no tracking, no internet permission.
+A plain address book for Android. It works directly on the contacts that are already on the phone and keeps no address book of its own. No ads, no account, no tracking. Nothing is sent anywhere unless you turn on the address search.
 
 **Status:** version 1.3 is built. Version 1.2 is in a closed test on Google Play. The device tests below were run on version 1. That version was checked in an emulator with Android 16, with made-up contacts. In the last run of the device tests 173 passed, none failed, and 11 were skipped, 9 of them because they need a Google account. The birthday reminder was also checked by hand after a restart of the phone, on the following day and after a change of the clock. Not tested: accounts that really sync, such as Google or DAVx⁵, a real phone or SIM card, other Android versions, and TalkBack. So do not trust it with your only copy of your contacts yet.
 
@@ -36,7 +36,7 @@ The app is in 17 languages and runs on Android 8.0 and newer.
 | `POST_NOTIFICATIONS` | For the reminder of birthdays. Only asked for when you switch it on. |
 | `RECEIVE_BOOT_COMPLETED` | To set the reminder again after a restart. |
 
-There is no permission for internet access, calls or the camera. Photos are taken by the camera app. The libraries used add one more entry, a permission of the app's own that keeps other apps from sending it certain messages.
+There is no permission for internet access, calls or the camera. If you turn on the address search, clearcontacts hands the address you look up to the address service of the phone, usually Google's, and that service goes online. Photos are taken by the camera app. The libraries used add one more entry, a permission of the app's own that keeps other apps from sending it certain messages.
 
 ## Safety copies
 

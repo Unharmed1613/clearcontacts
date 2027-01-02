@@ -2,7 +2,7 @@
 <resources>
     <string name="back">Назад</string>
     <string name="permission_title">Доступ к контактам</string>
-    <string name="permission_reason">clearcontacts показывает и изменяет контакты, которые уже есть на вашем телефоне. Само приложение ничего никуда не отправляет: у него нет доступа к интернету.</string>
+    <string name="permission_reason">clearcontacts показывает и изменяет контакты, которые уже есть на вашем телефоне. Само приложение ничего никуда не отправляет, если вы не включите поиск адресов в интернете: тогда оно отправляет адрес, который вы ищете.</string>
     <string name="permission_allow">Разрешить доступ</string>
     <string name="permission_settings_hint">Android больше не спрашивает. В настройках откройте «Разрешения» и разрешите доступ к контактам.</string>
     <string name="permission_open_settings">Открыть настройки</string>
@@ -136,6 +136,16 @@
     <string name="add_number">Добавить номер</string>
     <string name="add_email">Добавить адрес эл. почты</string>
     <string name="add_address">Добавить адрес</string>
+    <string name="address_search_title">Искать адреса в интернете?</string>
+    <string name="address_search_text">clearcontacts может дополнять адреса за вас. Когда вы нажимаете «Найти адрес», введённый адрес отправляется через интернет в службу адресов вашего телефона, обычно это служба Google. Имена и другие данные не отправляются. Это можно в любой момент изменить в настройках.</string>
+    <string name="address_search_allow">Включить</string>
+    <string name="address_search_refuse">Нет, спасибо</string>
+    <string name="address_search_button">Найти адрес</string>
+    <string name="address_search_running">Поиск…</string>
+    <string name="address_search_choose">Нажмите на нужный адрес:</string>
+    <string name="address_search_none">Адрес не найден</string>
+    <string name="address_search_failed">Не удалось выполнить поиск. Есть ли подключение к интернету?</string>
+    <string name="address_search_taken">Адрес дополнен</string>
     <string name="add_website">Добавить сайт</string>
     <string name="add_field">Добавить поле</string>
     <string name="remove_value">Убрать: %1$s</string>
@@ -690,6 +700,8 @@
     <string name="settings_unused_open">Открыть настройку в Android</string>
     <string name="settings_reminder_refused">Без разрешения на уведомления clearcontacts не может напоминать. Его можно дать в настройках Android.</string>
     <string name="settings_reminder_blocked">Сейчас напоминания не появляются, потому что уведомления clearcontacts отключены в Android.</string>
+    <string name="settings_addresses">Искать адреса в интернете</string>
+    <string name="settings_addresses_hint">Когда вы нажимаете «Найти адрес» в контакте, введённый адрес отправляется через интернет в службу адресов вашего телефона, обычно это служба Google. Имена и другие данные не отправляются.</string>
     <string name="pick_contact">Выберите контакт</string>
     <string name="pick_empty_phone">Ни у одного контакта нет номера телефона.</string>
     <string name="pick_empty_email">Ни у одного контакта нет адреса эл. почты.</string>

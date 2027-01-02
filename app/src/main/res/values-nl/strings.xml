@@ -2,7 +2,7 @@
 <resources>
     <string name="back">Terug</string>
     <string name="permission_title">Toegang tot je contacten</string>
-    <string name="permission_reason">clearcontacts toont en bewerkt de contacten die al op je telefoon staan. De app zelf verstuurt niets: hij heeft geen internettoegang.</string>
+    <string name="permission_reason">clearcontacts toont en bewerkt de contacten die al op je telefoon staan. De app zelf verstuurt niets, tenzij je het online zoeken naar adressen inschakelt: dan verstuurt hij het adres dat je zoekt.</string>
     <string name="permission_allow">Toegang toestaan</string>
     <string name="permission_settings_hint">Android vraagt het niet meer. Open in de instellingen ‘Rechten’ en sta ‘Contacten’ toe.</string>
     <string name="permission_open_settings">Instellingen openen</string>
@@ -134,6 +134,16 @@
     <string name="add_number">Nummer toevoegen</string>
     <string name="add_email">E-mailadres toevoegen</string>
     <string name="add_address">Adres toevoegen</string>
+    <string name="address_search_title">Adressen online zoeken?</string>
+    <string name="address_search_text">clearcontacts kan adressen voor je aanvullen. Als je op ‘Adres zoeken’ tikt, gaat het getypte adres via internet naar de adresdienst van je telefoon, meestal die van Google. Namen en andere gegevens worden niet meegestuurd. Je kunt dit altijd wijzigen in de instellingen.</string>
+    <string name="address_search_allow">Inschakelen</string>
+    <string name="address_search_refuse">Nee, bedankt</string>
+    <string name="address_search_button">Adres zoeken</string>
+    <string name="address_search_running">Zoeken…</string>
+    <string name="address_search_choose">Tik op het juiste adres:</string>
+    <string name="address_search_none">Geen adres gevonden</string>
+    <string name="address_search_failed">Zoeken is niet gelukt. Ben je online?</string>
+    <string name="address_search_taken">Adres aangevuld</string>
     <string name="add_website">Website toevoegen</string>
     <string name="add_field">Veld toevoegen</string>
     <string name="remove_value">Verwijderen: %1$s</string>
@@ -608,6 +618,8 @@
     <string name="settings_unused_open">Instelling in Android openen</string>
     <string name="settings_reminder_refused">Zonder toestemming voor meldingen kan clearcontacts je niet herinneren. Je kunt die geven in de instellingen van Android.</string>
     <string name="settings_reminder_blocked">Er kan nu geen herinnering verschijnen, omdat meldingen van clearcontacts in Android zijn uitgeschakeld.</string>
+    <string name="settings_addresses">Adressen online zoeken</string>
+    <string name="settings_addresses_hint">Als je bij een contact op ‘Adres zoeken’ tikt, gaat het getypte adres via internet naar de adresdienst van je telefoon, meestal die van Google. Namen en andere gegevens worden niet meegestuurd.</string>
     <string name="pick_contact">Kies een contact</string>
     <string name="pick_empty_phone">Geen enkel contact heeft een telefoonnummer.</string>
     <string name="pick_empty_email">Geen enkel contact heeft een e-mailadres.</string>

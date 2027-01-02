@@ -2,7 +2,7 @@
 <resources>
     <string name="back">Zurück</string>
     <string name="permission_title">Zugriff auf deine Kontakte</string>
-    <string name="permission_reason">clearcontacts zeigt und bearbeitet die Kontakte, die schon auf deinem Handy sind. Die App selbst verschickt nichts: Sie hat keinen Internetzugriff.</string>
+    <string name="permission_reason">clearcontacts zeigt und bearbeitet die Kontakte, die schon auf deinem Handy sind. Die App selbst verschickt nichts, außer du aktivierst die Online-Suche für Adressen: Dann sendet sie die Adresse, die du suchst.</string>
     <string name="permission_allow">Zugriff erlauben</string>
     <string name="permission_settings_hint">Android fragt nicht mehr. Öffne in den Einstellungen „Berechtigungen“ und erlaube „Kontakte“.</string>
     <string name="permission_open_settings">Einstellungen öffnen</string>
@@ -134,6 +134,16 @@
     <string name="add_number">Nummer hinzufügen</string>
     <string name="add_email">E-Mail-Adresse hinzufügen</string>
     <string name="add_address">Adresse hinzufügen</string>
+    <string name="address_search_title">Adressen online suchen?</string>
+    <string name="address_search_text">clearcontacts kann Adressen für dich vervollständigen. Tippst du auf „Adresse suchen“, geht die eingetippte Adresse über das Internet an den Adressdienst deines Handys, meist Google. Namen und andere Angaben werden nicht mitgeschickt. Du kannst das jederzeit in den Einstellungen ändern.</string>
+    <string name="address_search_allow">Aktivieren</string>
+    <string name="address_search_refuse">Nein, danke</string>
+    <string name="address_search_button">Adresse suchen</string>
+    <string name="address_search_running">Suche läuft …</string>
+    <string name="address_search_choose">Tippe auf die richtige Adresse:</string>
+    <string name="address_search_none">Keine Adresse gefunden</string>
+    <string name="address_search_failed">Suche nicht möglich. Bist du online?</string>
+    <string name="address_search_taken">Adresse vervollständigt</string>
     <string name="add_website">Website hinzufügen</string>
     <string name="add_field">Feld hinzufügen</string>
     <string name="remove_value">Entfernen: %1$s</string>
@@ -608,6 +618,8 @@
     <string name="settings_unused_open">Einstellung in Android öffnen</string>
     <string name="settings_reminder_refused">Ohne die Erlaubnis für Mitteilungen kann clearcontacts nicht erinnern. Du kannst sie in den Einstellungen von Android geben.</string>
     <string name="settings_reminder_blocked">Zurzeit kann keine Erinnerung erscheinen, weil Mitteilungen von clearcontacts in Android ausgeschaltet sind.</string>
+    <string name="settings_addresses">Adressen online suchen</string>
+    <string name="settings_addresses_hint">Tippst du bei einem Kontakt auf „Adresse suchen“, geht die eingetippte Adresse über das Internet an den Adressdienst deines Handys, meist Google. Namen und andere Angaben werden nicht mitgeschickt.</string>
     <string name="pick_contact">Kontakt auswählen</string>
     <string name="pick_empty_phone">Kein Kontakt hat eine Telefonnummer.</string>
     <string name="pick_empty_email">Kein Kontakt hat eine E-Mail-Adresse.</string>

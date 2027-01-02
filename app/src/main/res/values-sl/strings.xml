@@ -2,7 +2,7 @@
 <resources>
     <string name="back">Nazaj</string>
     <string name="permission_title">Dostop do tvojih stikov</string>
-    <string name="permission_reason">clearcontacts prikazuje in ureja stike, ki so že v tvojem telefonu. Aplikacija sama ne pošilja ničesar: nima dostopa do interneta.</string>
+    <string name="permission_reason">clearcontacts prikazuje in ureja stike, ki so že v tvojem telefonu. Aplikacija sama ne pošilja ničesar, razen če vklopiš iskanje naslovov v spletu: takrat pošlje naslov, ki ga iščeš.</string>
     <string name="permission_allow">Dovoli dostop</string>
     <string name="permission_settings_hint">Android ne sprašuje več. V nastavitvah odpri »Dovoljenja« in dovoli »Stiki«.</string>
     <string name="permission_open_settings">Odpri nastavitve</string>
@@ -136,6 +136,16 @@
     <string name="add_number">Dodaj številko</string>
     <string name="add_email">Dodaj e-poštni naslov</string>
     <string name="add_address">Dodaj naslov</string>
+    <string name="address_search_title">Želiš iskati naslove v spletu?</string>
+    <string name="address_search_text">clearcontacts lahko namesto tebe dopolni naslove. Ko se dotakneš »Poišči naslov«, se vneseni naslov prek interneta pošlje storitvi za naslove v tvojem telefonu, običajno Googlovi. Imena in drugi podatki se ne pošljejo. To lahko kadar koli spremeniš v nastavitvah.</string>
+    <string name="address_search_allow">Vklopi</string>
+    <string name="address_search_refuse">Ne, hvala</string>
+    <string name="address_search_button">Poišči naslov</string>
+    <string name="address_search_running">Iskanje …</string>
+    <string name="address_search_choose">Dotakni se pravega naslova:</string>
+    <string name="address_search_none">Naslov ni bil najden</string>
+    <string name="address_search_failed">Iskanje ni uspelo. Ali imaš internetno povezavo?</string>
+    <string name="address_search_taken">Naslov je dopolnjen</string>
     <string name="add_website">Dodaj spletno mesto</string>
     <string name="add_field">Dodaj polje</string>
     <string name="remove_value">Odstrani: %1$s</string>
@@ -690,6 +700,8 @@
     <string name="settings_unused_open">Odpri nastavitev v Androidu</string>
     <string name="settings_reminder_refused">Brez dovoljenja za obvestila te clearcontacts ne more opomniti. Dovoliš jih lahko v nastavitvah Androida.</string>
     <string name="settings_reminder_blocked">Opomnik se trenutno ne more prikazati, ker so obvestila aplikacije clearcontacts v Androidu izklopljena.</string>
+    <string name="settings_addresses">Iskanje naslovov v spletu</string>
+    <string name="settings_addresses_hint">Ko se pri stiku dotakneš »Poišči naslov«, se vneseni naslov prek interneta pošlje storitvi za naslove v tvojem telefonu, običajno Googlovi. Imena in drugi podatki se ne pošljejo.</string>
     <string name="pick_contact">Izberi stik</string>
     <string name="pick_empty_phone">Noben stik nima telefonske številke.</string>
     <string name="pick_empty_email">Noben stik nima e-poštnega naslova.</string>

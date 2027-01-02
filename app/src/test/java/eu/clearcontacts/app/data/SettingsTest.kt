@@ -156,6 +156,19 @@ class SettingsTest {
     }
 
     @Test
+    fun `nobody has agreed to the address search before being asked, and the answer stays on this phone`() = runTest {
+        val backedUp = MemoryStore()
+        val settings = Settings(backedUp, MemoryStore())
+        assertNull(settings.addressSearch.first())
+
+        settings.setAddressSearch(false)
+        assertEquals(false, settings.addressSearch.first())
+        settings.setAddressSearch(true)
+        assertEquals(true, settings.addressSearch.first())
+        assertNull(Settings(backedUp, MemoryStore()).addressSearch.first())
+    }
+
+    @Test
     fun `a reminder time after 22 o'clock counts as 22 o'clock`() = test { settings ->
         settings.setReminderTime(LocalTime.of(22, 0))
         assertEquals(LocalTime.of(22, 0), settings.reminderTime.first())

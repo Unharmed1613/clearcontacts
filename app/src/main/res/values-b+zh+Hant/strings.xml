@@ -2,7 +2,7 @@
 <resources>
     <string name="back">返回</string>
     <string name="permission_title">存取你的聯絡人</string>
-    <string name="permission_reason">clearcontacts 會顯示並編輯手機上現有的聯絡人。應用程式本身不會將任何內容傳送到任何地方：它沒有網際網路存取權。</string>
+    <string name="permission_reason">clearcontacts 會顯示並編輯手機上現有的聯絡人。應用程式本身不會將任何內容傳送到任何地方，除非你開啟線上查詢地址：這時它會傳送你要查詢的地址。</string>
     <string name="permission_allow">允許存取</string>
     <string name="permission_settings_hint">Android 不會再詢問。請在設定中開啟「權限」，然後允許「聯絡人」。</string>
     <string name="permission_open_settings">開啟設定</string>
@@ -133,6 +133,16 @@
     <string name="add_number">新增號碼</string>
     <string name="add_email">新增電子郵件地址</string>
     <string name="add_address">新增地址</string>
+    <string name="address_search_title">要在線上查詢地址嗎？</string>
+    <string name="address_search_text">clearcontacts 可以為你補全地址。輕觸「查詢地址」時，你輸入的地址會透過網際網路傳送到手機的地址服務，通常是 Google 的服務。姓名和其他資訊不會傳送。你可以隨時在設定中變更。</string>
+    <string name="address_search_allow">開啟</string>
+    <string name="address_search_refuse">不用了</string>
+    <string name="address_search_button">查詢地址</string>
+    <string name="address_search_running">查詢中…</string>
+    <string name="address_search_choose">輕觸正確的地址：</string>
+    <string name="address_search_none">找不到地址</string>
+    <string name="address_search_failed">查詢失敗。你是否已連上網路？</string>
+    <string name="address_search_taken">地址已補全</string>
     <string name="add_website">新增網站</string>
     <string name="add_field">新增欄位</string>
     <string name="remove_value">移除：%1$s</string>
@@ -567,6 +577,8 @@
     <string name="settings_unused_open">在 Android 中開啟設定</string>
     <string name="settings_reminder_refused">沒有通知權限，clearcontacts 就無法提醒你。你可以在 Android 的設定中授予權限。</string>
     <string name="settings_reminder_blocked">目前無法顯示提醒，因為 clearcontacts 的通知已在 Android 中關閉。</string>
+    <string name="settings_addresses">在線上查詢地址</string>
+    <string name="settings_addresses_hint">在聯絡人中輕觸「查詢地址」時，你輸入的地址會透過網際網路傳送到手機的地址服務，通常是 Google 的服務。姓名和其他資訊不會傳送。</string>
     <string name="pick_contact">選擇聯絡人</string>
     <string name="pick_empty_phone">沒有任何聯絡人有電話號碼。</string>
     <string name="pick_empty_email">沒有任何聯絡人有電子郵件地址。</string>

@@ -2,7 +2,7 @@
 <resources>
     <string name="back">Kembali</string>
     <string name="permission_title">Akses ke kontak Anda</string>
-    <string name="permission_reason">clearcontacts menampilkan dan mengedit kontak yang sudah ada di ponsel Anda. Aplikasi ini sendiri tidak mengirim apa pun ke mana pun: tidak ada akses internet.</string>
+    <string name="permission_reason">clearcontacts menampilkan dan mengedit kontak yang sudah ada di ponsel Anda. Aplikasi ini sendiri tidak mengirim apa pun ke mana pun, kecuali Anda mengaktifkan pencarian alamat online: saat itu aplikasi mengirim alamat yang Anda cari.</string>
     <string name="permission_allow">Izinkan akses</string>
     <string name="permission_settings_hint">Android tidak akan bertanya lagi. Di setelan, buka Izin dan izinkan Kontak.</string>
     <string name="permission_open_settings">Buka setelan</string>
@@ -133,6 +133,16 @@
     <string name="add_number">Tambahkan nomor</string>
     <string name="add_email">Tambahkan alamat email</string>
     <string name="add_address">Tambahkan alamat</string>
+    <string name="address_search_title">Cari alamat secara online?</string>
+    <string name="address_search_text">clearcontacts dapat melengkapi alamat untuk Anda. Saat Anda mengetuk “Cari alamat”, alamat yang diketik dikirim lewat internet ke layanan alamat di ponsel Anda, biasanya milik Google. Nama dan data lain tidak dikirim. Anda dapat mengubahnya kapan saja di setelan.</string>
+    <string name="address_search_allow">Aktifkan</string>
+    <string name="address_search_refuse">Tidak, terima kasih</string>
+    <string name="address_search_button">Cari alamat</string>
+    <string name="address_search_running">Mencari…</string>
+    <string name="address_search_choose">Ketuk alamat yang benar:</string>
+    <string name="address_search_none">Alamat tidak ditemukan</string>
+    <string name="address_search_failed">Pencarian gagal. Apakah Anda online?</string>
+    <string name="address_search_taken">Alamat dilengkapi</string>
     <string name="add_website">Tambahkan situs web</string>
     <string name="add_field">Tambahkan kolom</string>
     <string name="remove_value">Hapus: %1$s</string>
@@ -567,6 +577,8 @@
     <string name="settings_unused_open">Buka setelan di Android</string>
     <string name="settings_reminder_refused">Tanpa izin notifikasi, clearcontacts tidak dapat mengingatkan Anda. Anda dapat memberikannya di setelan Android.</string>
     <string name="settings_reminder_blocked">Saat ini pengingat tidak dapat muncul, karena notifikasi clearcontacts dinonaktifkan di Android.</string>
+    <string name="settings_addresses">Cari alamat secara online</string>
+    <string name="settings_addresses_hint">Saat Anda mengetuk “Cari alamat” pada kontak, alamat yang diketik dikirim lewat internet ke layanan alamat di ponsel Anda, biasanya milik Google. Nama dan data lain tidak dikirim.</string>
     <string name="pick_contact">Pilih kontak</string>
     <string name="pick_empty_phone">Tidak ada kontak yang memiliki nomor telepon.</string>
     <string name="pick_empty_email">Tidak ada kontak yang memiliki alamat email.</string>

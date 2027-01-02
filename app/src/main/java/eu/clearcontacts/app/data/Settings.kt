@@ -91,6 +91,9 @@ class Settings(internal val store: DataStore<Preferences>, internal val phone: D
     /** How often another try to remind was planned on [day], after one that failed. */
     fun reminderRetriesOn(day: LocalDate): Flow<Int> = phone.data.map { prefs -> prefs[REMINDER_RETRIES]?.takeIf { prefs[REMINDER_RETRIES_ON] == day.toEpochDay() } ?: 0 }
 
+    /** Whether addresses may be looked for online; null until the user was asked. Not backed up: another phone can have another service. */
+    val addressSearch: Flow<Boolean?> = phone.data.map { it[ADDRESS_SEARCH] }
+
     /** Pairs that the user does not take for Duplicates; see [eu.clearcontacts.app.core.dismissalKeys]. */
     val dismissedPairs: Flow<Set<String>> = phone.data.map { it[DISMISSED_PAIRS] ?: emptySet() }
 
@@ -146,6 +149,8 @@ class Settings(internal val store: DataStore<Preferences>, internal val phone: D
         }
     }
 
+    suspend fun setAddressSearch(isAllowed: Boolean) { phone.edit { it[ADDRESS_SEARCH] = isAllowed } }
+
     private val moving = Mutex()
 
     /**
@@ -195,6 +200,7 @@ class Settings(internal val store: DataStore<Preferences>, internal val phone: D
         val BIRTHDAYS_CHECKED_ON = longPreferencesKey("birthdays_checked_on")
         val REMINDER_RETRIES_ON = longPreferencesKey("reminder_retries_on")
         val REMINDER_RETRIES = intPreferencesKey("reminder_retries")
+        val ADDRESS_SEARCH = booleanPreferencesKey("address_search")
         val CONTACTS_DENIED = booleanPreferencesKey("contacts_denied")
     }
 }

@@ -2,7 +2,7 @@
 <resources>
     <string name="back">Geri</string>
     <string name="permission_title">Kişilerine erişim</string>
-    <string name="permission_reason">clearcontacts, telefonunda zaten bulunan kişileri gösterir ve düzenler. Uygulamanın kendisi hiçbir yere bir şey göndermez: internet erişimi yoktur.</string>
+    <string name="permission_reason">clearcontacts, telefonunda zaten bulunan kişileri gösterir ve düzenler. İnternette adres aramayı açmadığın sürece uygulamanın kendisi hiçbir yere bir şey göndermez; açarsan aradığın adresi gönderir.</string>
     <string name="permission_allow">Erişime izin ver</string>
     <string name="permission_settings_hint">Android artık sormuyor. Ayarlarda “İzinler”i aç ve “Kişiler” iznini ver.</string>
     <string name="permission_open_settings">Ayarları aç</string>
@@ -134,6 +134,16 @@
     <string name="add_number">Numara ekle</string>
     <string name="add_email">E-posta adresi ekle</string>
     <string name="add_address">Adres ekle</string>
+    <string name="address_search_title">Adresler internette aransın mı?</string>
+    <string name="address_search_text">clearcontacts adresleri senin için tamamlayabilir. “Adresi ara” düğmesine dokunduğunda, yazdığın adres internet üzerinden telefonunun adres hizmetine gider; bu genellikle Google\'ın hizmetidir. Adlar ve diğer bilgiler gönderilmez. Bunu ayarlardan istediğin zaman değiştirebilirsin.</string>
+    <string name="address_search_allow">Aç</string>
+    <string name="address_search_refuse">Hayır, teşekkürler</string>
+    <string name="address_search_button">Adresi ara</string>
+    <string name="address_search_running">Aranıyor…</string>
+    <string name="address_search_choose">Doğru adrese dokun:</string>
+    <string name="address_search_none">Adres bulunamadı</string>
+    <string name="address_search_failed">Arama yapılamadı. Çevrimiçi misin?</string>
+    <string name="address_search_taken">Adres tamamlandı</string>
     <string name="add_website">Web sitesi ekle</string>
     <string name="add_field">Alan ekle</string>
     <string name="remove_value">Kaldır: %1$s</string>
@@ -608,6 +618,8 @@
     <string name="settings_unused_open">Android’deki ayarı aç</string>
     <string name="settings_reminder_refused">Bildirim izni olmadan clearcontacts sana hatırlatma yapamaz. Bu izni Android ayarlarından verebilirsin.</string>
     <string name="settings_reminder_blocked">clearcontacts bildirimleri Android’de kapalı olduğu için şu anda hatırlatıcı görünemez.</string>
+    <string name="settings_addresses">Adresleri internette ara</string>
+    <string name="settings_addresses_hint">Bir kişide “Adresi ara” düğmesine dokunduğunda, yazdığın adres internet üzerinden telefonunun adres hizmetine gider; bu genellikle Google\'ın hizmetidir. Adlar ve diğer bilgiler gönderilmez.</string>
     <string name="pick_contact">Kişi seç</string>
     <string name="pick_empty_phone">Hiçbir kişinin telefon numarası yok.</string>
     <string name="pick_empty_email">Hiçbir kişinin e-posta adresi yok.</string>

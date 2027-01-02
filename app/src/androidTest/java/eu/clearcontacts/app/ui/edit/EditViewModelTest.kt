@@ -1,6 +1,8 @@
 package eu.clearcontacts.app.ui.edit
 
 import android.Manifest
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
@@ -17,9 +19,11 @@ import eu.clearcontacts.app.core.CustomField
 import eu.clearcontacts.app.core.DataRow
 import eu.clearcontacts.app.core.EditForm
 import eu.clearcontacts.app.core.FormRow
+import eu.clearcontacts.app.core.FoundAddress
 import eu.clearcontacts.app.core.MimeTypes
 import eu.clearcontacts.app.core.RawContact
 import eu.clearcontacts.app.core.RowChange
+import eu.clearcontacts.app.data.AddressLookup
 import eu.clearcontacts.app.data.WriteResult
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -65,6 +69,41 @@ class EditViewModelTest {
         scope.cancel()
         TestContacts.deleteAll()
         runBlocking { app.settings.setNewContactAccount(chosenBefore) }
+    }
+
+    // --- Looking for addresses ---
+
+    @Test
+    fun nothingIsAskedOnlineBeforeTheUserAgreesAndTaps() {
+        val asked = mutableListOf<String>()
+        val lookup = object : AddressLookup {
+            override val isAvailable = true
+            override suspend fun find(query: String): List<FoundAddress> = listOf(FoundAddress("Testweg", "1", "28195", "Bremen", text = "Testweg 1")).also { asked += query }
+        }
+        val before = runBlocking { app.settings.addressSearch.first() }
+        try {
+            runBlocking { app.settings.setAddressSearch(false) }
+            val form = main { EditViewModel(app, rawId = null, addressLookup = lookup) }
+            waitFor { form.state.form != null }
+            val parts = AddressParts("testweg 1")
+            main {
+                form.addressSearch.typed(1)
+                form.addressSearch.search(1, parts)
+            }
+            assertEquals(emptyList<String>(), asked)
+
+            main { form.addressSearch.answer(true) }
+            waitFor { runBlocking { app.settings.addressSearch.first() } == true }
+            assertEquals(emptyList<String>(), asked)
+
+            main { form.addressSearch.search(1, parts) }
+            waitFor { form.addressSearch.help(1, parts) is AddressHelp.Found }
+            assertEquals(listOf("testweg 1"), asked)
+        } finally {
+            runBlocking {
+                if (before != null) app.settings.setAddressSearch(before) else app.settings.phone.edit { it.remove(booleanPreferencesKey("address_search")) }
+            }
+        }
     }
 
     // --- Reading fails ---

@@ -2,7 +2,7 @@
 <resources>
     <string name="back">वापस जाएँ</string>
     <string name="permission_title">आपके संपर्कों का ऐक्सेस</string>
-    <string name="permission_reason">clearcontacts उन संपर्कों को दिखाता और बदलता है जो पहले से आपके फ़ोन पर हैं। ऐप खुद कहीं कुछ नहीं भेजता: इसके पास इंटरनेट का ऐक्सेस नहीं है।</string>
+    <string name="permission_reason">clearcontacts उन संपर्कों को दिखाता और बदलता है जो पहले से आपके फ़ोन पर हैं। ऐप खुद कहीं कुछ नहीं भेजता, जब तक आप पतों की ऑनलाइन खोज चालू न करें: तब यह वह पता भेजता है जिसे आप खोजते हैं।</string>
     <string name="permission_allow">ऐक्सेस दें</string>
     <string name="permission_settings_hint">Android अब नहीं पूछता। सेटिंग में “अनुमतियाँ” खोलें और “संपर्क” की अनुमति दें।</string>
     <string name="permission_open_settings">सेटिंग खोलें</string>
@@ -134,6 +134,16 @@
     <string name="add_number">नंबर जोड़ें</string>
     <string name="add_email">ईमेल पता जोड़ें</string>
     <string name="add_address">पता जोड़ें</string>
+    <string name="address_search_title">पते ऑनलाइन खोजें?</string>
+    <string name="address_search_text">clearcontacts आपके लिए पते पूरे कर सकता है। “पता खोजें” पर टैप करने पर आपका लिखा पता इंटरनेट से आपके फ़ोन की पता सेवा को जाता है, जो आम तौर पर Google की होती है। नाम और दूसरी जानकारी नहीं भेजी जाती। आप इसे सेटिंग में कभी भी बदल सकते हैं।</string>
+    <string name="address_search_allow">चालू करें</string>
+    <string name="address_search_refuse">नहीं, धन्यवाद</string>
+    <string name="address_search_button">पता खोजें</string>
+    <string name="address_search_running">खोज जारी है…</string>
+    <string name="address_search_choose">सही पते पर टैप करें:</string>
+    <string name="address_search_none">कोई पता नहीं मिला</string>
+    <string name="address_search_failed">खोज नहीं हो पाई। क्या आप ऑनलाइन हैं?</string>
+    <string name="address_search_taken">पता पूरा किया गया</string>
     <string name="add_website">वेबसाइट जोड़ें</string>
     <string name="add_field">फ़ील्ड जोड़ें</string>
     <string name="remove_value">हटाएँ: %1$s</string>
@@ -608,6 +618,8 @@
     <string name="settings_unused_open">Android में सेटिंग खोलें</string>
     <string name="settings_reminder_refused">सूचनाओं की अनुमति के बिना clearcontacts आपको याद नहीं दिला सकता। यह अनुमति आप Android की सेटिंग में दे सकते हैं।</string>
     <string name="settings_reminder_blocked">अभी कोई रिमाइंडर नहीं दिख सकता, क्योंकि Android में clearcontacts की सूचनाएँ बंद हैं।</string>
+    <string name="settings_addresses">पते ऑनलाइन खोजें</string>
+    <string name="settings_addresses_hint">किसी संपर्क में “पता खोजें” पर टैप करने पर आपका लिखा पता इंटरनेट से आपके फ़ोन की पता सेवा को जाता है, जो आम तौर पर Google की होती है। नाम और दूसरी जानकारी नहीं भेजी जाती।</string>
     <string name="pick_contact">संपर्क चुनें</string>
     <string name="pick_empty_phone">किसी भी संपर्क में फ़ोन नंबर नहीं है।</string>
     <string name="pick_empty_email">किसी भी संपर्क में ईमेल पता नहीं है।</string>

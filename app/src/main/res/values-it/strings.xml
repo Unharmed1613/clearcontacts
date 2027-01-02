@@ -2,7 +2,7 @@
 <resources>
     <string name="back">Indietro</string>
     <string name="permission_title">Accesso ai tuoi contatti</string>
-    <string name="permission_reason">clearcontacts mostra e modifica i contatti già presenti sul tuo telefono. L’app non invia nulla da nessuna parte: non ha accesso a Internet.</string>
+    <string name="permission_reason">clearcontacts mostra e modifica i contatti già presenti sul tuo telefono. L’app non invia nulla da nessuna parte, a meno che tu non attivi la ricerca online degli indirizzi: in quel caso invia l’indirizzo che cerchi.</string>
     <string name="permission_allow">Consenti accesso</string>
     <string name="permission_settings_hint">Android non lo chiede più. Nelle impostazioni, apri “Autorizzazioni” e consenti “Contatti”.</string>
     <string name="permission_open_settings">Apri impostazioni</string>
@@ -135,6 +135,16 @@
     <string name="add_number">Aggiungi numero</string>
     <string name="add_email">Aggiungi indirizzo email</string>
     <string name="add_address">Aggiungi indirizzo</string>
+    <string name="address_search_title">Cercare gli indirizzi online?</string>
+    <string name="address_search_text">clearcontacts può completare gli indirizzi per te. Quando tocchi «Cerca indirizzo», l’indirizzo digitato viene inviato via Internet al servizio di indirizzi del tuo telefono, di solito quello di Google. Nomi e altri dati non vengono inviati. Puoi cambiare idea in qualsiasi momento nelle impostazioni.</string>
+    <string name="address_search_allow">Attiva</string>
+    <string name="address_search_refuse">No, grazie</string>
+    <string name="address_search_button">Cerca indirizzo</string>
+    <string name="address_search_running">Ricerca in corso…</string>
+    <string name="address_search_choose">Tocca l’indirizzo giusto:</string>
+    <string name="address_search_none">Nessun indirizzo trovato</string>
+    <string name="address_search_failed">La ricerca non ha funzionato. Sei online?</string>
+    <string name="address_search_taken">Indirizzo completato</string>
     <string name="add_website">Aggiungi sito web</string>
     <string name="add_field">Aggiungi campo</string>
     <string name="remove_value">Rimuovi: %1$s</string>
@@ -649,6 +659,8 @@
     <string name="settings_unused_open">Apri l’impostazione in Android</string>
     <string name="settings_reminder_refused">Senza l’autorizzazione per le notifiche, clearcontacts non può inviarti promemoria. Puoi concederla nelle impostazioni di Android.</string>
     <string name="settings_reminder_blocked">Al momento non può comparire nessun promemoria, perché le notifiche di clearcontacts sono disattivate in Android.</string>
+    <string name="settings_addresses">Cerca gli indirizzi online</string>
+    <string name="settings_addresses_hint">Quando tocchi «Cerca indirizzo» in un contatto, l’indirizzo digitato viene inviato via Internet al servizio di indirizzi del tuo telefono, di solito quello di Google. Nomi e altri dati non vengono inviati.</string>
     <string name="pick_contact">Scegli un contatto</string>
     <string name="pick_empty_phone">Nessun contatto ha un numero di telefono.</string>
     <string name="pick_empty_email">Nessun contatto ha un indirizzo email.</string>

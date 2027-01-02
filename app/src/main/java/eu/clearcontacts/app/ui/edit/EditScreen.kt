@@ -131,7 +131,7 @@ fun EditScreen(rawId: Long?, onBack: () -> Unit, prefill: Prefill? = null, onSav
                 onPick = pickAccount.takeIf { rawId == null },
             )
             PhotoCard(photo, form, enabled = !state.saving, photoSources)
-            FormFields(form, viewModel::update)
+            FormFields(form, viewModel.addressSearch, viewModel::update)
             Button(
                 onClick = save,
                 enabled = canSave,

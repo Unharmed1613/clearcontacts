@@ -2,7 +2,7 @@
 <resources>
     <string name="back">رجوع</string>
     <string name="permission_title">الوصول إلى جهات اتصالك</string>
-    <string name="permission_reason">يعرض clearcontacts جهات الاتصال الموجودة أصلًا على هاتفك ويعدّلها. لا يرسل التطبيق نفسه أي شيء إلى أي مكان: فهو لا يملك إذن الوصول إلى الإنترنت.</string>
+    <string name="permission_reason">يعرض clearcontacts جهات الاتصال الموجودة أصلًا على هاتفك ويعدّلها. لا يرسل التطبيق نفسه أي شيء إلى أي مكان، إلا إذا فعّلت البحث عن العناوين عبر الإنترنت: عندها يرسل العنوان الذي تبحث عنه.</string>
     <string name="permission_allow">السماح بالوصول</string>
     <string name="permission_settings_hint">لم يعد Android يسأل. افتح «الأذونات» في الإعدادات واسمح بالوصول إلى «جهات الاتصال».</string>
     <string name="permission_open_settings">فتح الإعدادات</string>
@@ -138,6 +138,16 @@
     <string name="add_number">إضافة رقم</string>
     <string name="add_email">إضافة عنوان بريد إلكتروني</string>
     <string name="add_address">إضافة عنوان</string>
+    <string name="address_search_title">هل تريد البحث عن العناوين عبر الإنترنت؟</string>
+    <string name="address_search_text">يمكن أن يكمل clearcontacts العناوين نيابةً عنك. عند النقر على «البحث عن العنوان»، يُرسَل العنوان الذي كتبته عبر الإنترنت إلى خدمة العناوين في هاتفك، وهي عادةً خدمة Google. لا تُرسَل الأسماء ولا أي بيانات أخرى. يمكنك تغيير ذلك في الإعدادات في أي وقت.</string>
+    <string name="address_search_allow">تفعيل</string>
+    <string name="address_search_refuse">لا، شكرًا</string>
+    <string name="address_search_button">البحث عن العنوان</string>
+    <string name="address_search_running">جارٍ البحث…</string>
+    <string name="address_search_choose">انقر على العنوان الصحيح:</string>
+    <string name="address_search_none">لم يُعثر على أي عنوان</string>
+    <string name="address_search_failed">تعذّر البحث. هل أنت متصل بالإنترنت؟</string>
+    <string name="address_search_taken">اكتمل العنوان</string>
     <string name="add_website">إضافة موقع إلكتروني</string>
     <string name="add_field">إضافة حقل</string>
     <string name="remove_value">إزالة: \u2068%1$s\u2069</string>
@@ -772,6 +782,8 @@
     <string name="settings_unused_open">فتح الإعداد في Android</string>
     <string name="settings_reminder_refused">لا يستطيع clearcontacts تذكيرك دون إذن الإشعارات. يمكنك منحه في إعدادات Android.</string>
     <string name="settings_reminder_blocked">لا يمكن أن يظهر أي تذكير حاليًا لأن إشعارات clearcontacts متوقفة في Android.</string>
+    <string name="settings_addresses">البحث عن العناوين عبر الإنترنت</string>
+    <string name="settings_addresses_hint">عند النقر على «البحث عن العنوان» في جهة اتصال، يُرسَل العنوان الذي كتبته عبر الإنترنت إلى خدمة العناوين في هاتفك، وهي عادةً خدمة Google. لا تُرسَل الأسماء ولا أي بيانات أخرى.</string>
     <string name="pick_contact">اختر جهة اتصال</string>
     <string name="pick_empty_phone">لا توجد جهة اتصال لها رقم هاتف.</string>
     <string name="pick_empty_email">لا توجد جهة اتصال لها عنوان بريد إلكتروني.</string>
